@@ -198,7 +198,8 @@ async function destroy() {
 </script>
 
 <template>
-  <main class="mx-auto px-5 pt-10" :style="{ maxWidth: 'var(--content-max)' }">
+  <!-- --detail-side-col：右側一欄的寬（豆袋照片 64、size-16 ＋ 和左欄的間距 16、gap-4）。標題列的豆名停在它的左緣 -->
+  <main class="mx-auto px-5 pt-10" :style="{ maxWidth: 'var(--content-max)', '--detail-side-col': 'calc(4rem + 1rem)' }">
     <!-- ‹ 在所有狀態判斷之外：讀取中、讀取失敗、找不到都要看得到。
          歷史式：回到使用者實際來的地方（紀錄分頁、豆子的比較表、分享頁的「前往紀錄」），
          沒有上一頁（外部連結直接打開）才回紀錄分頁（《03》§3、BREW_BACK_FALLBACK） -->
@@ -230,9 +231,11 @@ async function destroy() {
 
     <template v-else-if="brew">
       <!-- 最右端是分享（《03》§4.13.1）：它自己垂直置中，不跟著豆名對齊基線。
-           範例紀錄的標示寫在豆名裡（「範例-…」，《01》§13.2），不另外放標籤 -->
+           範例紀錄的標示寫在豆名裡（「範例-…」，《01》§13.2），不另外放標籤。
+           **豆名的右緣固定停在照片那一欄的左緣**（2026-11-29）：從內容右緣往左 --detail-side-col（照片 64 ＋ 和左欄的間距 16 ＝ 80），
+           不論有沒有照片。分享鈕（44）靠右、在這一欄裡；原本豆名一路排到分享鈕旁邊，只隔 8px -->
       <div class="mt-4 flex items-baseline gap-2">
-        <h1 class="min-w-0 text-display-m font-medium">
+        <h1 class="min-w-0 text-display-m font-medium" :style="{ maxWidth: 'calc(100% - var(--detail-side-col))' }">
           <!-- 豆名通往豆子詳情（《02》§7.2）。連結樣式照《03》：--accent、底線。
                行內元素的上下內距不影響行高，只把可點範圍加到 44px -->
           <NuxtLink
@@ -253,6 +256,7 @@ async function destroy() {
       </div>
       <!-- 日期與星等在左、豆袋照片在右，垂直置中，與分享頁同一個版面（《03》§4.14）。
            標題列不動、維持全寬；沒有照片時只剩左邊一欄 -->
+      <!-- 間距 gap-4（16）與照片的 64 加起來就是 --detail-side-col（80），標題列的豆名停在同一條線 -->
       <div class="mt-1 flex items-center gap-4">
         <div class="min-w-0 flex-1">
           <!-- 日期時間一行、養豆天數一行（2026-11-25，《03》§4.22）：不擠成一行中間點分隔（§1）。

@@ -302,7 +302,10 @@ export default function run() {
 
   r.section('紀錄詳情：豆名是通往豆子詳情的連結')
   const brewDetailTemplate = stripComments(templateOf(brewDetail))
-  const title = brewDetailTemplate.match(/<h1 class="min-w-0 text-display-m font-medium">([\s\S]*?)<\/h1>/)?.[1] ?? ''
+  const title = brewDetailTemplate.match(/<h1 class="min-w-0 text-display-m font-medium" :style="\{ maxWidth: 'calc\(100% - var\(--detail-side-col\)\)' \}">([\s\S]*?)<\/h1>/)?.[1] ?? ''
+  // 2026-11-29：豆名的右緣固定停在照片那一欄的左緣（照片 64 ＋ 間距 16），不論有沒有照片
+  r.check(/'--detail-side-col': 'calc\(4rem \+ 1rem\)'/.test(brewDetail) && /<div class="mt-1 flex items-center gap-4">/.test(brewDetailTemplate) && /class="block size-16 shrink-0/.test(read('components/PhotoZoom.vue')),
+    '豆名的右緣：內容右緣往左 80（照片 size-16 ＋ gap-4），有沒有照片都一樣')
   r.check(/<NuxtLink\s+v-if="brew\.beans"\s+:to="`\/beans\/\$\{brew\.beans\.id\}`"/.test(title), '標題列的豆名連到 /beans/[id]')
   r.check(/>\{\{ brew\.beans\.name \}\}<\/NuxtLink>/.test(title), '連結的文字就是豆名')
   r.check(/class="[^"]*\bunderline\b[^"]*"/.test(title) && /color: 'var\(--accent\)'/.test(title), '連結樣式：--accent、底線（《03》）')
