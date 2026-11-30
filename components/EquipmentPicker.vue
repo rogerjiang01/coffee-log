@@ -236,20 +236,21 @@ async function create() {
     <div class="flex flex-col" :style="{ background: 'var(--bg)' }">
       <!-- 標題列 -->
       <header
-        class="flex shrink-0 items-center gap-2 border-b px-3 py-2"
+        class="flex shrink-0 items-center gap-3 border-b px-5 py-2"
         :style="{ borderColor: 'var(--border)' }"
       >
+        <!-- ‹ 是頁首的圓形圖示按鈕（2026-11-27，main.css 的 .header-icon-button），外緣對齊左右 20 的內距 -->
         <button
           type="button"
-          :style="{ minHeight: 'var(--touch-min)', minWidth: 'var(--touch-min)' }"
+          class="header-icon-button"
           :aria-label="mode === 'create' ? '回到清單' : '返回'"
           @click="mode === 'create' ? (mode = 'list') : emit('close')"
         >
           <svg
-            width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" class="mx-auto"
-            fill="none" stroke="currentColor" stroke-width="2.18" stroke-linecap="round" stroke-linejoin="round"
+            width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
+            fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
           >
-            <path d="m15 18-6-6 6-6" />
+            <path d="M15.5 4 7.5 12l8 8" />
           </svg>
         </button>
 
@@ -257,15 +258,17 @@ async function create() {
           {{ mode === 'create' ? `新增${equipmentLabels[type]}` : title }}
         </h2>
 
+        <!-- ＋ 也是頁首的圓形圖示按鈕（2026-11-27 第二版）：外緣對齊右側 20 的內距，不再用負邊距；
+             圖示顏色跟著 .header-icon-button 是 --text，和 ‹ 一致（原本是 --accent） -->
         <button
           v-if="mode === 'list'"
           type="button"
-          :style="{ minHeight: 'var(--touch-min)', minWidth: 'var(--touch-min)', color: 'var(--accent)' }"
+          class="header-icon-button"
           :aria-label="`新增${equipmentLabels[type]}`"
           @click="startCreate"
         >
           <svg
-            width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" class="mx-auto"
+            width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
             fill="none" stroke="currentColor" stroke-width="2.18" stroke-linecap="round" stroke-linejoin="round"
           >
             <path d="M5 12h14" />

@@ -8,7 +8,8 @@
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
-    "test": "node --experimental-strip-types tests/run.mjs"
+    "test": "node --experimental-strip-types tests/run.mjs",
+    "hero-contrast": "node scripts/hero-contrast/run.mjs"
   },
   "packageManager": "pnpm@10.28.0",
   "pnpm": {

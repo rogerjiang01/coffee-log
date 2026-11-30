@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 底部分頁列的四個圖示（《03》§3「分頁列」，2026-11-25）。從 Figma 匯出（檔案 TJl75B6UGFD5bv7f6nKIwL，
-// Page 3 的 Component 區：home 3578:1051、brew 3578:1046、bean 3578:1058、equippment 3578:1063），
+// Page 3 的 Component 區：home 3578:1051、brew 3578:1046、bean 3578:1058、equippment 3578:1063；器材 2026-11-29 換新版），
 // 形狀不改，顏色改成 currentColor：跟著分頁那一格的文字顏色（選中 --accent、未選 --text-muted）一起淡入淡出。
 //
 // 有填色也有描邊，兩種都用 currentColor：
@@ -8,7 +8,9 @@
 //   紀錄  brew   填色   Google Material Symbols（Apache 2.0，NOTICE.md）
 //   豆子  bean   描邊   Streamline 的 Plump free icons（Iconify 的 streamline-plump:coffee-bean，CC BY 4.0，NOTICE.md）。
 //                     Figma 匯出的 viewBox 是 17，平移到 24 格線裡 Figma 的位置
-//   器材  equip  描邊＋填色  使用者自己畫的。Figma 匯出的 viewBox 是 20×19，同樣平移到 24 格線裡
+//   器材  equip  描邊＋填色  使用者自己畫的。2026-11-29 換成 Figma 3578:1063 的新版：機身右移、手臂的角度與長度改了、漏斗移到最右。
+//                     座標直接寫在 24 格線上（Figma 裡那一組 18×19 在框裡的位置是 x 6、y 3，已經加進座標，不再平移）。
+//                     **外框是 x 6–24、y 3–22**（漏斗的右緣貼到格線邊），比其他三個偏右約 3px：照 Figma 原樣，不自己置中
 //
 // 描邊的實際線寬 2px（24 格線、24px 顯示、stroke-width 2），是「頂部導覽與主要動作」那一級。
 // **器材是平頭直角**（stroke-linecap butt、stroke-linejoin miter），照 Figma：
@@ -44,16 +46,13 @@ defineProps<{ name: TabIconName }>()
       <path d="M12.5728 13.1795C9.89328 15.8377 5.9583 17.1891 3.17182 14.6433C2.88772 14.3839 2.61554 14.1117 2.35609 13.8276C-0.189636 11.0411 1.16178 7.10616 3.81989 4.4266C4.02131 4.22361 4.22352 4.02141 4.4265 3.81999C7.10607 1.16151 11.041 -0.189541 13.8275 2.35619C14.1116 2.61563 14.3838 2.88782 14.6432 3.17192C17.189 5.9584 15.8376 9.89337 13.1795 12.5729C12.978 12.7759 12.7758 12.9781 12.5728 13.1795Z" />
       <path d="M14.5686 3.08072C11.6032 3.39821 9.3815 5.08821 8.49886 8.49949C7.61622 11.9108 5.39489 13.6008 2.42875 13.9183" />
     </g>
-    <g
-      v-else
-      transform="translate(3 3)"
-    >
+    <g v-else>
       <g stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter">
-        <rect x="1" y="4" width="7" height="10" />
-        <rect x="1" y="14" width="7" height="4" />
-        <path d="M4.5 3V1H10.5001L13.5001 5H17" />
+        <rect x="7" y="7" width="7" height="10" />
+        <rect x="7" y="17" width="7" height="4" />
+        <path d="M10.5 6V4H15.78005L18.4201 8H21.5" />
       </g>
-      <path fill="currentColor" d="M14 0H20L18.5 3H15.5L14 0Z" />
+      <path fill="currentColor" d="M18 3H24L22.5 6H19.5L18 3Z" />
     </g>
   </svg>
 </template>

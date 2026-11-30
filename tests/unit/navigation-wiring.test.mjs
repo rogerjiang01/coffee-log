@@ -3,7 +3,7 @@
 // 三種畫面各有自己的導覽規則。這些規則原本散在各頁，也沒有寫進規格——
 // 分頁列出現在哪裡只存在於元件註解，頂部角落放了四種性質不同的東西。
 // 這裡守住：每一頁宣告自己是哪一種、分頁列只由 app.vue 決定、
-// 頂部角落只放 ‹（總覽多一個齒輪）、會丟東西的才叫「取消」、浮層佔 history。
+// 頂部角落只放 ‹（總覽多一個人頭佔位）、會丟東西的才叫「取消」、浮層佔 history。
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { createReport } from '../helpers/report.mjs'
@@ -80,7 +80,45 @@ export default function run() {
     r.check(!/to="#"/.test(template), `${path}：新增按鈕不是 href="#" 加頁內動作`)
   }
   const home = templateOf(read('pages/index.vue'))
-  r.check(/<template #end>[\s\S]*to="\/settings"[\s\S]*aria-label="設定"/.test(home), '總覽右上角是設定的齒輪')
+  // 2026-11-27：齒輪換成人頭佔位（Figma 3320:2675），無障礙名稱「帳號與設定」
+  r.check(/<template #end>[\s\S]*to="\/settings"[\s\S]*aria-label="帳號與設定"/.test(home) && !/r="3"/.test(home), '總覽右上角是人頭佔位，點了進設定（沒有齒輪了）')
+  const homeFile = read('pages/index.vue')
+  r.check(/class="account-avatar[^"]*rounded-full"/.test(home) && /<svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true">/.test(home)
+    && /\.account-avatar \{[^}]*width: var\(--touch-min\);[^}]*height: var\(--touch-min\);[^}]*linear-gradient\(to bottom, var\(--avatar-placeholder-from\), var\(--avatar-placeholder-to\)\);[^}]*box-shadow: var\(--header-button-shadow\);[^}]*color: var\(--on-avatar-placeholder\);/.test(homeFile)
+    && !/header-icon-button/.test(home),
+    '人頭佔位：44px 的圓本身就是按鈕（不外包 --surface 的圓），漸層與白色人形用 token，陰影 --header-button-shadow（2026-11-28）')
+  const tokensFile = read('assets/css/tokens.css')
+  r.check(/--avatar-placeholder-from: var\(--stone-400\);/.test(tokensFile) && /--avatar-placeholder-to: var\(--stone-500\);/.test(tokensFile)
+    && /--on-avatar-placeholder: var\(--white\);/.test(tokensFile) && !/--settings-icon/.test(tokensFile),
+    '人頭佔位的顏色是既有的 stone-400、stone-500、white；--settings-icon 拿掉了')
+
+  r.section('頁首的圖示按鈕一律圓形（2026-11-27）')
+  const mainCss = read('assets/css/main.css')
+  r.check(/\.header-icon-button \{[^}]*width: var\(--touch-min\);[^}]*height: var\(--touch-min\);[^}]*border-radius: 9999px;[^}]*background: var\(--surface\);[^}]*box-shadow: var\(--header-button-shadow\);/.test(mainCss)
+    && !/\.header-icon-button \{[^}]*corner-shape/.test(mainCss),
+    '.header-icon-button：44px 的正圓、--surface 底、--header-button-shadow，不套 corner-shape')
+  r.check(/\.header-icon-button--on-media \{[^}]*color-mix\(in srgb, var\(--surface\) 78%, transparent\);[^}]*backdrop-filter: blur\(6px\);/.test(mainCss),
+    '主圖上：--surface 的 78% 加 6px 背景模糊')
+  const backTemplate = stripComments(templateOf(read('components/BackButton.vue')))
+  r.check(/class="header-icon-button"/.test(backTemplate) && /:class="\{ 'header-icon-button--on-media': floating \}"/.test(backTemplate) && !/-ml-3/.test(backTemplate),
+    'BackButton：所有頁面的 ‹ 都是圓，外緣對齊頁面內距（沒有負邊距）；浮在主圖上才加模糊')
+  for (const path of ['components/EquipmentPicker.vue', 'components/PourStepsSheet.vue']) {
+    const t = stripComments(templateOf(read(path)))
+    r.check(/<header\s+class="flex shrink-0 items-center gap-3 border-b px-5 py-2"/.test(t)
+      && /<button\s+type="button"\s+class="header-icon-button"\s+:?aria-label="[^"]*返回/.test(t),
+      `${path}：‹ 是同一個圓，標題列左右 20 的內距`)
+  }
+  const shareTemplate = stripComments(templateOf(read('components/BrewShare.vue'))).split('<dialog')[0]
+  r.check((shareTemplate.match(/<button/g) || []).length === 1 && /class="header-icon-button"/.test(shareTemplate)
+    && /:class="floating \? 'header-icon-button--on-media' : '-my-0\.5 ml-auto self-center'"/.test(shareTemplate) && !/-mr-3/.test(shareTemplate),
+    '分享：紀錄詳情與結算頁同一個圓，結算頁加模糊；外緣對齊頁面內距')
+  r.check(/<header class="flex items-center gap-3"/.test(read('components/PageHeader.vue')), 'PageHeader：‹ 和標題之間 12px')
+  r.check(/boxShadow: floating \? 'var\(--header-button-shadow\)' : undefined/.test(read('components/DoneButton.vue')) && /background: 'var\(--accent\)'/.test(read('components/DoneButton.vue')),
+    '完成鈕不在這一套裡：維持 --accent 實心（浮動時陰影和分享一樣是 --header-button-shadow）')
+  // 2026-11-27 第二版：器材選擇器標題列的 ＋ 也是圓鈕，不再用負邊距
+  const pickerTemplate = read('components/EquipmentPicker.vue')
+  r.check(/<button\s+v-if="mode === 'list'"\s+type="button"\s+class="header-icon-button"\s+:aria-label="`新增\$\{equipmentLabels\[type\]\}`"/.test(pickerTemplate) && !/-mr-3/.test(pickerTemplate),
+    '器材選擇器的 ＋：.header-icon-button，沒有負邊距')
 
   r.section('分頁列：四格，亮哪一格由 utils/navigation.ts 決定')
   const nav = read('components/BottomNav.vue')
@@ -143,7 +181,7 @@ export default function run() {
   r.section('總覽：卡片')
   const homeScript = read('pages/index.vue')
   const homeTemplate = stripComments(home)
-  r.check(/<PageHeader title="總覽">/.test(homeTemplate), '標題是「總覽」，保留齒輪')
+  r.check(/<PageHeader title="總覽">/.test(homeTemplate), '標題是「總覽」，右側是人頭佔位')
   r.check(!/沖煮中的豆子|HomeBeanCard/.test(homeTemplate), '「沖煮中的豆子」拿掉了，由「最近沖煮」取代')
   r.check(!/BrewTimelineItem|載入更多|brewPage/.test(homeScript), '時間軸不在這裡（紀錄分頁）')
   const cardOrder = ['v-if="week"', 'v-if="last"', 'v-if="top"', 'v-if="totals"', 'v-if="month"'].map(marker => homeTemplate.indexOf(marker))
@@ -238,7 +276,9 @@ export default function run() {
   r.section('檢視型：左上 ‹，右側空著，編輯與刪除在內容區')
   for (const path of ['pages/beans/[id]/index.vue', 'pages/brews/[id]/index.vue', 'pages/settings.vue']) {
     const template = stripComments(templateOf(read(path)))
-    r.check(/<PageHeader[^>]*back/.test(template) && !/<template #end>/.test(template), `${path}：左上 ‹，右側空著`)
+    // 豆子詳情（2026-11-27）：‹ 是浮在主圖上的圓鈕（BackButton 的 floating），右上角不放按鈕
+    const back = /<PageHeader[^>]*back/.test(template) || /<BackButton floating /.test(template)
+    r.check(back && !/<template #end>/.test(template) && !/<template #actions>/.test(template), `${path}：左上 ‹，右側空著`)
     r.check(!/回首頁|回豆子列表/.test(template), `${path}：找不到的狀態也只用 ‹，不另放文字連結`)
   }
   for (const path of ['pages/beans/[id]/index.vue', 'pages/brews/[id]/index.vue']) {
@@ -250,7 +290,10 @@ export default function run() {
   const brewDetail = read('pages/brews/[id]/index.vue')
   const beanDetail = read('pages/beans/[id]/index.vue')
   r.check(/<PageHeader :back="BREW_BACK_FALLBACK" \/>/.test(brewDetail), '紀錄詳情：沒有上一頁時回紀錄分頁')
-  r.check(/<PageHeader :back="BEAN_BACK_FALLBACK" \/>/.test(beanDetail), '豆子詳情：沒有上一頁時回豆子列表')
+  r.check(/<BackButton floating :to="BEAN_BACK_FALLBACK" label="返回" \/>/.test(beanDetail), '豆子詳情：沒有上一頁時回豆子列表')
+  r.check(/\.bean-back \{[^}]*position: fixed;[^}]*top: calc\(env\(safe-area-inset-top\) \+ 40px\);[^}]*left: var\(--fixed-left\);/.test(beanDetail)
+    && /'header-icon-button--on-media': floating/.test(read('components/BackButton.vue')),
+    '豆子詳情的 ‹：固定在畫面頂端（距頂 40，和結算頁右上角的按鈕同高），外觀和結算頁的分享鈕相同')
   r.check(/<PageHeader title="設定" :back="SETTINGS_BACK_FALLBACK" \/>/.test(read('pages/settings.vue')), '設定：沒有上一頁時回總覽')
   const backButton = read('components/BackButton.vue')
   r.check(/historyBack\(window\.history\.state\?\.back\) === 'back'\) void goBack\(\)\s*else void navigateTo\(props\.to\)/.test(backButton),
@@ -259,7 +302,10 @@ export default function run() {
 
   r.section('紀錄詳情：豆名是通往豆子詳情的連結')
   const brewDetailTemplate = stripComments(templateOf(brewDetail))
-  const title = brewDetailTemplate.match(/<h1 class="min-w-0 text-display-m font-medium">([\s\S]*?)<\/h1>/)?.[1] ?? ''
+  const title = brewDetailTemplate.match(/<h1 class="min-w-0 text-display-m font-medium" :style="\{ maxWidth: 'calc\(100% - var\(--detail-side-col\)\)' \}">([\s\S]*?)<\/h1>/)?.[1] ?? ''
+  // 2026-11-29：豆名的右緣固定停在照片那一欄的左緣（照片 64 ＋ 間距 16），不論有沒有照片
+  r.check(/'--detail-side-col': 'calc\(4rem \+ 1rem\)'/.test(brewDetail) && /<div class="mt-1 flex items-center gap-4">/.test(brewDetailTemplate) && /class="block size-16 shrink-0/.test(read('components/PhotoZoom.vue')),
+    '豆名的右緣：內容右緣往左 80（照片 size-16 ＋ gap-4），有沒有照片都一樣')
   r.check(/<NuxtLink\s+v-if="brew\.beans"\s+:to="`\/beans\/\$\{brew\.beans\.id\}`"/.test(title), '標題列的豆名連到 /beans/[id]')
   r.check(/>\{\{ brew\.beans\.name \}\}<\/NuxtLink>/.test(title), '連結的文字就是豆名')
   r.check(/class="[^"]*\bunderline\b[^"]*"/.test(title) && /color: 'var\(--accent\)'/.test(title), '連結樣式：--accent、底線（《03》）')
@@ -324,8 +370,8 @@ export default function run() {
   r.check(/padding-top: max\(96px, calc\(var\(--hero-h\) \* 0\.55\)\);/.test(hero), '標題的頂端不高於主圖的 55%：豆名很長時主圖往下長')
   // 2026-11-26 第三版（iPhone 驗收）：主圖是固定的背景層，內容從上面滑過去；捲動時兩層（清楚＋預先模糊）只改透明度
   const heroTemplate = templateOf(hero)
-  r.check(/<div class="brew-hero__bg" aria-hidden="true">\s*(?:<!--[\s\S]*?-->\s*)?<div class="brew-hero__layer brew-hero__layer--blurred"[\s\S]*?<div class="brew-hero__layer brew-hero__layer--clear">[\s\S]*?<div class="brew-hero__fade" \/>\s*<\/div>/.test(heroTemplate)
-    && /\.brew-hero__bg \{[^}]*position: fixed;[^}]*z-index: 0;[^}]*height: max\(var\(--hero-h\), var\(--hero-solid\)\);/.test(hero)
+  r.check(/<div class="brew-hero__bg" aria-hidden="true">\s*(?:<!--[\s\S]*?-->\s*)?<div class="brew-hero__layer brew-hero__layer--blurred"[\s\S]*?<div class="brew-hero__layer brew-hero__layer--clear"[^>]*>[\s\S]*?<div class="brew-hero__fade" \/>\s*<\/div>/.test(heroTemplate)
+    && /\.brew-hero__bg \{[^}]*position: fixed;[^}]*z-index: 0;[^}]*height: calc\(max\(var\(--hero-h\), var\(--hero-solid\)\) \+ var\(--hero-fade-shift\)\);/.test(hero)
     && /\.brew-hero__title \{\s*position: relative;\s*z-index: 1;/.test(hero) && /class="relative z-1 pt-5"/.test(summaryTemplate),
     '主圖：背景層（模糊、清楚兩層與漸層）固定在畫面頂端、高度蓋到漸層的實底；標題區與結算頁下面的內容是上層（z-index 1），從背景上滑過去')
   r.check(/\.brew-hero__blur \{\s*filter: blur\(var\(--hero-blur-end\)\);/.test(hero) && /--hero-blur-end: 20px;/.test(hero) && /--hero-opacity-end: 0;/.test(hero)
@@ -360,25 +406,42 @@ export default function run() {
   // 2026-11-26 第五版：漸層只有一條，標題區背後跟著捲動的那層拿掉；位置照實際版面量（標題頂端、第一個段落的頂端）
   const fade = hero.match(/\.brew-hero__fade \{[\s\S]*?\n\}/)?.[0] ?? ''
   const alphas = [...fade.matchAll(/var\(--bg\) ([\d.]+)%, transparent\)/g)].map(m => Number(m[1]))
-  r.check(/--g0: calc\(var\(--hero-title-top\) - var\(--hero-fade-len\)\);\s*--g1: var\(--hero-title-top\);\s*--g2: var\(--hero-solid\);/.test(fade)
+  r.check(/--g0: calc\(var\(--hero-title-top\) - var\(--hero-fade-len\) \+ var\(--hero-fade-shift\)\);\s*--g1: calc\(var\(--hero-title-top\) \+ var\(--hero-fade-shift\)\);\s*--g2: calc\(var\(--hero-solid\) \+ var\(--hero-fade-shift\)\);/.test(fade)
+    && /--hero-fade-shift: 50px;/.test(hero) && /\.brew-hero__scrim \{[^}]*inset: 0 0 var\(--hero-fade-shift\);/.test(hero)
     && /var\(--bg\) var\(--g2\)\s*\);/.test(fade) && alphas.length === 8 && alphas[0] === 0 && alphas.every((a, i) => i === 0 || a > alphas[i - 1]) && alphas.at(-1) < 100
     && !/::before/.test(hero) && !/hero-title-fade/.test(hero) && !/animation/.test(fade),
-    '主圖的漸層：一條、由上往下只會越來越不透明，到第一個段落的頂端剛好 100%；標題區背後沒有另一層；漸層不淡出')
+    '主圖的漸層：一條、由上往下只會越來越不透明，到第一個段落的頂端之下 50px 剛好 100%；標題區背後沒有另一層；漸層不淡出')
   r.check(/el\.style\.setProperty\('--hero-title-top'/.test(hero) && /el\.style\.setProperty\('--hero-solid'/.test(hero)
     && /new ResizeObserver\(\(\) => measure\(\)\)/.test(hero) && /function measure\(\) \{\s*measureLayout\(\)/.test(hero)
     && /:solid-at="sections"/.test(summaryTemplate) && /<div ref="sections" class="mt-8 flex flex-col"/.test(summaryTemplate),
     '漸層的兩個位置在掛載與版面改變時量（ResizeObserver，兩條路都量）；實底的位置是結算頁的第一個段落')
   const tokensCss = read('assets/css/tokens.css')
-  r.check(/--float-shadow: 0 0 \d+px rgb\([^)]*\);/.test(tokensCss)
-    && /box-shadow: var\(--float-shadow\);/.test(read('components/BrewShare.vue'))
-    && /boxShadow: floating \? 'var\(--float-shadow\)' : undefined/.test(read('components/DoneButton.vue'))
+  r.check(/--float-shadow: 0 0 \d+px rgb\([^)]*\);/.test(tokensCss) && /--header-button-shadow: 0 0 10px rgb\(0 0 0 \/ 0\.08\);/.test(tokensCss)
+    && /\.header-icon-button \{[^}]*box-shadow: var\(--header-button-shadow\);/.test(read('assets/css/main.css')) && /class="header-icon-button"/.test(read('components/BrewShare.vue'))
+    && /boxShadow: floating \? 'var\(--header-button-shadow\)' : undefined/.test(read('components/DoneButton.vue'))
     && (summaryTemplate.match(/<DoneButton floating @click="done" \/>/g) || []).length === 2,
-    '懸浮按鈕的陰影：--float-shadow（x、y 都是 0，只有模糊），分享與完成（含讀取中）同一個')
+    '右上兩顆的陰影：--header-button-shadow（0 0 10px、8% 黑，照 Figma；2026-11-28），分享與完成（含讀取中）同一個')
   r.check(/\.brew-hero__actions \{[^}]*position: fixed;[^}]*top: calc\(env\(safe-area-inset-top\) \+ 40px\);[^}]*right: var\(--fixed-right\);/.test(hero),
     '分享與完成固定在畫面頂端，右緣和分頁列同一條線')
   r.check(/padding-inline: calc\(var\(--form-gutter\) \+ var\(--card-pad\)\);/.test(hero) && /paddingLeft: 'var\(--card-pad\)'/.test(summary),
     '主圖的標題區與小數據列：和段落標題同一條線（頁面內距＋--card-pad，用 token 算）')
-  r.check(/<BeanArt background="transparent" whole \/>/.test(read('components/BrewHeroFallback.vue')), '沒有照片：BeanArt 的三顆豆子完整畫出來（whole），沿用同一組圖檔')
+  // 2026-11-28：沒有照片時換成滿版的豆子圖樣（Figma 3677:1996），BeanArt 的 whole 拿掉
+  const fallback = read('components/BrewHeroFallback.vue')
+  r.check(/<div class="hero-fallback" :style="\{ background: fill\.background \}" aria-hidden="true">\s*<div class="hero-fallback__pattern" \/>/.test(fallback)
+    && /background: var\(--roast-art\);/.test(fallback) && /mask-image: url\("\/illustrations\/bean-pattern\.svg"\);/.test(fallback)
+    && /mask-size: 91px 160px;/.test(fallback) && /mask-repeat: repeat;/.test(fallback) && !/BeanArt/.test(stripComments(templateOf(fallback))),
+    '沒有照片：烘焙度底色上鋪滿豆子圖樣（一格 91×160 的遮罩，顏色 --roast-art），豆子大小固定')
+  r.check(/inset: calc\(var\(--pattern-bleed\) \* -1\);/.test(fallback) && /mask-position: var\(--pattern-bleed\) var\(--pattern-bleed\);/.test(fallback)
+    && /--pattern-bleed: 40px;/.test(fallback),
+    '圖樣往四邊多鋪 40px（模糊的邊緣落在圖層外），格子仍然對齊主圖左上角')
+  const beanArt = read('components/BeanArt.vue')
+  r.check(!/whole/.test(beanArt.replace(/\/\/.*$/gm, '')), 'BeanArt 的 whole 拿掉了（只有主圖用過）')
+  const tile = read('public/illustrations/bean-pattern.svg')
+  r.check(/width="91" height="160" viewBox="0 0 91 160"/.test(tile)
+    && ['translate(15 39)', 'translate(118 119) scale(-1 1)', 'translate(27 119) scale(-1 1)', 'translate(118 -41) scale(-1 1)', 'translate(27 -41) scale(-1 1)'].every(t => tile.includes(`transform="${t}"`)),
+    '圖樣：正放中心 (45, 69)、鏡像中心 (88, 149)，鏡像那顆跨邊的部分在左、上各補一份（重複時沒有接縫）')
+  // XML 的註解裡不能有「--」：寫了整個檔案就不是合法的 SVG，遮罩載入失敗、豆子全部不見（2026-11-28 實際發生過）
+  r.check((tile.match(/<!--([\s\S]*?)-->/g) || []).every(c => !c.slice(4, -3).includes('--')), '圖樣的 SVG 註解裡沒有「--」（否則不是合法的 XML，遮罩整個失效）')
   r.check(/<p v-if="roaster"[^>]*>\{\{ roaster \}\}<\/p>/.test(summaryTemplate) && /<h1 class="text-display-l font-medium break-words">\{\{ beanName \}\}<\/h1>/.test(summaryTemplate)
     && /\?\? '沒有指定豆子'/.test(summary), '標題區：咖啡店名（沒有就不顯示）、豆名（Display L，換行不截斷；沒有豆子寫「沒有指定豆子」）')
   r.check(/<p v-if="ring"[\s\S]*?<GoalRing[\s\S]*?:size="26"[\s\S]*?:celebrate="ring\.crossed"/.test(summaryTemplate)
@@ -430,7 +493,7 @@ export default function run() {
   r.check(/from\('weekly_goals'\)\s*\.insert\(/.test(goalDialog) && !/\.update\(|\.delete\(/.test(goalDialog) && /invalidateAfter\(\{ kind: 'goal' \}\)/.test(goalDialog),
     '儲存是新增一列（不改舊的），清掉目標的快取')
 
-  r.section('頂部角落只放 ‹ 與總覽的齒輪')
+  r.section('頂部角落只放 ‹ 與總覽的人頭佔位')
   const header = read('components/PageHeader.vue')
   r.check(/<BackButton/.test(header) && /<slot name="end"/.test(header), 'PageHeader：左 ‹、右側只有一個 slot')
   const endSlots = pages.filter(path => /<template #end>/.test(read(path)))

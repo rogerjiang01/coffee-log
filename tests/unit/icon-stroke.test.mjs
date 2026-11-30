@@ -26,15 +26,18 @@ const STAR = 'M11.525 2.295a.53.53 0 0 1 .95 0'
 
 const ICONS = [
   // 頂部導覽與主要動作：2px
-  ['‹ 返回／離開', 'components/BackButton.vue', 'm15 18-6-6 6-6', 2, 1],
-  ['器材選擇器的 ‹', 'components/EquipmentPicker.vue', 'm15 18-6-6 6-6', 2, 1],
-  ['設定齒輪', 'pages/index.vue', 'r="3"', 2, 1],
+  // 2026-11-27：‹ 加大（線條拉長），三處同一個圖示
+  ['‹ 返回／離開', 'components/BackButton.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
+  ['器材選擇器的 ‹', 'components/EquipmentPicker.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
+  ['分段子頁的 ‹', 'components/PourStepsSheet.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
   ['器材選擇器的 ＋', 'components/EquipmentPicker.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（總覽）', 'pages/index.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（紀錄）', 'pages/brews/index.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（豆子）', 'pages/beans/index.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（器材）', 'pages/equipment/index.vue', 'M5 12h14', 2, 1],
   ['分享', 'components/ShareIcon.vue', 'm16 6-4-4-4 4', 2, 1],
+  // 2026-11-29：列表的列（TwoLineRow：器材、豆子列表）右側的 › 從 16 改成 20、實際 2px；卡片標題列的 › 維持 16、1.5px
+  ['› 列表的列（TwoLineRow，20px）', 'components/TwoLineRow.vue', 'm9 18 6-6-6-6', 2, 1],
   // 數量加減與完成（2026-10-06 加進《03》§3 的圖示表）
   ['數量加減的 − 與 ＋', 'components/GoalStepper.vue', 'M5 12h14', 2, 2],
   // 2026-11-17：結算頁與分段子頁共用 DoneButton
@@ -92,24 +95,27 @@ export default function run() {
 
   r.section('尺寸')
   const size = svg => Number(svg.match(/\swidth="([\d.]+)"/)[1])
-  r.check(svgsWith(read('components/BackButton.vue'), 'm15 18-6-6 6-6').every(s => size(s) === 22), '‹ 22×22')
-  r.check(svgsWith(read('pages/index.vue'), 'r="3"').every(s => size(s) === 22), '齒輪 22×22')
+  r.check(['components/BackButton.vue', 'components/EquipmentPicker.vue', 'components/PourStepsSheet.vue'].every(f => svgsWith(read(f), 'M15.5 4 7.5 12l8 8').every(s => size(s) === 22)), '‹ 22×22（三處）')
+  r.check(['components/BackButton.vue', 'components/EquipmentPicker.vue', 'components/PourStepsSheet.vue'].every(f => !read(f).includes('m15 18-6-6 6-6')), '舊的 ‹（m15 18-6-6 6-6）全部換掉了')
+  // 齒輪在 2026-11-27 換成人頭佔位（填色，不是線條；檢查在 navigation-wiring）
+  r.check(!svgsWith(read('pages/index.vue'), 'r="3"').length, '總覽沒有齒輪了')
   r.check(svgsWith(read('components/DraftStatus.vue'), 'viewBox').every(s => size(s) === 16),
     '暫存狀態的圖示 16px（原本 14px，比旁邊文字的筆畫還細）')
 
   r.section('Lucide 圖示一律是 24 格線')
   // viewBox 與 stroke-width 要一起改。只改其中一個，線寬會默默差 1.5 倍而且畫面上看不出來
   const LUCIDE = [
-    ['components/BackButton.vue', 'm15 18-6-6 6-6'],
-    ['components/EquipmentPicker.vue', 'm15 18-6-6 6-6'],
+    ['components/BackButton.vue', 'M15.5 4 7.5 12l8 8'],
+    ['components/EquipmentPicker.vue', 'M15.5 4 7.5 12l8 8'],
+    ['components/PourStepsSheet.vue', 'M15.5 4 7.5 12l8 8'],
     ['components/EquipmentPicker.vue', 'M5 12h14'],
     ['pages/index.vue', 'M5 12h14'],
     ['pages/brews/index.vue', 'M5 12h14'],
     ['pages/beans/index.vue', 'M5 12h14'],
     ['pages/equipment/index.vue', 'M5 12h14'],
-    ['pages/index.vue', 'r="3"'],
     ['components/PourStepsSheet.vue', 'M3 6h18'],
     ['components/AppCard.vue', 'm9 18 6-6-6-6'],
+    ['components/TwoLineRow.vue', 'm9 18 6-6-6-6'],
     ['components/ShareIcon.vue', 'm16 6-4-4-4 4'],
     ['components/BrewCard.vue', HEART],
     ['components/BeanCompareTable.vue', HEART],
@@ -142,7 +148,11 @@ export default function run() {
     '填色三處（home、brew、器材的濾杯）、描邊兩組（bean、器材）')
   r.check(/name === 'bean'"[\s\S]*?stroke-linecap="round" stroke-linejoin="round"/.test(svg), '豆子：圓頭（照 Figma）')
   r.check(/stroke-linecap="butt" stroke-linejoin="miter"/.test(svg), '器材：平頭直角（照 Figma；《03》§3 的例外，這一組不套圓頭規則）')
-  r.check(/transform="translate\(4 4\)"/.test(svg) && /transform="translate\(3 3\)"/.test(svg), '豆子與器材放回 Figma 在 24 格裡的位置')
+  r.check(/transform="translate\(4 4\)"/.test(svg), '豆子放回 Figma 在 24 格裡的位置')
+  // 2026-11-29：器材換成 Figma 3578:1063 的新版，座標直接寫在 24 格線上（外框 x 6–24，照 Figma 不置中）
+  r.check(/<g v-else>/.test(svg) && /<rect x="7" y="7" width="7" height="10" \/>/.test(svg) && /<rect x="7" y="17" width="7" height="4" \/>/.test(svg)
+    && /d="M10\.5 6V4H15\.78005L18\.4201 8H21\.5"/.test(svg) && /d="M18 3H24L22\.5 6H19\.5L18 3Z"/.test(svg) && !/translate\(3 3\)/.test(svg),
+    '器材：新版（機身右移、漏斗在最右），座標在 24 格線上、不平移')
   r.check(/'home' \| 'brew' \| 'bean' \| 'equip'/.test(tab), '四個名稱')
 
   r.section('未選取的輪廓用 --control-empty，不得退回 --border')
