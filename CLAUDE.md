@@ -147,6 +147,7 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 **底部分頁列改版已於 2026-11-25 上線**（merge `986238a`，沒有 migration；回退是 Instant Rollback 到 `ab4a0e3` 或 `git revert -m 1 986238a` 一步）。
 **紀錄詳情、結算頁改版已於 2026-11-27 上線**（merge `24930e7`，上線紀錄 `392047d`，沒有 migration；回退是 Instant Rollback 到 `4378e6f` 或 `git revert -m 1 24930e7` 一步）。
 **豆子詳情、列表與設定改版已於 2026-11-30 上線**（merge `b26a991`，沒有 migration；回退是 Instant Rollback 到 `392047d` 或 `git revert -m 1 b26a991`，做法與衝突怎麼處理在 `上線準備.md`）。
+**App 圖示換新已於 2026-11-30 上線**（merge `506c929`，沒有 migration；主畫面的 App 要刪掉重加才會換圖示；回退是 Instant Rollback 到 `ec9faf7` 或 `git revert -m 1 506c929` 一步）。
 首頁改版第一批：第一階段（導覽結構，2026-10-01）與第二階段（總覽的卡片、每週記錄目標、結算頁、比較規則統一，2026-10-06），細節見下面「V2 待辦」的第一項。
 Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 token 與規範（2026-11-12）、第二批元件（2026-11-13）、第三批頁面（2026-11-16）。
 比對報告與決定在 `docs/改版紀錄/第一批.md`，第二批、第三批的決定與實際做法在 `docs/改版紀錄/第二批.md`、`第三批.md`。
