@@ -410,7 +410,7 @@ export default function run() {
     && /--hero-fade-shift: 50px;/.test(hero) && /\.brew-hero__scrim \{[^}]*inset: 0 0 var\(--hero-fade-shift\);/.test(hero)
     && /var\(--bg\) var\(--g2\)\s*\);/.test(fade) && alphas.length === 8 && alphas[0] === 0 && alphas.every((a, i) => i === 0 || a > alphas[i - 1]) && alphas.at(-1) < 100
     && !/::before/.test(hero) && !/hero-title-fade/.test(hero) && !/animation/.test(fade),
-    '主圖的漸層：一條、由上往下只會越來越不透明，到第一個段落的頂端剛好 100%；標題區背後沒有另一層；漸層不淡出')
+    '主圖的漸層：一條、由上往下只會越來越不透明，到第一個段落的頂端之下 50px 剛好 100%；標題區背後沒有另一層；漸層不淡出')
   r.check(/el\.style\.setProperty\('--hero-title-top'/.test(hero) && /el\.style\.setProperty\('--hero-solid'/.test(hero)
     && /new ResizeObserver\(\(\) => measure\(\)\)/.test(hero) && /function measure\(\) \{\s*measureLayout\(\)/.test(hero)
     && /:solid-at="sections"/.test(summaryTemplate) && /<div ref="sections" class="mt-8 flex flex-col"/.test(summaryTemplate),

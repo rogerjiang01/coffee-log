@@ -46,7 +46,7 @@ const loading = ref(true)
 const loadError = ref('')
 const notFound = ref(false)
 const confirmOpen = ref(false)
-// 第一個段落（豆子資訊，沒有的話是下一段）：主圖的漸層在它的頂端剛好到實底（BrewHero 的 solidAt）
+// 第一個段落（豆子資訊，沒有的話是下一段）：主圖的漸層在它的頂端之下 50px 剛好到實底（BrewHero 的 solidAt、--hero-fade-shift）
 const sections = ref<HTMLElement | null>(null)
 const deleting = ref(false)
 const actionError = ref('')

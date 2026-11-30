@@ -52,9 +52,11 @@
 // 減少動態時照樣模糊淡出：只有透明度與靜態的模糊、沒有位移，而且跟著手指走（《03》§6、§4.17）
 //
 // 漸層（2026-11-26 第五版：只有一條，拿掉標題區背後跟著捲動的那一層）：
-// - **試看版，2026-11-27，待 iPhone 確認**：整條往下平移 --hero-fade-shift（50px），下面三個位置都再加 50px（見樣式的 .brew-hero__fade）
-// - 由上往下只會越來越不透明：照片區透明 → 標題頂端之上 --hero-fade-len（88px）開始緩和地變成 --bg →
-//   標題頂端是 --bg 的 90% → 在 solidAt（頁面傳進來的第一個段落）的頂端剛好 100%，以下都是 100%。
+// - **整條往下平移 --hero-fade-shift（50px），讓照片多露出一些**（2026-11-27 試看，2026-11-30 定案）。下面的位置都是平移之後的
+// - 由上往下只會越來越不透明：照片區透明 → 標題頂端之上 38px（--hero-fade-len 88 − 50）開始緩和地變成 --bg →
+//   標題頂端是 --bg 的 36.5% → 標題頂端之下 50px 是 90% → 在 solidAt（頁面傳進來的第一個段落）的頂端之下 50px 剛好 100%，以下都是 100%。
+// - 代價：標題區第一行（咖啡店名）背後的漸層還很淺，對比不到 §7 的 4.5:1。使用者決定接受（2026-11-30），數字在《03》§4.17「捲動前的對比」，
+//   用 pnpm hero-contrast 量（scripts/hero-contrast/run.mjs 的 EXCEPTIONS）。其他每一行都達到 §7，改漸層之後要重跑
 //   結算頁是「和 M/D 那一杯相比」或第一杯的「沖煮參數」；豆子詳情是「豆子資訊」（沒有的話是下一段）
 // - 兩個位置隨豆名長度改變，**掛載時與版面改變時量**（ResizeObserver），寫進 --hero-title-top、--hero-solid（從主圖頂端起算）
 // - 背景層（兩份照片與漸層）的高度一路蓋到 --hero-solid。照片本身是正方形的框（寬＝主圖寬），框的下緣落在漸層幾乎不透明的地方，看不到硬邊
@@ -66,7 +68,7 @@ const props = defineProps<{
   /** 原圖的簽名網址 */
   photoUrl: string | null
   roastLevel: RoastLevel | null
-  /** 漸層剛好到實底的位置：這個元素的頂端（頁面的第一個段落）。沒有時是主圖的底 */
+  /** 漸層的實底以這個元素的頂端（頁面的第一個段落）為準，在它之下 --hero-fade-shift（50px）剛好 100%。沒有時以主圖的底為準 */
   solidAt?: HTMLElement | null
   /** 放大檢視時照片的替代文字：豆名 */
   alt: string
@@ -305,12 +307,12 @@ onBeforeUnmount(() => cleanup?.())
 <style scoped>
 .brew-hero {
   --hero-h: min(470px, 58svh);
-  /* 漸層：標題頂端之上這段距離開始變成 --bg（2026-11-26 第五版；和拿掉的那層墊底同一個距離） */
+  /* 漸層從透明到 90% 的長度（2026-11-26 第五版；和拿掉的那層墊底同一個距離）。加上下面的平移，是從標題頂端之上 38px 開始 */
   --hero-fade-len: 88px;
-  /* 漸層整條往下平移的距離（**試看版，2026-11-27，待 iPhone 確認**）。
-     透明的起點、標題頂端的 90%、--hero-solid 的 100% 三個位置都加上這個值，中間各點照比例跟著移；曲線、長度、各點的不透明度不變。
+  /* 漸層整條往下平移的距離：讓照片多露出一些（2026-11-30 定案）。
+     透明的起點、90% 的點、100% 的點三個位置都加上這個值，中間各點照比例跟著移；曲線、長度、各點的不透明度不變。
      背景層的高度也多這麼多，漸層不會在背景層底部被切掉。照片框、照片下緣的遮罩、頂端的 scrim、按鈕、標題區的位置都不動。
-     這一版不以對比為條件：標題區每一行背後的不透明度比原本低（原本標題頂端是 90%） */
+     標題頂端因此是 36.5%（沒有平移時是 90%），咖啡店名的對比是已知取捨（檔頭的「漸層」、《03》§4.17） */
   --hero-fade-shift: 50px;
   /* 量到之前的預設（掛載時就會量，通常看不到）：標題頂端在 55%，實底在主圖底下 120px */
   --hero-title-top: max(96px, calc(var(--hero-h) * 0.55));
@@ -342,7 +344,7 @@ onBeforeUnmount(() => cleanup?.())
   top: env(safe-area-inset-top);
   left: calc(var(--fixed-left) - var(--form-gutter));
   right: calc(var(--fixed-right) - var(--form-gutter));
-  /* + --hero-fade-shift：漸層往下平移之後，100% 的點在 --hero-solid 之下這麼遠（試看版，2026-11-27，待 iPhone 確認） */
+  /* + --hero-fade-shift：漸層往下平移之後，100% 的點在 --hero-solid 之下這麼遠（2026-11-30 定案） */
   height: calc(max(var(--hero-h), var(--hero-solid)) + var(--hero-fade-shift));
   overflow: hidden;
   pointer-events: none;
@@ -425,19 +427,20 @@ onBeforeUnmount(() => cleanup?.())
 }
 .brew-hero__scrim {
   position: absolute;
-  /* 底部讓出 --hero-fade-shift：scrim 的漸層是框高的 22%，背景層多出來的那一段不能把它拉長（試看版，2026-11-27，待 iPhone 確認） */
+  /* 底部讓出 --hero-fade-shift：scrim 的漸層是框高的 22%，背景層多出來的那一段不能把它拉長（2026-11-30 定案） */
   inset: 0 0 var(--hero-fade-shift);
   background: linear-gradient(to bottom, var(--hero-scrim), color-mix(in srgb, var(--hero-scrim) 0%, transparent) 22%);
 }
-/* 漸層（2026-11-26 第五版）：一條，由上往下只會越來越不透明。位置都從背景層頂端（＝主圖頂端）起算：
+/* 漸層（2026-11-26 第五版，2026-11-30 平移定案）：一條，由上往下只會越來越不透明。位置都從背景層頂端（＝主圖頂端）起算，
+   **每一個都再加 --hero-fade-shift（50px）**：
      --hero-title-top − --hero-fade-len  之前透明（照片露出來的部分）
      到 --hero-title-top                緩和地（smoothstep：3t² − 2t³）到 --bg 的 90%
      到 --hero-solid                    減速（1 − (1 − t)²）到 100%，以下都是 100%（背景層的高度就到這裡）
-   兩段都是 0、25、50、75、100% 五個點，中間線性內插。標題頂端的 90% 與 88px 照拆掉的那層墊底（92%、88px），
+   兩段都是 0、25、50、75、100% 五個點，中間線性內插。90% 與 88px 照拆掉的那層墊底（92%、88px），
    捲動前的文字對比量過（《03》§4.17）。不淡出：已經是實底的地方捲到哪裡都是實底。
    will-change：和兩份照片一樣自成一層（長頁面捲到底時，背景層本身的位置早就在畫面外） */
 .brew-hero__fade {
-  /* 三個位置都加上 --hero-fade-shift：整條往下平移（**試看版，2026-11-27，待 iPhone 確認**） */
+  /* 三個位置都加上 --hero-fade-shift：整條往下平移（2026-11-30 定案） */
   --g0: calc(var(--hero-title-top) - var(--hero-fade-len) + var(--hero-fade-shift));
   --g1: calc(var(--hero-title-top) + var(--hero-fade-shift));
   --g2: calc(var(--hero-solid) + var(--hero-fade-shift));

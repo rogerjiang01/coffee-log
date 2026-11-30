@@ -61,7 +61,7 @@ const goals = ref<GoalRow[]>([])
 const ready = ref(false)
 const ownSteps = ref<StepRow[]>([])
 const feedback = ref<string | null>(null)
-// 第一個段落（比較區或沖煮參數）：主圖的漸層在它的頂端剛好到實底（BrewHero 的 solidAt）
+// 第一個段落（比較區或沖煮參數）：主圖的漸層在它的頂端之下 50px 剛好到實底（BrewHero 的 solidAt、--hero-fade-shift）
 const sections = ref<HTMLElement | null>(null)
 
 // 打開這一頁的當下：「本週」以它為準
