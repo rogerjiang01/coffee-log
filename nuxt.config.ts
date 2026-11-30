@@ -96,8 +96,10 @@ export default defineNuxtConfig({
         { rel: 'manifest', href: '/manifest.webmanifest' },
         // iOS 加到主畫面時會去要 apple-touch-icon.png。沒有這個檔的話
         // 請求會落到 SPA 路由上，dev console 每次都跟著噴 Vue Router 警告。
-        { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32.png' },
-        { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
+        // 根目錄的那兩張（/apple-touch-icon.png、/favicon-32.png）因此要留著，內容和這裡的相同。
+        // 圖示由 scripts/app-icons.mjs 從 design/ 產生；換圖示時路徑的 v2 往上加，manifest 跟著改。
+        { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/icons/v2/favicon-32.png' },
+        { rel: 'apple-touch-icon', sizes: '180x180', href: '/icons/v2/apple-touch-icon.png' },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         // 內文字體：台北黑體 300／400／700，自己放（《03》§8）。
