@@ -1,6 +1,7 @@
 // 紀錄卡片上的沖煮日期與五欄參數（utils/brewCard.ts，《03》§4.21）。
 
-import { CARD_EMPTY, cardBrewDate, cardParams } from '../../utils/brewCard.ts'
+import { CARD_EMPTY, cardParams } from '../../utils/brewCard.ts'
+import { cardBrewDate } from '../../utils/formDate.ts'
 import { createReport } from '../helpers/report.mjs'
 
 // 本地時間建出來的日期，不受執行測試的機器時區影響

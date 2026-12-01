@@ -53,10 +53,6 @@ const firstRowWide = computed(() => !!last.value !== !!top.value)
 const secondRowWide = computed(() => !!totals.value !== !!month.value)
 const CARD_HEIGHT = { height: 'var(--overview-card-h)' }
 
-const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
-const weekdayShort = (iso: string) => WEEKDAYS[weekdayIndex(new Date(iso))]
-const weekdayOf = (iso: string) => `星期${weekdayShort(iso)}`
-
 // 最近沖煮與最高分的縮圖：長邊 384px 的縮圖檔（《01》§7.1），沒有縮圖檔時退回原圖
 const photoPaths = computed(() => [last.value?.bean.photo_path, top.value?.brew.beans?.photo_path].filter((p): p is string => !!p))
 watch(() => photoPaths.value.join('|'), async () => {

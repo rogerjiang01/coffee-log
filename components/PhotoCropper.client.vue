@@ -296,7 +296,7 @@ async function confirm() {
                 translatable
                 scalable
               />
-              <cropper-shade theme-color="rgba(0, 0, 0, 0.55)" />
+              <cropper-shade theme-color="var(--crop-scrim)" />
               <cropper-handle action="move" plain />
               <cropper-selection
                 ref="selection"

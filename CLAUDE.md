@@ -77,6 +77,17 @@ Supabase（Auth / Postgres / Storage）
 - **新增或修改任何面向使用者的文案前，先查 `docs/04-詞彙表.md`。** 表裡沒有的詞先問，
   不要自己挑一個同義詞；要換用詞，先改詞彙表再改介面。第三欄「刻意不用的同義詞」
   每一個都「也通」，所以最容易被順手改回去（`tests/unit/glossary.test.mjs` 會擋）
+- **同一類修正出現第二次，就補一個自動檢查，不再只在規範或提示詞裡多寫一條**（2026-12-01）。
+  檢查寫成 `tests/unit/` 底下的結構檢查，加進 `tests/run.mjs`（和 `glossary.test.mjs`、`icon-stroke.test.mjs` 同一種做法：
+  只掃會出現在介面上的東西，註解不算）。共用的工具在 `tests/helpers/ui-source.mjs`（用語法樹抽出介面文字）與
+  `tests/helpers/rule.mjs`（例外清單）。規則：
+  - **每一項檢查都要有反例**：餵一段違規的內容，確認檢查會失敗
+  - **規範允許的既有寫法用例外清單放行**，每一條寫檔案、原因、日期與對應的《03》或《04》章節；數量對不上、或違規已經不在了，檢查都會失敗
+  - **規範沒有明確允許的，不改介面**：先列成例外、標 `pending: true`（待決定），回報給我。`pnpm test` 每次都會印出來
+  - 失敗訊息要說清楚違反哪一條規範、該怎麼改
+- **暫時的東西一律加上「上線前拿掉」的標記**（2026-12-01）：暫時的除錯程式碼、臨時路由、hero-debug 這類開關，
+  在那一段的註解裡寫 `上線前拿掉：<是什麼、為什麼加>`。有這個標記時，**在 main 上 `pnpm test` 會失敗，其他分支只印警告**
+  （`tests/unit/before-release.test.mjs`；讀不到 git 或 detached HEAD 時當成 main）
 - 提交訊息使用正體中文
 
 ## 測試
@@ -93,6 +104,7 @@ pnpm test
 | `tests/unit/` | 純函式：單位轉換、差異計算、模糊比對、刻度驗證、浮層定位、錯誤訊息對應 |
 | `tests/db/` | 在 WASM 版 Postgres 上套用全部 migration，驗 schema、RLS、約束與 seed |
 | `tests/helpers/pg.mjs` | 建立測試資料庫。stub 模擬 Supabase 平台既有的 auth／storage 與三個角色 |
+| `tests/helpers/ui-source.mjs`、`rule.mjs` | 結構檢查共用：用語法樹抽出介面文字；例外清單的比對 |
 | `tests/run.mjs` | 執行器 |
 
 Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡驗證與截圖**（Chromium 與 WebKit），沒有進 `pnpm test`。
@@ -138,18 +150,32 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 
 ---
 
+## 上線流程
+
+**只有我明確允許時才照做。** 這是 2026-11-30 起固定的做法（2026-12-01 寫進來）。
+
+1. **前提確認**：`origin/main` 與 `redesign` 的雜湊是我給的那兩個，工作區乾淨。任何一項不對就停
+2. **合併**：合併訊息寫在檔案裡，放 `tmp-screenshots/`，不 commit。用 `git merge --no-ff redesign -F <檔案>`，**不要用 `-F -`**
+3. **上線紀錄**：合併後在 main 上 commit——`docs/改版紀錄/上線準備.md` 新增這一次（日期、merge commit、上線前的正式站 commit、
+   回退方式、主畫面的 App 要不要重加），並把「開發階段」開頭的「最近一次上線」換成這一次
+4. **檢查**：合併後的 main 跑 `pnpm typecheck`、`pnpm test`、`pnpm build`（正式建置），都過才 push。
+   「上線前拿掉」的標記會在這裡的 `pnpm test` 擋下
+5. **只 push main 一次**，合併與上線紀錄一起推：這樣回退時，前一筆部署就是上線前的版本
+6. **正式站確認**：這次新增或改動的檔案回 200，或 curl 正式站的 JS／CSS，找只在新版出現的字串；
+   `x-vercel-id` 的函式區域是 `hnd1`（要看頁面的，靜態檔不經過 function）。不改 Vercel 設定
+7. **把 main 合回 redesign，push redesign**
+
+有 migration 時，`db push` 之前的報告、備份與前後的權限盤點照「工作方式」。
+
+---
+
 ## 開發階段
 
 **目前進行到：階段 10（視覺與文案收尾）**
 
-**首頁改版第一批與 Laeta 改版已於 2026-11-24 一起上線**（merge `456b4d4`）。**main 是正式站**。
-上線紀錄、回退方式（Vercel Instant Rollback、`git revert` 的兩步、migration 只能用備份還原）在 `docs/改版紀錄/上線準備.md`。
-**底部分頁列改版已於 2026-11-25 上線**（merge `986238a`，沒有 migration；回退是 Instant Rollback 到 `ab4a0e3` 或 `git revert -m 1 986238a` 一步）。
-**紀錄詳情、結算頁改版已於 2026-11-27 上線**（merge `24930e7`，上線紀錄 `392047d`，沒有 migration；回退是 Instant Rollback 到 `4378e6f` 或 `git revert -m 1 24930e7` 一步）。
-**豆子詳情、列表與設定改版已於 2026-11-30 上線**（merge `b26a991`，沒有 migration；回退是 Instant Rollback 到 `392047d` 或 `git revert -m 1 b26a991`，做法與衝突怎麼處理在 `上線準備.md`）。
-**App 圖示換新已於 2026-11-30 上線**（merge `506c929`，沒有 migration；主畫面的 App 要刪掉重加才會換圖示；回退是 Instant Rollback 到 `ec9faf7` 或 `git revert -m 1 506c929` 一步）。
-**豆子詳情與結算頁的捲動修正已於 2026-12-01 上線**（merge `7f86ee8`，主圖背景層不當捲動錨點；沒有 migration，主畫面的 App 不用重加；回退是 Instant Rollback 到 `fd0d432` 或 `git revert -m 1 7f86ee8` 一步）。
-**豆袋照片的裝置快取已於 2026-12-01 上線**（merge `b407c04`，簽名網址存在裝置上、主圖先鋪縮圖、背景先載原圖；沒有 migration，主畫面的 App 不用重加；回退是 Instant Rollback 到 `f238003` 或 `git revert -m 1 b407c04` 一步）。
+**main 是正式站。**
+**最近一次上線：豆袋照片的裝置快取，2026-12-01**（merge `b407c04`，簽名網址存在裝置上、主圖先鋪縮圖、背景先載原圖；沒有 migration，主畫面的 App 不用重加；回退是 Instant Rollback 到 `f238003` 或 `git revert -m 1 b407c04` 一步）。
+這一段只留最近一次，完整紀錄在 `docs/改版紀錄/上線準備.md`（每一次的內容、檢查與回退方式）。步驟見上面「上線流程」。
 首頁改版第一批：第一階段（導覽結構，2026-10-01）與第二階段（總覽的卡片、每週記錄目標、結算頁、比較規則統一，2026-10-06），細節見下面「V2 待辦」的第一項。
 Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 token 與規範（2026-11-12）、第二批元件（2026-11-13）、第三批頁面（2026-11-16）。
 比對報告與決定在 `docs/改版紀錄/第一批.md`，第二批、第三批的決定與實際做法在 `docs/改版紀錄/第二批.md`、`第三批.md`。
@@ -279,7 +305,7 @@ Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 tok
 
 - 實機：Android 返回鍵與 iOS 返回手勢關分段子頁、iOS Safari 的日期與時刻膠囊、這一輪改過的開場在手機上的時間感
   （2026-11-17 用 Playwright 在桌面的 Chromium 與 WebKit 驗過返回、減少動態、鍵盤與版面，結果在 `第三批.md` 第七節；實機的部分沒有變少）
-- 新帳號走一遍（**你來做**，上線後；步驟在 `上線準備.md` 第三節）
+- 新帳號走一遍（**你來做**，上線後；步驟在 `上線準備.md`「11-24 的檢查清單」的「新使用者的範例資料」）
 - **分頁列與安全區的 iPhone 實機檢查**（**你來做**，2026-11-25）：Safari 與加到主畫面兩種，清單在 `docs/改版紀錄/分頁列.md`
 - **通知 iOS 使用者重新加到主畫面**（**你來做**，上線清單的一項）：重新加入的影響（要重新登入、沒存的暫存會不見）寫在 `上線準備.md`
 

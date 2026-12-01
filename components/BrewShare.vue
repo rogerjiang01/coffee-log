@@ -41,12 +41,8 @@ const trigger = ref<HTMLElement | null>(null)
 const portalTarget = usePortalTarget(trigger)
 
 // 日期格式：月日補零（MM/DD）。原本與紀錄分頁的時間軸相同；紀錄分頁在 2026-11-23 換成紀錄卡片
-// （BrewCard，M/D 週X HH:mm），這裡沒有跟著改
-const brewDate = computed(() => {
-  const d = new Date(props.brewedAt)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())}`
-})
+// （BrewCard，M/D 週X HH:mm），這裡沒有跟著改。寫法在 utils/formDate.ts
+const brewDate = computed(() => compareDate(props.brewedAt))
 
 // 豆袋照片用縮圖（沒有縮圖檔時退回原圖）。打開對話框時才要：紀錄詳情頁的縮圖已經要過
 // 同一個網址，這時一定在 useBeanPhotos 的快取裡，不另外發請求（掛載時就要的話，
