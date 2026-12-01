@@ -16,12 +16,23 @@ export default function run() {
   const heroTemplate = stripComments(templateOf(hero))
 
   r.section('主圖：和結算頁共用同一個元件')
-  r.check(/<BrewHero\s+:has-photo="!!bean\.photo_path"\s+:photo-url="photoUrl"\s+:roast-level="bean\.roast_level"\s+:solid-at="sections"\s+:alt="bean\.name"\s*>/.test(template),
-    '豆子詳情用 BrewHero：原圖網址、烘焙度、漸層到第一個段落、放大後的替代文字是豆名')
+  r.check(/<BrewHero\s+:has-photo="!!bean\.photo_path"\s+:photo-url="photoUrl"\s+:thumb-url="photoThumb"\s+:roast-level="bean\.roast_level"\s+:solid-at="sections"\s+:alt="bean\.name"\s*>/.test(template),
+    '豆子詳情用 BrewHero：原圖與縮圖網址、烘焙度、漸層到第一個段落、放大後的替代文字是豆名')
   r.check(/:alt="beanName"/.test(read('pages/brews/[id]/summary.vue')), '結算頁也傳替代文字（照片一樣能放大）')
   const heroes = readdirSync(new URL('../../components/', import.meta.url)).filter(f => /Hero/.test(f)).sort()
   r.check(JSON.stringify(heroes) === JSON.stringify(['BrewHero.vue', 'BrewHeroFallback.vue']), `主圖只有一份實作（${heroes.join('、')}）`)
-  r.check(/signedUrl\(path\)/.test(page) && !/thumbnailUrl/.test(page), '主圖用原圖，不用 384 的縮圖')
+  // 2026-12-01：先鋪縮圖，原圖 decode 完再淡入蓋上去
+  r.check(/const \{ thumb: photoThumb, full: photoUrl, load: loadPhoto \} = useHeroPhoto\(\)/.test(page) && !/signedUrl|thumbnailUrl/.test(page),
+    '主圖的兩個網址走 useHeroPhoto（和結算頁同一份）')
+  r.check((heroTemplate.match(/:src="thumbUrl!"\s+alt=""\s+decoding="sync"/g) || []).length === 2
+    && (heroTemplate.match(/brew-hero__image--full[^"]*"\s+:class="\{ 'is-loaded': loaded \}"/g) || []).length === 2,
+    '清楚與模糊兩份都是縮圖在下、原圖在上')
+  r.check(heroTemplate.split(':src="thumbUrl!"').slice(1).every(part => /^[\s\S]*?:src="photoUrl"/.test(part)), '每一份都是縮圖在前（下層）')
+  r.check(/await Promise\.all\(\[clearImage\.value, blurredImage\.value\]\.map\(img => img\?\.decode\(\)\.catch\(\(\) => \{\}\)\)\)\s+[^\n]*\n\s+if \(url === props\.photoUrl\) loaded\.value = true/.test(hero)
+    && (hero.match(/loaded\.value = true/g) || []).length === 1,
+    '兩份原圖都 decode 完才換（載入完成還不算）')
+  r.check(/\.brew-hero__image--full \{\s*opacity: 0;\s*\}\s*\.brew-hero__image--full\.is-loaded \{\s*opacity: 1;\s*transition: opacity var\(--motion-duration\) var\(--motion-ease\);/.test(hero),
+    '原圖淡入取代；縮圖本身不淡入（沒有進場動畫）')
   r.check(/<main class="mx-auto overflow-clip"/.test(template) && !/<main[^>]*px-/.test(template),
     'main 沒有左右內距（主圖滿版），overflow: clip（背景的抵銷平移不撐大捲動範圍）')
   r.check(!/<template #actions>/.test(template) && !/<PageHeader/.test(template), '右上角不放按鈕；沒有一般的頁首')

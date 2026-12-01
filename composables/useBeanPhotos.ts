@@ -8,13 +8,42 @@
 // 顯示縮圖大小的地方一律走 thumbnailUrl(s)，縮圖檔還不存在時退回原圖。
 
 import { createPhotoUrlCache, SIGNED_URL_TTL_SECONDS } from '../utils/photoUrlCache.ts'
+import { checkPhotoUrl, createPhotoFailureHandler } from '../utils/photoLoadFailure.ts'
 import { beanThumbPath } from '../utils/beanPhoto.ts'
 
 const BUCKET = 'bean-photos'
 
-// 模組層的快取在 SSR 時會跨請求共用，所以伺服器端一律不讀不寫（見下方）。
-// 這些函式只在 onMounted 之後的流程裡被呼叫，伺服器端本來就走不到。
-const urlCache = createPhotoUrlCache()
+// 目前的帳號，由 plugins/query-cache-scope.client.ts 接上 useCurrentUserId（和查詢快取同一套分區）。
+// 接上之前是 null：不讀也不寫
+let currentScope: () => string | null = () => null
+
+export function setPhotoUrlCacheScope(scope: () => string | null) {
+  currentScope = scope
+}
+
+// 快取存在 localStorage（utils/photoUrlCache.ts）。模組層的東西在 SSR 時會跨請求共用，
+// 所以伺服器端一律不讀不寫（見下方）。這些函式只在 onMounted 之後的流程裡被呼叫，伺服器端本來就走不到。
+const urlCache = createPhotoUrlCache({
+  scope: () => currentScope(),
+  storage: () => (import.meta.client ? localStorage : null),
+})
+
+/** 登出時清掉所有帳號的簽名網址（pages/settings.vue） */
+export function clearPhotoUrlCache() {
+  urlCache.clear()
+}
+
+/**
+ * 照片載入失敗時呼叫：確認是網址不能用了，就從裝置上丟掉，下次顯示重新要（utils/photoLoadFailure.ts）。
+ * 畫面上的 <img> 由 plugins/photo-load-failure.client.ts 統一接，不必各自呼叫
+ */
+export const reportPhotoFailure = createPhotoFailureHandler({
+  has: url => urlCache.hasUrl(url),
+  forget: (url, owner) => urlCache.forgetUrl(url, owner),
+  currentScope: () => urlCache.currentScope(),
+  online: () => navigator.onLine,
+  check: checkPhotoUrl,
+})
 
 export function useBeanPhotos() {
   const supabase = useSupabaseClient()
@@ -82,9 +111,10 @@ export function useBeanPhotos() {
       const cached = urlCache.get(path, Date.now())
       if (cached) return cached
     }
+    const owner = urlCache.currentScope()
     const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, SIGNED_URL_TTL_SECONDS)
     const url = data?.signedUrl ?? null
-    if (url && import.meta.client) urlCache.set(path, url, Date.now())
+    if (url && import.meta.client) urlCache.set(path, url, Date.now(), owner)
     return url
   }
 
@@ -101,12 +131,11 @@ export function useBeanPhotos() {
 
     if (!stale.length) return fresh
 
+    const owner = urlCache.currentScope()
     const { data } = await supabase.storage.from(BUCKET).createSignedUrls(stale, SIGNED_URL_TTL_SECONDS)
-    for (const item of data ?? []) {
-      if (!item.path || !item.signedUrl) continue
-      fresh.set(item.path, item.signedUrl)
-      if (import.meta.client) urlCache.set(item.path, item.signedUrl, now)
-    }
+    const signed = (data ?? []).flatMap(item => (item.path && item.signedUrl ? [[item.path, item.signedUrl] as [string, string]] : []))
+    for (const [path, url] of signed) fresh.set(path, url)
+    if (signed.length && import.meta.client) urlCache.setMany(signed, now, owner)
     return fresh
   }
 
@@ -140,7 +169,7 @@ export function useBeanPhotos() {
   }
 
   /**
-   * 縮圖與原圖一起要（紀錄詳情頁：縮圖顯示、原圖給放大檢視）。一次請求。
+   * 縮圖與原圖一起要（紀錄詳情頁：縮圖顯示、原圖給放大檢視；主圖：先鋪縮圖再換原圖）。一次請求。
    * 縮圖檔不存在時 thumb 退回原圖
    */
   async function photoUrls(path: string | null): Promise<{ thumb: string, full: string } | null> {
@@ -151,5 +180,14 @@ export function useBeanPhotos() {
     return { thumb: urls.get(beanThumbPath(path)) ?? full, full }
   }
 
-  return { upload, remove, signedUrl, signedUrls, thumbnailUrl, thumbnailUrls, photoUrls }
+  /**
+   * 快取裡現成的，同步回傳、不發請求。主圖用：縮圖的網址多半已經在（列表剛載過），
+   * 不必等原圖的網址回來才開始畫
+   */
+  function cachedPhotoUrls(path: string): { thumb: string | null, full: string | null } {
+    const { fresh } = urlCache.partition([beanThumbPath(path), path], Date.now())
+    return { thumb: fresh.get(beanThumbPath(path)) ?? null, full: fresh.get(path) ?? null }
+  }
+
+  return { upload, remove, signedUrl, signedUrls, thumbnailUrl, thumbnailUrls, photoUrls, cachedPhotoUrls }
 }

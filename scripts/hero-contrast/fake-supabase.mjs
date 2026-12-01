@@ -69,7 +69,7 @@ function handle(req, res) {
   const url = new URL(req.url, 'http://x')
   if (url.pathname.startsWith('/storage/v1/object/sign/')) {
     if (req.method === 'GET') {
-      const black = url.pathname.endsWith('/black.svg')
+      const black = /\/black\.(svg|thumb)$/.test(url.pathname)
       res.setHeader('content-type', black ? 'image/svg+xml' : 'image/webp')
       return res.end(black ? BLACK : PHOTO)
     }

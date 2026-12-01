@@ -117,7 +117,7 @@ export default function run() {
   // 規則改過：原本是「一律不快取」，理由是網址有時效、過期後圖會裂。
   // 那個顧慮是對的，但每次換新網址會讓瀏覽器的 HTTP 快取完全失效——
   // 同一張圖 ?token=abc 與 ?token=xyz 被當成兩個資源，每次跳頁都重新下載。
-  // 現在連同過期時間一起存，快過期才換（見 utils/photoUrlCache.ts）。
+  // 現在連同過期時間一起存，快過期才換，跨啟動也留著（localStorage，見 utils/photoUrlCache.ts）。
   const photoKey = cacheKeys.photoUrl('u1/bean-1.webp')
   r.check(photoKey === 'photo-url:u1/bean-1.webp', '掛在 photo_path 上')
 

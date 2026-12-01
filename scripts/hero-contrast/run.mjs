@@ -190,9 +190,9 @@ try {
         try {
           await target.open(page, bean)
           await page.waitForSelector('.brew-hero__text h1', { timeout: 20_000 })
-          // 照片：兩份都要載完、顯示出來（載入失敗會變成沒有照片的樣子，量到的就不是這一種情況）
+          // 照片：清楚與模糊兩份、各有縮圖與原圖，四張都要載完、顯示出來（載入失敗會變成沒有照片的樣子，量到的就不是這一種情況）
           await page.waitForFunction(n => document.querySelectorAll('.brew-hero__photo img').length === n
-            && [...document.querySelectorAll('.brew-hero__photo img')].every(i => i.complete && i.naturalWidth > 0 && getComputedStyle(i).opacity === '1'), bean.photo_path ? 2 : 0, { timeout: 20_000 })
+            && [...document.querySelectorAll('.brew-hero__photo img')].every(i => i.complete && i.naturalWidth > 0 && getComputedStyle(i).opacity === '1'), bean.photo_path ? 4 : 0, { timeout: 20_000 })
           await page.evaluate(() => document.fonts.ready)
           // 目標環的動畫、字型換完之後重新量的漸層位置
           await page.waitForTimeout(2500)

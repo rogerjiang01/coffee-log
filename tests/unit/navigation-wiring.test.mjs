@@ -365,7 +365,9 @@ export default function run() {
   const hero = read('components/BrewHero.vue')
   r.check(/<BrewHeroFallback v-else/.test(hero) && !/BeanArt|roast-art/.test(stripComments(templateOf(hero))),
     '主圖：沒有照片時交給 BrewHeroFallback，BrewHero 不碰那張圖的內容')
-  r.check(/signedUrl\(path\)/.test(summary) && !/thumbnailUrl/.test(summary), '主圖用原圖，不用縮圖')
+  r.check(/const \{ thumb: photoThumb, full: photo, load: loadPhoto \} = useHeroPhoto\(\)/.test(summary) && !/signedUrl|thumbnailUrl/.test(summary)
+    && /:photo-url="photo"\s+:thumb-url="photoThumb"/.test(summaryTemplate),
+    '主圖先鋪縮圖再換原圖，網址走 useHeroPhoto（和豆子詳情同一份，2026-12-01）')
   r.check(/--hero-h: min\(470px, 58svh\);/.test(hero) && /min-height: var\(--hero-h\);/.test(hero), '主圖高度：min(470px, 58svh)')
   r.check(/padding-top: max\(96px, calc\(var\(--hero-h\) \* 0\.55\)\);/.test(hero), '標題的頂端不高於主圖的 55%：豆名很長時主圖往下長')
   // 2026-11-26 第三版（iPhone 驗收）：主圖是固定的背景層，內容從上面滑過去；捲動時兩層（清楚＋預先模糊）只改透明度

@@ -40,6 +40,8 @@ watch([thumbReady, () => props.full], ([ready, full]) => {
   loader.onload = () => {
     if (preloading === loader) fullReady.value = true
   }
+  // 不在文件裡，document 的監聽收不到：自己回報（網址不能用的話下次重新要；分享頁的網址不在快取裡，會略過）
+  loader.onerror = () => { void reportPhotoFailure(full) }
   loader.src = full
   preloading = loader
 })

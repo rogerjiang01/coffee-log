@@ -33,10 +33,10 @@ interface BeanDetail {
 
 const route = useRoute()
 const supabase = useSupabaseClient()
-const { signedUrl, remove } = useBeanPhotos()
+const { remove } = useBeanPhotos()
+const { thumb: photoThumb, full: photoUrl, load: loadPhoto } = useHeroPhoto()
 
 const bean = ref<BeanDetail | null>(null)
-const photoUrl = ref<string | null>(null)
 const brewCount = ref(0)
 const favoriteCount = ref(0)
 const compareRows = ref<CompareRow[]>([])
@@ -110,12 +110,8 @@ function applyBean(detail: BeanDetail | null) {
   bean.value = detail
   // countries 只有完整查詢才有，用它判斷這份是不是列表帶進來的半成品
   partial.value = !('countries' in detail)
-  loadPhoto(detail.photo_path)
-}
-
-// 簽名網址有時效，不快取；但它只依賴 photo_path，與主查詢並行
-async function loadPhoto(path: string | null) {
-  photoUrl.value = await signedUrl(path).catch(() => null)
+  // 只依賴 photo_path，與主查詢並行
+  void loadPhoto(detail.photo_path)
 }
 
 function applyBrews(rows: Omit<CompareBrew, 'totalWater'>[], water: Map<string, number>) {
@@ -265,6 +261,7 @@ async function destroy() {
       <BrewHero
         :has-photo="!!bean.photo_path"
         :photo-url="photoUrl"
+        :thumb-url="photoThumb"
         :roast-level="bean.roast_level"
         :solid-at="sections"
         :alt="bean.name"

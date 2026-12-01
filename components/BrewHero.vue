@@ -22,9 +22,12 @@
 // 沒有照片（BrewHeroFallback）、網址還沒拿到、圖還沒載完、載入失敗時沒有這顆按鈕：不能點、也不能聚焦
 //
 // 圖：
-// - 有豆袋照片（hasPhoto）：用原圖（photoUrl，不用 384 的縮圖），放在正方形的照片框裡（寬＝主圖寬，貼齊頂端，2026-11-27 第二版），
+// - 有豆袋照片（hasPhoto）：用原圖（photoUrl），放在正方形的照片框裡（寬＝主圖寬，貼齊頂端，2026-11-27 第二版），
 //   object-fit: cover、置中。框以下到漸層的實底是 --bg：照片的大小不跟著背景層的高度變（見樣式的 .brew-hero__photo）。
-//   網址還沒拿到、圖還沒載完時，底下先是烘焙度底色，版面不跳動。載入失敗時換成 BrewHeroFallback
+//   **先鋪縮圖，再換成原圖**（2026-12-01）：縮圖（thumbUrl，384）直接鋪在框裡，原圖載入並 decode 完之後淡入蓋上去。
+//   清楚與模糊兩份都一樣，而且同一刻換：兩份各有自己的 <img>，都 decode 完才淡入。
+//   列表、總覽多半已經載過縮圖，所以一般是第一格就有照片；縮圖也還沒到時，底下是烘焙度底色，版面不跳動。
+//   縮圖載不到就當作沒有，不影響原圖。原圖載入失敗時換成 BrewHeroFallback
 // - 沒有照片：BrewHeroFallback
 //
 // **固定背景＋捲動時模糊淡出**（2026-11-26 第三版，參考 iOS 健身 App 的體能訓練摘要頁）：
@@ -67,6 +70,8 @@ const props = defineProps<{
   hasPhoto: boolean
   /** 原圖的簽名網址 */
   photoUrl: string | null
+  /** 縮圖的簽名網址：原圖還沒好之前先鋪它。縮圖檔還不存在的舊照片會是原圖的網址 */
+  thumbUrl: string | null
   roastLevel: RoastLevel | null
   /** 漸層的實底以這個元素的頂端（頁面的第一個段落）為準，在它之下 --hero-fade-shift（50px）剛好 100%。沒有時以主圖的底為準 */
   solidAt?: HTMLElement | null
@@ -74,13 +79,30 @@ const props = defineProps<{
   alt: string
 }>()
 
+/** 原圖載入並 decode 完了（清楚與模糊兩份都是） */
 const loaded = ref(false)
 const failed = ref(false)
+const thumbFailed = ref(false)
 const zoomOpen = ref(false)
 watch(() => props.photoUrl, () => {
   loaded.value = false
   failed.value = false
 })
+watch(() => props.thumbUrl, () => { thumbFailed.value = false })
+const showThumb = computed(() => !!props.thumbUrl && !thumbFailed.value)
+
+const clearImage = ref<HTMLImageElement | null>(null)
+const blurredImage = ref<HTMLImageElement | null>(null)
+/**
+ * 原圖載入之後再等兩份都 decode 完才淡入：load 只代表檔案到了，第一次畫 1600 的圖還要解碼，
+ * 這時就淡入會先露出空的一格。decode 失敗（極少數瀏覽器）照樣顯示，交給瀏覽器自己畫
+ */
+async function reveal() {
+  const url = props.photoUrl
+  await Promise.all([clearImage.value, blurredImage.value].map(img => img?.decode().catch(() => {})))
+  // decode 的途中換了照片：這個結果已經不是現在這張
+  if (url === props.photoUrl) loaded.value = true
+}
 
 const fill = computed(() => roastFill(props.roastLevel))
 const showPhoto = computed(() => props.hasPhoto && !failed.value)
@@ -248,11 +270,20 @@ onBeforeUnmount(() => cleanup?.())
       <div class="brew-hero__layer brew-hero__layer--blurred" :style="{ background: showPhoto ? 'var(--bg)' : fill.background }">
         <div v-if="showPhoto" class="brew-hero__photo" :style="{ background: fill.background }">
           <img
+            v-if="showThumb"
+            :src="thumbUrl!"
+            alt=""
+            decoding="sync"
+            class="brew-hero__image brew-hero__blur brew-hero__blur--photo"
+          >
+          <img
             v-if="photoUrl"
+            ref="blurredImage"
+            :key="photoUrl"
             :src="photoUrl"
             alt=""
-            class="brew-hero__blur brew-hero__blur--photo size-full object-cover"
-            :style="{ opacity: loaded ? 1 : 0 }"
+            class="brew-hero__image brew-hero__image--full brew-hero__blur brew-hero__blur--photo"
+            :class="{ 'is-loaded': loaded }"
           >
         </div>
         <BrewHeroFallback v-else class="brew-hero__blur" :roast-level="roastLevel" />
@@ -262,13 +293,24 @@ onBeforeUnmount(() => cleanup?.())
       <div class="brew-hero__layer brew-hero__layer--clear" :style="{ background: showPhoto ? 'var(--bg)' : undefined }">
         <!-- 照片框：正方形、寬度＝主圖寬，貼齊背景層頂端（和上傳時的裁切比例一致）。框以下到 --hero-solid 是 --bg，漸層蓋在上面 -->
         <div v-if="showPhoto" class="brew-hero__photo" :style="{ background: fill.background }">
+          <!-- 縮圖在下、原圖在上。decoding="sync"：縮圖很小，跟著那一格一起畫出來，不先露出底色 -->
+          <img
+            v-if="showThumb"
+            :src="thumbUrl!"
+            alt=""
+            decoding="sync"
+            class="brew-hero__image"
+            @error="thumbFailed = true"
+          >
           <img
             v-if="photoUrl"
+            ref="clearImage"
+            :key="photoUrl"
             :src="photoUrl"
             alt=""
-            class="size-full object-cover"
-            :style="{ opacity: loaded ? 1 : 0 }"
-            @load="loaded = true"
+            class="brew-hero__image brew-hero__image--full"
+            :class="{ 'is-loaded': loaded }"
+            @load="reveal"
             @error="failed = true"
           >
         </div>
@@ -421,6 +463,24 @@ onBeforeUnmount(() => cleanup?.())
     rgb(0 0 0 / 0.156) calc(var(--g) + var(--hero-photo-fade) * 0.75),
     transparent 100%
   );
+}
+/* 框裡的兩張照片疊在同一個位置：縮圖在下，原圖 decode 完之後淡入蓋上去（2026-12-01）。
+   這是換成比較清楚的同一張照片，不是進場動畫（《03》§6）：縮圖本身不淡入。
+   原圖用 :key 綁網址：換照片時是新的元素，從透明開始，不會把舊的那張淡出去。
+   淡入只動這張圖自己的 opacity，和兩層圖層的透明度（捲動時的模糊淡出）互不影響 */
+.brew-hero__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.brew-hero__image--full {
+  opacity: 0;
+}
+.brew-hero__image--full.is-loaded {
+  opacity: 1;
+  transition: opacity var(--motion-duration) var(--motion-ease);
 }
 /* 靜態的模糊：只在這一層、只算一次，捲動時不改 */
 .brew-hero__blur {
