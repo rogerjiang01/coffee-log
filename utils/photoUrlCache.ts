@@ -29,6 +29,9 @@
 // localStorage 不能用時（私密瀏覽、配額滿了）退回記憶體，效果和改版前一樣。
 // 讀到的東西格式不對、過期、或到期時間比效期還久（裝置時鐘被往回調過）就丟掉，不會出錯。
 //
+// **照片載入失敗也丟掉**（forgetUrl，2026-12-01）：簽章金鑰換過的話，還沒到期的網址也會失效。
+// 什麼算失敗（離線不算）見 utils/photoLoadFailure.ts。
+//
 // **換照片必須清掉這一筆**：上傳路徑是 {user_id}/{bean_id}.webp 且 upsert，
 // 換照片時路徑不變，快取的網址字串也就不變——瀏覽器會繼續給舊的那張圖。
 // 見 useBeanPhotos 的 upload 與 remove。
@@ -156,6 +159,25 @@ export function createPhotoUrlCache({ scope = () => 'test', storage = () => null
     write(owner, entries)
   }
 
+  /** 這個網址是不是目前帳號的快取裡那一個 */
+  function hasUrl(url: string, now = Date.now()) {
+    const owner = scope()
+    return !!owner && [...read(owner, now).values()].some(entry => entry.url === url)
+  }
+
+  /**
+   * 照片載入失敗時呼叫。**用網址找，不用路徑**：那張照片已經換了新網址的話，不能把新的丟掉。
+   * owner 是失敗當下的 currentScope()：之後換了帳號或登出就不動
+   */
+  function forgetUrl(url: string, owner = scope(), now = Date.now()) {
+    if (!owner || owner !== scope()) return
+    const entries = read(owner, now)
+    const found = [...entries].filter(([, entry]) => entry.url === url)
+    if (!found.length) return
+    for (const [key] of found) entries.delete(key)
+    write(owner, entries)
+  }
+
   /**
    * 列表用：把一批路徑分成「快取裡有且夠新」與「需要重新產生」兩堆，
    * 只為後者發請求。重複與空值在這裡去掉。
@@ -187,5 +209,5 @@ export function createPhotoUrlCache({ scope = () => 'test', storage = () => null
     })
   }
 
-  return { get, set, setMany, forget, partition, clear, currentScope: () => scope() }
+  return { get, set, setMany, forget, hasUrl, forgetUrl, partition, clear, currentScope: () => scope() }
 }

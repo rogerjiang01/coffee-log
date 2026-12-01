@@ -35,7 +35,12 @@ function loadLow(url: string) {
     // 一定要在 src 之前設，設了 src 就開始要了
     img.fetchPriority = 'low'
     img.decoding = 'async'
-    img.onload = img.onerror = () => resolve()
+    img.onload = () => resolve()
+    img.onerror = () => {
+      // 不在文件裡，document 的監聽收不到：自己回報，網址不能用的話下次重新要
+      void reportPhotoFailure(url)
+      resolve()
+    }
     img.src = url
   })
 }

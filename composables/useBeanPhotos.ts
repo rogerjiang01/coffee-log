@@ -8,6 +8,7 @@
 // 顯示縮圖大小的地方一律走 thumbnailUrl(s)，縮圖檔還不存在時退回原圖。
 
 import { createPhotoUrlCache, SIGNED_URL_TTL_SECONDS } from '../utils/photoUrlCache.ts'
+import { checkPhotoUrl, createPhotoFailureHandler } from '../utils/photoLoadFailure.ts'
 import { beanThumbPath } from '../utils/beanPhoto.ts'
 
 const BUCKET = 'bean-photos'
@@ -31,6 +32,18 @@ const urlCache = createPhotoUrlCache({
 export function clearPhotoUrlCache() {
   urlCache.clear()
 }
+
+/**
+ * 照片載入失敗時呼叫：確認是網址不能用了，就從裝置上丟掉，下次顯示重新要（utils/photoLoadFailure.ts）。
+ * 畫面上的 <img> 由 plugins/photo-load-failure.client.ts 統一接，不必各自呼叫
+ */
+export const reportPhotoFailure = createPhotoFailureHandler({
+  has: url => urlCache.hasUrl(url),
+  forget: (url, owner) => urlCache.forgetUrl(url, owner),
+  currentScope: () => urlCache.currentScope(),
+  online: () => navigator.onLine,
+  check: checkPhotoUrl,
+})
 
 export function useBeanPhotos() {
   const supabase = useSupabaseClient()
