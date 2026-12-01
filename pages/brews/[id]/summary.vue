@@ -36,7 +36,7 @@ const supabase = useSupabaseClient()
 const cache = useQueryCache()
 const compare = useBrewComparison()
 const { fetchStats, fetchGoals } = useBrewStats()
-const { signedUrl } = useBeanPhotos()
+const { thumb: photoThumb, full: photo, load: loadPhoto } = useHeroPhoto()
 
 interface SummaryBrew {
   id: string
@@ -54,7 +54,6 @@ interface SummaryBrew {
 }
 
 const brew = ref<SummaryBrew | null>(null)
-const photo = ref<string | null>(null)
 const comparison = ref<Comparison | null>(null)
 const stats = ref<StatBrew[]>([])
 const goals = ref<GoalRow[]>([])
@@ -121,9 +120,8 @@ onMounted(async () => {
   brew.value = row
   ownSteps.value = (stepResult.data ?? []) as unknown as StepRow[]
 
-  // 主圖用原圖（長邊 1600），不用 384 的縮圖。和其他查詢一起發，不等它
-  const path = row.beans?.photo_path
-  if (path) void signedUrl(path).then((url) => { photo.value = url }).catch(() => {})
+  // 主圖用原圖（長邊 1600），原圖好之前先鋪縮圖。和其他查詢一起發，不等它
+  void loadPhoto(row.beans?.photo_path)
 
   const [compared] = await Promise.all([
     compare(row, ownSteps.value).catch(() => null),
@@ -163,6 +161,7 @@ async function openDetail() {
       <BrewHero
         :has-photo="!!brew.beans?.photo_path"
         :photo-url="photo"
+        :thumb-url="photoThumb"
         :roast-level="brew.beans?.roast_level ?? null"
         :solid-at="sections"
         :alt="beanName"

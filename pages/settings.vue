@@ -42,6 +42,9 @@ async function signOut() {
   await supabase.auth.signOut()
   // 查詢快取在登出之後才清：登出前清掉的話，這段空檔裡還掛著的頁面會用舊 session 重抓回來
   cache.clear()
+  // 照片的簽名網址存在 localStorage（utils/photoUrlCache.ts），一樣登出之後才清：
+  // 這時沒有帳號，還在路上的網址回來也不會再寫進去
+  clearPhotoUrlCache()
   // 登入頁演一次和打開 App 時相同的開場（《03》§6.1）：先挑首圖、等它解碼（最多 0.5 秒）再導向
   await splash.prepareLoginIntro()
   await navigateTo('/login')
