@@ -360,6 +360,10 @@ onBeforeUnmount(() => cleanup?.())
     left: 0;
     right: 0;
     will-change: transform;
+    /* 不能當 scroll anchor（2026-12-01）：它的位置靠平移抵銷捲動，不是版面位置。瀏覽器選它當 anchor 時，
+       可捲距離一變（豆名換行、換字型），平移有一格還是照舊的距離算的，瀏覽器以為內容被推走，就去改捲動位置。
+       偏掉的量是「變化 × 捲動位置 ÷ 可捲距離」：內容只比一屏多一點時最明顯（量測見《03》§4.17） */
+    overflow-anchor: none;
     animation: brew-hero-follow linear both;
     animation-timeline: scroll(root block);
     animation-range: 0 var(--hero-follow);

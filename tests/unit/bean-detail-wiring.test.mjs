@@ -39,6 +39,9 @@ export default function run() {
     && !/animation|transition/.test(photoFrame),
     '照片框的下緣淡出：靜態遮罩（含 -webkit-），最下面 20% 變透明，不參與動畫')
 
+  r.check(/@supports \(animation-timeline: scroll\(\)\) \{\s*\.brew-hero__bg \{[^}]*overflow-anchor: none;/.test(hero),
+    '靠平移抵銷捲動的背景層不當 scroll anchor（會讓瀏覽器改掉捲動位置，《03》§4.17）')
+
   r.section('返回鈕：浮動、固定在頂端')
   r.check(/<BackButton floating :to="BEAN_BACK_FALLBACK" label="返回" \/>/.test(template), '歷史式（BEAN_BACK_FALLBACK）')
   const back = template.indexOf('<BackButton floating')
