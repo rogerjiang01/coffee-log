@@ -9,7 +9,9 @@
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
     "test": "node --experimental-strip-types tests/run.mjs",
-    "hero-contrast": "node scripts/hero-contrast/run.mjs"
+    "hero-contrast": "node scripts/hero-contrast/run.mjs",
+    "radius-audit": "node scripts/radius-audit/run.mjs",
+    "shots": "node scripts/shots/run.mjs"
   },
   "packageManager": "pnpm@10.28.0",
   "pnpm": {

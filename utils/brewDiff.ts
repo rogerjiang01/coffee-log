@@ -67,7 +67,7 @@ function sortedSteps(steps: StepRow[]) {
 function holdSecondsText(steps: StepRow[]) {
   const values = steps.map(step => step.hold_seconds)
   while (values.length && values.at(-1) === null) values.pop()
-  return values.map(value => (value === null ? '—' : value)).join(' / ')
+  return values.map(value => (value === null ? '—' : value)).join('／')
 }
 
 export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDiff[] {
@@ -104,8 +104,8 @@ export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDi
 
   push('step_count', '段數', `${beforeSteps.length} 段`, `${afterSteps.length} 段`)
 
-  const waterBefore = beforeSteps.map(step => Number(step.cumulative_water)).join(' / ')
-  const waterAfter = afterSteps.map(step => Number(step.cumulative_water)).join(' / ')
+  const waterBefore = beforeSteps.map(step => Number(step.cumulative_water)).join('／')
+  const waterAfter = afterSteps.map(step => Number(step.cumulative_water)).join('／')
   push('step_water', '各段累積水量', waterBefore, waterAfter)
 
   // 分段時間是可選的進階參數（分段注水區的「記錄停水時長」預設關閉），

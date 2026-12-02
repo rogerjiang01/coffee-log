@@ -150,12 +150,8 @@ const PATTERNS = [
     find: unit => HALF_SLASH_SPACED.test(unit.text) || (unit.kind === 'text' && HALF_SLASH.test(unit.text)) || HALF_SLASH_UNIT.test(unit.text),
     exceptions: [
       {
-        file: 'components/IntensityDisplay.vue', match: new RegExp(`^${VALUE} ${VALUE} / 5$`), count: 1, date: '2026-12-01', spec: '《03》§4.22、《04》「N／M 杯」', pending: true,
-        reason: 'aria-label「酸質 3 / 5」是螢幕閱讀器唸的字，不是畫面上的字，而且《03》§4.22 寫的就是半形；要不要跟著改全形由使用者決定',
-      },
-      {
-        file: 'utils/brewDiff.ts', match: new RegExp(`^${VALUE} / ${VALUE}$`), count: 3, date: '2026-12-01', spec: '《03》§4.7、《04》「N／M 杯」', pending: true,
-        reason: '差異區的各段累積水量、各段停水時長「40 / 160 / 220」：是一串值的分隔，不是「N／M」，但規範沒有寫明可以用半形斜線',
+        file: 'components/IntensityDisplay.vue', match: new RegExp(`^${VALUE} ${VALUE} / 5$`), count: 1, date: '2026-12-02', spec: '《03》§4.22、《04》「N／M 杯」',
+        reason: 'aria-label「酸質 3 / 5」只給螢幕閱讀器唸、畫面上看不到；《04》全形斜線的理由（半形在大字裡太細）是視覺上的',
       },
     ],
   },

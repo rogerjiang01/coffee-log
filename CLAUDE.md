@@ -109,6 +109,26 @@ pnpm test
 
 Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡驗證與截圖**（Chromium 與 WebKit），沒有進 `pnpm test`。
 
+### 瀏覽器裡的驗證工具（不在 `pnpm test` 裡）
+
+三支工具共用一套環境（`scripts/verify/`，2026-12-02）：**截圖與量測一律用正式建置**（`nuxt build` ＋ `nuxt preview`），不用開發伺服器——
+開發伺服器在記憶體不足時會卡住，畫面上還有開發工具的膠囊。資料是假 Supabase（`fake-supabase.mjs`，**不連正式庫**），
+四組資料用登入的使用者切換：`main`（一般）、`hero`（主圖的對比量測）、`sample`（新使用者，只有範例）、`empty`（完全沒有資料）。
+瀏覽器往本機以外的請求一律擋下；Google Fonts 由本機的快取供應（`tmp-screenshots/.cache/fonts/`，第一次下載，之後離線也跑得動、字型每次一樣）。一次只起一個 preview、一個瀏覽器，三支工具**不要同時跑**（同一個 port）。
+
+| 指令 | 量什麼 | 什麼時候跑 | 一輪多久 |
+|---|---|---|---|
+| `pnpm shots` | WebKit，390×844 與 320×568，每個狀態一張整頁截圖（有主圖的頁面另加第一屏）；順便檢查畫面上的資料庫格式日期、橫向溢出、console 錯誤與往外的請求 | **每一輪改了畫面之後**；回報給我審的截圖用它的檔名 | 約 11 分鐘（不含建置） |
+| `pnpm radius-audit` | Chromium 375px，內外圓角（《03》§2.3.1） | 新增元件、改圓角或內距之後 | 約 5 分鐘（不含建置） |
+| `pnpm hero-contrast` | WebKit，主圖標題區每一行文字捲動前的對比（《03》§4.17） | 改主圖的漸層、照片框、標題區、`BrewHeroFallback` 之後 | 約 3 分鐘（不含建置） |
+
+- 每一支都會先 `nuxt build`（約 2 分鐘）。剛建置過就加 `--no-build` 沿用 `.output/`：**建置比程式舊時會印警告**，那時量到的是舊的程式
+- `--only "結算頁|豆子詳情"`：shots 與 radius-audit 只跑「頁面 狀態」符合的。狀態清單只有一份（`scripts/verify/states.mjs`），加一筆就多一組截圖與量測
+- **shots 的輸出**在 `tmp-screenshots/shots/<commit 短碼>/`：檔名固定是 `頁面_狀態_寬.png`（第一屏是 `頁面_狀態_寬_第一屏.png`），
+  `index.html` 依頁面分組、390 與 320 並排，`report.md` 是檢查的結果。**回報截圖時寫這個檔名**，例如 `結算頁_比較列很多_320.png`。
+  瀏覽器的時鐘固定在 2026-12-02 10:00（台北），每天跑出來的畫面一樣
+- shots 的檢查沒過時結束碼是 1；已知的列在 `scripts/shots/known.mjs`，規則和 `tests/helpers/rule.mjs` 一樣（日期、原因、章節，數量要對得上，等決定的標 `pending`）
+
 **開發用的頁面放在 `dev/`，不放 `pages/`**（2026-11-19）：`nuxt.config.ts` 的小模組只在 `nuxt dev` 時把它們加進路由，正式 build 沒有。
 目前只有 `/dev/corners`（轉角形狀的調整頁）。`tests/unit/dev-corners.test.mjs` 在有 `.output/` 時檢查產物裡沒有它——**改到這一塊之後先 `pnpm build` 再 `pnpm test`**。
 瀏覽器要另外下載一次：`pnpm exec playwright install chromium webkit`。
@@ -277,7 +297,7 @@ Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 tok
 - **內外圓角**（2026-11-24，《03》§2.3.1）：在轉角區時內層圓角 ＝ 外層 − 間距（取較小的間距），不論在哪裡內層都不能比外層圓；
   例外是照片與縮圖（紀錄卡片的縮圖維持 8px）、形狀由高度決定而且沒有大於外層的膠囊與開關。**滿寬膠囊只用在頁面上**，
   提示與對話框裡的按鈕一律 44px、8px（要滿寬用 `w-full`，不用 `block`）；全螢幕浮層算頁面。
-  新增元件或改圓角、內距之後重跑盤點：`node scripts/radius-audit/run.mjs`（不在 `pnpm test` 裡，結果在 `tmp-screenshots/radius-audit/`）
+  新增元件或改圓角、內距之後重跑盤點：`pnpm radius-audit`（不在 `pnpm test` 裡，結果在 `tmp-screenshots/radius-audit/`；見「測試」的驗證工具）
 - **表單的區塊標題與豆袋照片框**（2026-11-24）：紀錄表單的區塊標題（`FormSection`）是 `text-heading-l font-medium`（20px），頁面標題不動；豆子與器材表單沒有區塊標題。豆袋照片的框（`PhotoField`）圓角和表單卡片一致（`.form-card-corners`，24px），框上方不寫「豆袋照片」，沒有照片時框裡寫「拍照或上傳照片」（《04》六）
 - **底部分頁列**（2026-11-25，`BottomNav`／`TabIcon`，《03》§3「分頁列」「安全區」；Figma 3580:1037）：浮動膠囊 64px、圓角 32，左右對齊內容欄，
   下緣離螢幕底 iPhone 20（**對齊 iOS 原生的浮動分頁列**，`max(12px, 安全區 − 14px)`；不是安全區之上再加 8，那是 42、浮太高），沒有安全區與橫向 12；圖示在上、文字 Body S 在下，選中與未選**都是 400**；選中的膠囊（`--surface-muted`，56、28）用 transform 滑過去，重新整理不滑。
