@@ -10,6 +10,7 @@
 // 圓點照 Figma 的 Rating：18px、**未選也是實心**，顏色是 --control-inactive（2026-11-13 決定）。
 // 已選（--accent）和未選的明度對比是 3.88:1，不只靠色相；數值本身由「從左數來深色幾個」表達。
 // 每一顆的可點範圍是 44px（《03》§7），圓點的間距因此是 50px（Figma 是 18 ＋ 32）。
+// **放不下時縮間距，可點範圍不縮**（2026-12-02）：320px 寬時五格 44px 緊貼、圓點中心相距 44px，見下面的樣式。
 //
 // 鍵盤：一列是一個 radiogroup，只佔一個 Tab 停駐點，方向鍵移動並選取（useRadioKeys）。
 
@@ -54,7 +55,7 @@ function onKeydown(event: KeyboardEvent, key: keyof Intensity) {
     <div
       v-for="dimension in dimensions"
       :key="dimension.key"
-      class="rating-row card-pad-x flex items-center justify-between gap-2"
+      class="rating-row card-pad-x flex items-center justify-between gap-1"
     >
       <span class="sheet-label">{{ dimension.label }}</span>
 
@@ -92,11 +93,15 @@ function onKeydown(event: KeyboardEvent, key: keyof Intensity) {
 </template>
 
 <style scoped>
-/* 五格各 44px、間隔 6px：圓點中心相距 50px。右邊往外推 13px，最後一顆圓點的邊緣才對齊列的右緣 */
+/* 五格各 44px、間隔 6px：圓點中心相距 50px。右邊往外推 13px，最後一顆圓點的邊緣才對齊列的右緣。
+   **放不下時縮間距**（2026-12-02，《03》§4.3）：軌道從 244px 縮到五格緊貼的 220px（--touch-min × 5），可點範圍維持 44px。
+   標籤與軌道之間最少 4px（gap-1；看得到的空隙再加上第一格左邊的 13px）。
+   320px 寬時列的內容寬 248px：標籤 36 ＋ 4 ＋ 220 − 13 ＝ 247，放得下；最窄 319px。寬螢幕的外觀不變（列是 justify-between） */
 .rating-track {
   width: 244px;
+  min-width: calc(var(--touch-min) * 5);
   margin-right: -13px;
-  flex-shrink: 0;
+  flex-shrink: 1;
 }
 .rating-cell {
   width: var(--touch-min);

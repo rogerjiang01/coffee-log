@@ -14,16 +14,3 @@ export const KNOWN = [
   },
 ]
 
-// ── 320 寬：表單的點選範圍超出卡片與視窗，被卡片裁掉（頁面不會橫向捲動，scrollWidth 看不到）
-KNOWN.push(
-  {
-    check: '橫向溢出', match: /^(新增紀錄|編輯紀錄) .* 320：div\.rating-track\.flex「(酸質|甜感|醇厚|苦味)」超出視窗 4px，被 div\.app-card\.app-card--lg 裁掉$/, count: 32,
-    date: '2026-12-02', spec: '《03》§4.3 五點強度選擇器', pending: true,
-    reason: '強度的軌道是 5 格 44px 的點選範圍、右邊外推 13px，320 寬時超出視窗 4px（IntensityDisplay 的註解記過「表單在 320px 時軌道會超出卡片」）。四項 × 八個有記錄表單的狀態',
-  },
-  {
-    check: '橫向溢出', match: /^(新增紀錄|編輯紀錄) .* 320：div\.star-track\.flex「評分」超出視窗 8px，被 div\.app-card\.app-card--pill 裁掉$/, count: 8,
-    date: '2026-12-02', spec: '《03》§4.1 表單輸入', pending: true,
-    reason: '2026-12-02 shots 新發現：表單的星等（StarRating）在 320 寬時點選範圍超出視窗 8px、被單列卡片裁掉。八個有記錄表單的狀態',
-  },
-)

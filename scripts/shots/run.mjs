@@ -14,12 +14,14 @@
 //   3. 每個狀態一張整頁截圖；有主圖的頁面（結算頁、豆子詳情）另外加一張第一屏
 //   4. 每個狀態順便檢查：
 //      a 畫面上的文字有資料庫格式的日期（YYYY-MM-DD、ISO 時間）：補上 date-format.test.mjs 靜態檢查看不到的那一類
-//      b 頁面橫向溢出：scrollWidth 大於視窗寬，或元素超出視窗右緣、被卡片這類 overflow: hidden 的祖先裁掉
-//        （scrollWidth 看不到這一種：頁面不會橫向捲動，但東西被切掉了）。自己會橫向捲動的容器（比較表）裡的不算；
-//        被框裁掉的**純裝飾**（照片、主圖沒有照片時的豆子圖樣：沒有文字、沒有可以操作的東西）是裁切，不算（《03》§4.17）
+//      b 溢出：頁面可以橫向捲動（scrollWidth 大於視窗寬）；**內容或可以操作的元素被任何上層容器的 overflow 裁掉**
+//        （2026-12-02 第二版：第一版只看超出視窗，超出卡片、還沒超出視窗的抓不到）；沒被裁、但超出視窗的。
+//        會捲動的容器（比較表）裡的、設計上的截斷（ellipsis、line-clamp）、被框裁掉的**純裝飾**（照片、主圖沒有照片時的
+//        豆子圖樣：沒有文字、沒有可以操作的東西，《03》§4.17）不算。規則與細節在 inspect.mjs
 //      c console 錯誤、未處理的錯誤與 promise rejection、往本機以外的請求（Google Fonts 由本機的快取供應，見 env.mjs）。
 //        「Failed to preconnect」不算：那是 <link rel="preconnect"> 的連線，不是請求，只在離線時出現
 //      已知的照 known.mjs 放行。沒過的寫進報告，結束碼是 1
+//      開跑前先自我檢查（self-test.mjs）：溢出檢查的反例與正例、往外的請求會被擋下而且算沒過。不對就直接結束、結束碼 1
 //   5. 輸出到 tmp-screenshots/shots/<commit 短碼>/（已在 .gitignore）：
 //      頁面_狀態_寬.png（有主圖的另有 頁面_狀態_寬_第一屏.png）、index.html（依頁面分組，390 與 320 並排）、report.md、results.json
 //      --only 只重截符合的狀態，index.html 與 report.md 用這個資料夾裡全部的結果重寫
@@ -32,7 +34,9 @@ import { webkit } from 'playwright'
 import { ROOT, SB, parseArgs, startEnv } from '../verify/env.mjs'
 import { STATES, labelOf, openState } from '../verify/states.mjs'
 import { applyExceptions } from '../../tests/helpers/rule.mjs'
+import { inspect } from './inspect.mjs'
 import { KNOWN } from './known.mjs'
+import { selfTest } from './self-test.mjs'
 
 /** 瀏覽器與假資料的「現在」：2026-12-02（週三）10:00，台北 */
 export const NOW = Date.parse('2026-12-02T10:00:00+08:00')
@@ -46,31 +50,6 @@ const dirty = git('status', '--porcelain', '--untracked-files=no') !== ''
 const OUT = `${ROOT}tmp-screenshots/shots/${commit}`
 const fileOf = (s, width, suffix = '') => `${`${s.page}_${s.state}`.replace(/[\\/:：?*"<>|\s]+/g, '_')}_${width}${suffix}.png`
 
-// ── 在頁面裡跑：a 與 b ───────────────────────────────────────
-function inspect() {
-  const dates = [...new Set(document.body.innerText.match(/\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g) ?? [])]
-  const width = document.documentElement.clientWidth
-  const scrollWidth = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)
-  // 超出視窗右緣的元素：只列最外層的那一個（裡面的子元素跟著超出，不重複列）。
-  // 在會橫向捲動的容器裡的不算；被 overflow: hidden／clip 的祖先裁掉的照樣列，寫出是誰裁的
-  const scroller = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX)) return true; return false }
-  const clipper = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/hidden|clip/.test(getComputedStyle(p).overflowX)) return p; return null }
-  const describe = el => `${el.tagName.toLowerCase()}${el.classList.length ? `.${[...el.classList].slice(0, 2).join('.')}` : ''}`
-  const out = [...document.body.querySelectorAll('*')].filter((el) => {
-    const r = el.getBoundingClientRect()
-    return r.width > 0 && r.height > 0 && r.right > width + 0.5 && getComputedStyle(el).visibility !== 'hidden' && !scroller(el)
-  })
-  // 被框裁掉的純裝飾（照片的 cover、主圖模糊那一份放大、沒有照片時的豆子圖樣）是裁切，不是溢出：
-  // 沒有文字，也沒有可以操作的東西
-  const decorative = el => !el.textContent.trim() && !el.matches('a, button, input, select, textarea, [role], [tabindex]') && !el.querySelector('a, button, input, select, textarea, [role], [tabindex]')
-  const overflow = out.filter(el => !out.includes(el.parentElement) && !(decorative(el) && clipper(el))).map((el) => {
-    const name = el.getAttribute('aria-label') || el.closest('[aria-label]')?.getAttribute('aria-label') || el.textContent.trim().replace(/\s+/g, ' ').slice(0, 16)
-    const clip = clipper(el)
-    return `${describe(el)}「${name}」超出視窗 ${Math.round(el.getBoundingClientRect().right - width)}px${clip ? `，被 ${describe(clip)} 裁掉` : ''}`
-  })
-  return { dates, scrollWidth, width, overflow }
-}
-
 fs.mkdirSync(OUT, { recursive: true })
 const resultsFile = `${OUT}/results.json`
 const results = fs.existsSync(resultsFile) && only ? JSON.parse(fs.readFileSync(resultsFile, 'utf8')) : {}
@@ -79,6 +58,15 @@ const env = await startEnv({ now: NOW })
 let shots = 0
 try {
   const browser = await webkit.launch()
+  // 檢查本身先驗一次（self-test.mjs）：溢出檢查的反例、往外的請求會被擋下而且算沒過
+  const self = await selfTest(browser, env)
+  if (self.problems.length) {
+    for (const p of self.problems) console.error(`自我檢查沒過：${p}`)
+    await browser.close()
+    env.stop()
+    process.exit(1)
+  }
+  console.log(`自我檢查：${self.cases} 項都對`)
   for (const s of STATES) {
     const label = labelOf(s)
     if (only && !only.test(label)) continue

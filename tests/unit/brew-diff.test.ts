@@ -10,7 +10,7 @@ Object.assign(globalThis, {
   withoutStir: brewSteps.withoutStir,
   hasStepTiming: brewSteps.hasStepTiming,
 })
-const { computeBrewDiff, ratingDiff } = await import('../../utils/brewDiff.ts')
+const { computeBrewDiff, ratingDiff, diffValueChunks } = await import('../../utils/brewDiff.ts')
 // 一串值用全形「／」分隔、前後不加空格（2026-12-02，《04》「N／M 杯」：畫面上的斜線沒有例外）
 import { createReport } from '../helpers/report.mjs'
 
@@ -112,6 +112,27 @@ export default function run() {
   const stirTime = withStir.find(d => d.field === 'step_time')
   r.check(stirTime?.before === '30／45' && stirTime.after === '40／45', `停水時長相加之後才比：${stirTime?.before} → ${stirTime?.after}`)
   r.check(computeBrewDiff(base({ steps: stirred }), base({ steps: stirred })).length === 0, '兩邊是同一組含攪拌的分段：沒有差異')
+
+  r.section('比較區的斷行：只在「／」之後與空格處（《03》§4.7）')
+  const nb = '\u00A0'
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i])
+  const cases: [string, string[], string][] = [
+    ['45／105／165／205／240', ['45／', '105／', '165／', '205／', '240'], '「／」留在前一段的尾巴：斷在「／」之後，沒有一行以「／」開頭'],
+    ['30／—／45', ['30／', '—／', '45'], '停水時長的空值「—」也是一段'],
+    ['15 g', [`15${nb}g`], '數字與單位之間不斷：粉重'],
+    ['92 °C', [`92${nb}°C`], '數字與單位之間不斷：水溫'],
+    ['3 段', [`3${nb}段`], '數字與單位之間不斷：段數'],
+    ['Comandante C40', ['Comandante C40'], '型號裡的空格照常可以斷（不是單位）'],
+    ['Kalita Wave 155', ['Kalita Wave 155'], '數字在空格之後、後面沒有單位：空格照常可以斷'],
+    ['2:30', ['2:30'], '沖煮時間是一段'],
+  ]
+  for (const [value, expected, label] of cases) {
+    const got = diffValueChunks(value)
+    r.check(same(got, expected), `${label}：${JSON.stringify(got)}`)
+  }
+  for (const diff of computeBrewDiff(base({ dose: 16, water_temp: 90, steps: [step(1, 30, 40), step(2, null, 150)] }), base({ steps: [step(1, 30, 40), step(2, null, 160)] }))) {
+    r.check(diffValueChunks(diff.after).join('').replaceAll(nb, ' ') === diff.after, `切開再接回去是原本的值：${diff.label}`)
+  }
 
   return r.finish()
 }

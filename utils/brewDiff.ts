@@ -125,3 +125,13 @@ export function ratingDiff(before: number | null | undefined, after: number | nu
   if (before === null || before === undefined || after === null || after === undefined) return null
   return { field: 'rating', label: '評分', before: String(before), after: String(after) }
 }
+
+/**
+ * 比較區的一個值切成可以在後面斷行的幾段（《03》§4.7 的斷行，BrewCompareSection 在每一段之間放 <wbr>）：
+ * 「45／105／165」→「45／」「105／」「165」，「／」留在前一段的尾巴，所以不會有一行以「／」開頭。
+ * 數字與單位之間的空格（「15 g」「92 °C」「3 段」）換成不斷行的空格；其他空格（型號、器材名稱）照常可以斷。
+ */
+export function diffValueChunks(value: string): string[] {
+  const parts = value.replace(/(\d) (?=(?:g|°C|段)(?:／|$))/g, '$1\u00A0').split('／')
+  return parts.map((part, i) => (i < parts.length - 1 ? `${part}／` : part))
+}
