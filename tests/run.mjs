@@ -81,6 +81,7 @@ const suites = [
   ['unit/color-literal.test.mjs', '色碼只能出現在 tokens.css'],
   ['unit/date-format.test.mjs', '畫面上的日期一律經過 utils/formDate.ts'],
   ['unit/before-release.test.mjs', '上線前要拿掉的標記'],
+  ['unit/ios-scroll-verdict.test.mjs', 'iOS 捲動測試的判讀'],
   ['db/schema.test.mjs', 'Schema、RLS 與 seed'],
   ['db/sample-data.test.mjs', '新使用者的範例資料'],
   ['db/sample-bean-name.test.mjs', '範例的標示寫在豆名裡'],

@@ -146,7 +146,10 @@ export async function startEnv({ argv = process.argv, now } = {}) {
     return { ctx, blocked }
   }
 
-  return { data: fake.data, context, stop, setShareMode: mode => fetch(`${SB}/__mode?share=${mode}`) }
+  /** 登入成 user 的 cookie（不經過 Playwright 的工具用，例如 ios-scroll 的 WKWebView） */
+  const cookie = (user = 'main') => ({ name: COOKIE, value: fake.cookieFor(user), domain: 'localhost', path: '/' })
+
+  return { data: fake.data, context, cookie, stop, setShareMode: mode => fetch(`${SB}/__mode?share=${mode}`) }
 }
 
 /**

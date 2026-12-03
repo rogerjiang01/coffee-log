@@ -11,7 +11,8 @@
     "test": "node --experimental-strip-types tests/run.mjs",
     "hero-contrast": "node scripts/hero-contrast/run.mjs",
     "radius-audit": "node scripts/radius-audit/run.mjs",
-    "shots": "node scripts/shots/run.mjs"
+    "shots": "node scripts/shots/run.mjs",
+    "ios-scroll": "node scripts/ios-scroll/run.mjs"
   },
   "packageManager": "pnpm@10.28.0",
   "pnpm": {

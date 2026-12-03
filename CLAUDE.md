@@ -111,16 +111,17 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 
 ### 瀏覽器裡的驗證工具（不在 `pnpm test` 裡）
 
-三支工具共用一套環境（`scripts/verify/`，2026-12-02）：**截圖與量測一律用正式建置**（`nuxt build` ＋ `nuxt preview`），不用開發伺服器——
+這幾支工具共用一套環境（`scripts/verify/`，2026-12-02）：**截圖與量測一律用正式建置**（`nuxt build` ＋ `nuxt preview`），不用開發伺服器——
 開發伺服器在記憶體不足時會卡住，畫面上還有開發工具的膠囊。資料是假 Supabase（`fake-supabase.mjs`，**不連正式庫**），
 四組資料用登入的使用者切換：`main`（一般）、`hero`（主圖的對比量測）、`sample`（新使用者，只有範例）、`empty`（完全沒有資料）。
-瀏覽器往本機以外的請求一律擋下；Google Fonts 由本機的快取供應（`tmp-screenshots/.cache/fonts/`，第一次下載，之後離線也跑得動、字型每次一樣）。一次只起一個 preview、一個瀏覽器，三支工具**不要同時跑**（同一個 port）。
+瀏覽器往本機以外的請求一律擋下；Google Fonts 由本機的快取供應（`tmp-screenshots/.cache/fonts/`，第一次下載，之後離線也跑得動、字型每次一樣）。一次只起一個 preview、一個瀏覽器，這幾支工具**不要同時跑**（同一個 port）。
 
 | 指令 | 量什麼 | 什麼時候跑 | 一輪多久 |
 |---|---|---|---|
 | `pnpm shots` | WebKit，390×844 與 320×568，每個狀態一張整頁截圖（有主圖的頁面另加第一屏）；順便檢查畫面上的資料庫格式日期、溢出（橫向捲動，或內容、可以操作的元素被任何上層容器裁掉）、console 錯誤與往外的請求（Google Fonts 以外的外部主機一律擋下、算沒過）。開跑前先自我檢查這些檢查本身（`self-test.mjs`） | **每一輪改了畫面之後**；回報給我審的截圖用它的檔名 | 約 11 分鐘（不含建置） |
 | `pnpm radius-audit` | Chromium 375px，內外圓角（《03》§2.3.1） | 新增元件、改圓角或內距之後 | 約 5 分鐘（不含建置） |
 | `pnpm hero-contrast` | WebKit，主圖標題區每一行文字捲動前的對比（《03》§4.17） | 改主圖的漸層、照片框、標題區、`BrewHeroFallback` 之後 | 約 3 分鐘（不含建置） |
+| `pnpm ios-scroll` | **iOS 的捲動手勢**：Mac Catalyst 的 WKWebView（UIKit 版，捲動、回彈、慣性是 iOS 的 UIScrollView）加合成觸控，從指定的點拖曳、放開，逐格記下 scrollY，判讀成正常停住、彈回、被推走、捲不動 | 改主圖、捲動連動的動畫、頁面高度會在捲動中改變的東西之後 | 約 1 分鐘（9 個情境；不含建置） |
 
 - 每一支都會先 `nuxt build`（約 2 分鐘）。剛建置過就加 `--no-build` 沿用 `.output/`：**建置比程式舊時會印警告**，那時量到的是舊的程式
 - `--only "結算頁|豆子詳情"`：shots 與 radius-audit 只跑「頁面 狀態」符合的。狀態清單只有一份（`scripts/verify/states.mjs`），加一筆就多一組截圖與量測
@@ -128,6 +129,38 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
   `index.html` 依頁面分組、390 與 320 並排，`report.md` 是檢查的結果。**回報截圖時寫這個檔名**，例如 `結算頁_比較列很多_320.png`。
   瀏覽器的時鐘固定在 2026-12-02 10:00（台北），每天跑出來的畫面一樣
 - shots 的檢查沒過時結束碼是 1；已知的列在 `scripts/shots/known.mjs`，規則和 `tests/helpers/rule.mjs` 一樣（日期、原因、章節，數量要對得上，等決定的標 `pending`）
+
+#### iOS 捲動測試（`pnpm ios-scroll`，2026-12-02）
+
+在 `scripts/ios-scroll/`：`ScrollTest.m` 是 App（12-01 修捲動錯誤時臨時寫的那一支，從當時的紀錄重建）、`build.sh` 只用 Command Line Tools 編（**不需要 Xcode**；
+產物在 `tmp-screenshots/ios-scroll/ScrollTest.app`，不進版本庫）、`scenarios.mjs` 是情境、`verdict.mjs` 是判讀（`tests/unit/ios-scroll-verdict.test.mjs` 有反例）。
+- 輸出在 `tmp-screenshots/ios-scroll/<commit 短碼>/`：每個情境一份逐格的 CSV（`t_ms,phase,scroll_y`）、`report.md`、`index.html`（每個情境一張折線圖）。不符合情境的 `expect` 時結束碼是 1。`--only` 比對情境的 id 與名稱
+- 情境：12-01 那支豆子（`b5`）從照片區、標題文字、按鈕往上拖與快速滑；同一支在 664 高（Safari 工具列都在時）停在中間、標題區變高 45px 再還原；結算頁連續滑到底、拖住再放開；紀錄詳情（比較列很多）當對照組
+- **反例驗過**（2026-12-02）：在暫時的 worktree 拿掉 549370a 的 `overflow-anchor: none`，「停在中間、標題區變高再還原」從「正常停住 100」變成「被推走 100 → 132」，三次都一樣；修正後三次都停在 100。
+  **純拖曳的情境修正前後結果一樣**：這個工具抓得到「可捲距離在捲動中改變時被推走」，**抓不到 12-01 的「放開後彈回頂端」本身**（12-01 當時也沒重現）
+- 慣性滑動的距離每次不同（同一個情境 1650–1806），判讀不受影響；不要拿慣性的終點數字做前後比較
+- 時鐘：App 把每一頁的 `Date` 平移到 2026-12-02 10:00（照樣往前走），不是凍結；往外的請求只放行本機與 Google Fonts（WKWebView 的內容阻擋規則）
+- 跑的時候畫面上會出現一個 390 寬、沒有標題列的視窗（Catalyst 的 App 不能完全在背景跑），跑完自己關掉；跑的期間不要點它
+
+**這台 Mac 上驗不到的**（之後用來決定要不要裝 Xcode；有 Xcode 也不一定驗得到的另外標）：
+
+| 驗不到 | 為什麼 |
+|---|---|
+| iPhone 上的 WebKit 版本 | 跑的是這台 Mac 的 WebKit（UA 是 iPad、iOS 18.7）。iOS 版的捲動錨點、捲動連動動畫的實作可能不同 |
+| 觸控裝置的判斷 | `navigator.maxTouchPoints` 是 0、沒有 `(pointer: coarse)`：頁面依這些分支的地方會走桌面那一支 |
+| Safari 的工具列收合與展開 | 捲動中視窗高度改變（`innerHeight`、`dvh`）。只能用固定的高度（例如 664）分開測 |
+| 狀態列取色 | `theme-color`、狀態列底下透出的顏色。App 沒有狀態列（模擬器有，要 Xcode） |
+| 加到主畫面之後的行為 | standalone 模式、`display-mode`、開場、重新登入（模擬器可以，要 Xcode） |
+| 安全區 | `env(safe-area-inset-*)` 是 0，`viewport-fit=cover` 沒有作用；分頁列、主圖頂端的位置驗不到（模擬器可以，要 Xcode） |
+| 實際的捲動手感 | 合成觸控是等速拖曳、120Hz 的事件，真手指有加速與減速；慣性與回彈的曲線是 iOS 的，但「手感」要真人（**有 Xcode 也驗不到**） |
+| 畫面上實際畫出來的位置與透明度 | 記的是 `contentOffset`（捲動的數值），不是合成之後畫面上的位置。透明度的段落感、模糊淡出順不順、動畫的停滯格看不到——要錄影分析 |
+| 鍵盤與輸入框、返回手勢、系統的其他手勢 | 只合成單指拖曳 |
+| ProMotion、低電量模式（降到 30fps）、記憶體壓力 | 跑在 Mac 上（**有 Xcode 也驗不到**，要實機） |
+
+#### iPhone 錄影分析（2026-12-02：**還沒做**）
+
+需要 ffmpeg，這台 Mac 沒有，依指示先不裝。要做的：抽格拼縮圖總覽（標時間）、追蹤一個顏色明確的元素的 y 位置、一個區域的平均亮度、相鄰兩格沒變的比例（停滯格）；
+用 ffmpeg 產生的合成影片驗證。錄影放 `tmp-screenshots/recordings/`（已在 .gitignore），結果寫到 `tmp-screenshots/video/<檔名>/`。
 
 **開發用的頁面放在 `dev/`，不放 `pages/`**（2026-11-19）：`nuxt.config.ts` 的小模組只在 `nuxt dev` 時把它們加進路由，正式 build 沒有。
 目前只有 `/dev/corners`（轉角形狀的調整頁）。`tests/unit/dev-corners.test.mjs` 在有 `.output/` 時檢查產物裡沒有它——**改到這一塊之後先 `pnpm build` 再 `pnpm test`**。
