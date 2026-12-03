@@ -12,7 +12,8 @@
     "hero-contrast": "node scripts/hero-contrast/run.mjs",
     "radius-audit": "node scripts/radius-audit/run.mjs",
     "shots": "node scripts/shots/run.mjs",
-    "ios-scroll": "node scripts/ios-scroll/run.mjs"
+    "ios-scroll": "node scripts/ios-scroll/run.mjs",
+    "video": "node scripts/video/run.mjs"
   },
   "packageManager": "pnpm@10.28.0",
   "pnpm": {
