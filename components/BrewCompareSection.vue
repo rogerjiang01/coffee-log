@@ -15,9 +15,15 @@
 // **斷行**（2026-12-02，《03》§4.7）：
 //   1. 「改之前 → 改之後」放得下一行就一行；放不下時改之前在第一行、「→ 改之後」換到下一行，兩行都靠右。
 //      做法：改之前、「→ 改之後」各是一個 inline-block，中間一個 <wbr>——放不下時整塊換行，箭頭跟著後面的值
-//   2. 一個值本身一行放不下時，只在「／」之後或空格處斷：每個「／」後面一個 <wbr>，整段 word-break: keep-all
-//      （不從數字、型號、中文詞中間斷，也不會在「／」之前斷，所以沒有一行以「／」開頭）。數字與單位之間換成不斷行的空格（utils/brewDiff.ts 的 diffValueChunks）。
-//      整串一行都放不下時才 overflow-wrap: anywhere，不撐出卡片（和對話框標題同一個原則，《03》§4.8）
+//   2. 一個值本身一行放不下時，只在斜線之後或空格處斷。一串值（各段累積水量、各段停水時長）的斜線是 VALUE_SLASH
+//      （半形斜線，前後各一個窄空格；2026-12-09，《04》「N / M 杯」）。diffValueChunks 把值切成「36 /」「 200 /」「 270」，
+//      段與段之間一個 <wbr>、每一段不斷行（white-space: nowrap）：不從數字中間斷，也不會在斜線之前斷，所以沒有一行以斜線開頭；
+//      斜線後面的窄空格在下一段的開頭，斷行時不會留在行尾把右緣往左推（2026-12-09 修，原本 320px 差 2px）。
+//      只有一段的值（器材名稱）不加 nowrap，照常在空格處斷。數字與單位之間換成不斷行的空格（utils/brewDiff.ts 的 diffValueChunks）。
+//      整段 word-break: keep-all（不從型號、中文詞中間斷）；整串一行都放不下時才 overflow-wrap: anywhere，不撐出卡片（和對話框標題同一個原則，《03》§4.8）
+//   3. 一串值（切成好幾段的）那一組 text-wrap: balance（2026-12-09）：一個值要排成兩行時，兩行的長度平均，不會剩一個數字獨佔一行
+//      （320px 的「36 / 200 / 235 /」「270」→「36 / 200 /」「235 / 270」）。不支援的瀏覽器（iOS 17.4 以前）照一般的斷行，規則 1、2 不受影響。
+//      器材名稱、手法名稱這些只有一段的值不套：套了之後「→ Fellow · Stagg EKG」會斷成「→ Fellow」「· Stagg EKG」，一行以「·」開頭
 
 const props = withDefaults(defineProps<{
   comparison: Comparison
@@ -34,6 +40,9 @@ const rows = computed(() => {
   return rating ? [...diffs, rating] : diffs
 })
 
+// 每一列的兩個值先切好段（斷行見上面的規則 2）
+const shownRows = computed(() => rows.value.map(diff => ({ ...diff, beforeChunks: diffValueChunks(diff.before), afterChunks: diffValueChunks(diff.after) })))
+
 const visible = computed(() => !!props.comparison.target && (props.summary || rows.value.length > 0))
 
 // 結算頁標題下的那一段：參數相同的那一句、回饋句，同一段
@@ -49,9 +58,9 @@ const note = computed(() => {
     <p v-if="note" class="card-pad-x text-body-l">{{ note }}</p>
     <FormCard v-if="rows.length">
       <dl>
-        <ReadonlyRow v-for="diff in rows" :key="diff.field" :label="diff.label">
+        <ReadonlyRow v-for="diff in shownRows" :key="diff.field" :label="diff.label">
           <span class="compare-value">
-            <span class="compare-group" :style="{ color: 'var(--text-muted)' }"><template v-for="(chunk, i) in diffValueChunks(diff.before)" :key="i"><wbr v-if="i">{{ chunk }}</template></span><wbr><span class="compare-group"><span class="mx-2" :style="{ color: 'var(--text-muted)' }">→</span><span class="compare-after font-medium" :style="{ color: 'var(--diff)' }"><template v-for="(chunk, i) in diffValueChunks(diff.after)" :key="i"><wbr v-if="i">{{ chunk }}</template></span></span>
+            <span class="compare-group" :class="{ 'compare-group--list': diff.beforeChunks.length > 1 }" :style="{ color: 'var(--text-muted)' }"><template v-for="(chunk, i) in diff.beforeChunks" :key="i"><wbr v-if="i"><span :class="{ 'whitespace-nowrap': diff.beforeChunks.length > 1 }">{{ chunk }}</span></template></span><wbr><span class="compare-group" :class="{ 'compare-group--list': diff.afterChunks.length > 1 }"><span class="mx-2" :style="{ color: 'var(--text-muted)' }">→</span><span class="compare-after font-medium" :style="{ color: 'var(--diff)' }"><template v-for="(chunk, i) in diff.afterChunks" :key="i"><wbr v-if="i"><span :class="{ 'whitespace-nowrap': diff.afterChunks.length > 1 }">{{ chunk }}</span></template></span></span>
           </span>
         </ReadonlyRow>
       </dl>
@@ -60,7 +69,7 @@ const note = computed(() => {
 </template>
 
 <style scoped>
-/* 斷行見 script 開頭的說明。兩組各是一個 inline-block：放不下時整組換到下一行，組裡再照 <wbr>／空格斷；
+/* 斷行見 script 開頭的說明。兩組各是一個 inline-block：放不下時整組換到下一行，組裡再照 <wbr> 與空格斷（一串值另外平均兩行的長度）；
    靠右對齊跟著 .sheet-value（ReadonlyRow） */
 .compare-value {
   word-break: keep-all;
@@ -69,6 +78,10 @@ const note = computed(() => {
 .compare-group {
   display: inline-block;
   max-width: 100%;
+}
+/* 一串值（有好幾段）才平均兩行的長度（規則 3）。器材名稱、手法名稱不套：它們照原本的斷行 */
+.compare-group--list {
+  text-wrap: balance;
 }
 /* 新值是 Noto Sans TC Medium，前面的舊值與箭頭是台北黑體：兩種字型的上下緣不同，混在同一行時行高會從 26 撐成 27，
    單行的列就變成 57px（2026-11-26，列的上下內距改成固定的 15px 之後才看得出來）。

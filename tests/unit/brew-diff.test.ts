@@ -11,7 +11,9 @@ Object.assign(globalThis, {
   hasStepTiming: brewSteps.hasStepTiming,
 })
 const { computeBrewDiff, ratingDiff, diffValueChunks } = await import('../../utils/brewDiff.ts')
-// 一串值用全形「／」分隔、前後不加空格（2026-12-02，《04》「N／M 杯」：畫面上的斜線沒有例外）
+// 一串值用 VALUE_SLASH 分隔：半形斜線，前後各一個窄空格（2026-12-09，《04》「N / M 杯」；2026-12-02 到 12-09 是全形「／」）。
+// 輸出的格式本身另外鎖在 tests/unit/value-slash.test.ts
+const { VALUE_SLASH: S, THIN_SPACE: T } = await import('../../utils/valueSlash.ts')
 import { createReport } from '../helpers/report.mjs'
 
 type Subject = Parameters<typeof computeBrewDiff>[0]
@@ -78,11 +80,11 @@ export default function run() {
   const timeOnly = computeBrewDiff(
     base({ steps: [step(1, 50, 40), step(2, 30, 160), step(3, 30, 220), step(4, null, 290)] }), base())
   r.check(timeOnly.length === 1 && timeOnly[0]!.field === 'step_time', '只改時間時不會誤報水量差異')
-  r.check(timeOnly[0]!.before === '45／30／30' && timeOnly[0]!.after === '50／30／30',
+  r.check(timeOnly[0]!.before === `45${S}30${S}30` && timeOnly[0]!.after === `50${S}30${S}30`,
     '呈現的就是資料庫裡的停留秒數；最後一段永遠沒有停留，尾端的空值不列出來')
   const middleBlank = computeBrewDiff(
     base({ steps: [step(1, 45, 40), step(2, null, 160), step(3, 30, 220), step(4, null, 290)] }), base())
-  r.check(middleBlank[0]!.after === '45／—／30', '中間漏填的那一段顯示為 —，不是省略')
+  r.check(middleBlank[0]!.after === `45${S}—${S}30`, '中間漏填的那一段顯示為 —，不是省略')
 
   r.section('沒記錄分段時間（hold_seconds 全為 NULL）')
   // 記錄分段時間預設關閉，多數新紀錄沒有時間。差異區不能比出憑空的數字
@@ -108,17 +110,18 @@ export default function run() {
   const stirred = [step(1, 30, 40), stir(2, 10, 40), step(3, 45, 160), step(4, null, 240)]
   const withStir = computeBrewDiff(base({ steps: stirred }), base({ steps: plain }))
   r.check(!withStir.some(d => d.field === 'step_count'), '攪拌段不算一段：悶蒸＋攪拌＋兩注 和 悶蒸＋兩注 段數相同')
-  r.check(!withStir.some(d => /40／40/.test(d.after)), '累積水量不出現畫面上看不到的那一段（40／40／160／240）')
+  r.check(!withStir.some(d => d.after.includes(`40${S}40`)), '累積水量不出現畫面上看不到的那一段（40 / 40 / 160 / 240）')
   const stirTime = withStir.find(d => d.field === 'step_time')
-  r.check(stirTime?.before === '30／45' && stirTime.after === '40／45', `停水時長相加之後才比：${stirTime?.before} → ${stirTime?.after}`)
+  r.check(stirTime?.before === `30${S}45` && stirTime.after === `40${S}45`, `停水時長相加之後才比：${stirTime?.before} → ${stirTime?.after}`)
   r.check(computeBrewDiff(base({ steps: stirred }), base({ steps: stirred })).length === 0, '兩邊是同一組含攪拌的分段：沒有差異')
 
-  r.section('比較區的斷行：只在「／」之後與空格處（《03》§4.7）')
+  r.section('比較區的斷行：只在斜線之後與空格處（《03》§4.7）')
   const nb = '\u00A0'
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i])
   const cases: [string, string[], string][] = [
-    ['45／105／165／205／240', ['45／', '105／', '165／', '205／', '240'], '「／」留在前一段的尾巴：斷在「／」之後，沒有一行以「／」開頭'],
-    ['30／—／45', ['30／', '—／', '45'], '停水時長的空值「—」也是一段'],
+    [`45${S}105${S}165${S}205${S}240`, [`45${T}/`, `${T}105${T}/`, `${T}165${T}/`, `${T}205${T}/`, `${T}240`],
+      '斜線和前面的窄空格留在前一段的尾巴（斷在斜線之後，沒有一行以斜線開頭）；後面的窄空格在下一段的開頭（不留在行尾）'],
+    [`30${S}—${S}45`, [`30${T}/`, `${T}—${T}/`, `${T}45`], '停水時長的空值「—」也是一段'],
     ['15 g', [`15${nb}g`], '數字與單位之間不斷：粉重'],
     ['92 °C', [`92${nb}°C`], '數字與單位之間不斷：水溫'],
     ['3 段', [`3${nb}段`], '數字與單位之間不斷：段數'],

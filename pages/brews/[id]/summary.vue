@@ -81,7 +81,9 @@ const goalText = computed(() => {
   const r = ring.value
   if (!r) return ''
   const shown = ringFilled.value || ringFrom.value === ringCount.value ? r.after : r.before
-  return shown >= r.goal ? `本週 ${shown}／${r.goal} 杯，達成目標` : `本週 ${shown}／${r.goal} 杯`
+  // 斜線是 VALUE_SLASH（半形斜線前後各一個窄空格，2026-12-09，《04》「N / M 杯」），和總覽的目標卡片一致
+  const count = `${shown}${VALUE_SLASH}${r.goal}`
+  return shown >= r.goal ? `本週 ${count} 杯，達成目標` : `本週 ${count} 杯`
 })
 
 // ── 小數據列 ─────────────────────────────────────────

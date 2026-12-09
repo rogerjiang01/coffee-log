@@ -232,8 +232,8 @@ export default function run() {
     '最下面一行不換行、放不下截斷；note 拿掉了')
   r.check(!/emptyVariant|variantB|OverviewHintCard/.test(homeScript) && !/dashboardRows/.test(read('utils/dashboard.ts')),
     '方案開關、沒選上的方案與沒有在用的 dashboardRows 都刪掉了')
-  r.check(/\{\{ shown \}\}／\{\{ goal \}\}<\/span>\s*<span[^>]*>杯<\/span>/.test(goalCard) && !/本週 \{\{/.test(goalCard + homeTemplate),
-    '「N／M 杯」，不和標題重複「本週」')
+  r.check(/\{\{ number \}\}<\/span>\s*<span[^>]*>杯<\/span>/.test(goalCard) && !/本週 \{\{/.test(goalCard + homeTemplate),
+    '「N / M 杯」（斜線是 VALUE_SLASH，見 value-slash.test.ts），不和標題重複「本週」')
   const metrics = [...homeTemplate.matchAll(/<MetricValue :value="([\w.]+)" unit="(.)" \/>/g)].map(m => `${m[1]}${m[2]}`)
   r.check(metrics.join() === 'totals.records筆,totals.beans支,month.cups筆,month.dose克', '累計與本月：指標數字加單位')
   r.check(/@click="editing = true"/.test(homeTemplate) && /<GoalDialog/.test(homeTemplate), '點目標環卡片打開修改目標的對話框')
@@ -447,9 +447,9 @@ export default function run() {
   r.check(/<p v-if="roaster"[^>]*>\{\{ roaster \}\}<\/p>/.test(summaryTemplate) && /<h1 class="text-display-l font-medium break-words">\{\{ beanName \}\}<\/h1>/.test(summaryTemplate)
     && /\?\? '沒有指定豆子'/.test(summary), '標題區：咖啡店名（沒有就不顯示）、豆名（Display L，換行不截斷；沒有豆子寫「沒有指定豆子」）')
   r.check(/<p v-if="ring"[\s\S]*?<GoalRing[\s\S]*?:size="26"[\s\S]*?:celebrate="ring\.crossed"/.test(summaryTemplate)
-    && /`本週 \$\{shown\}／\$\{r\.goal\} 杯，達成目標`/.test(summary) && /`本週 \$\{shown\}／\$\{r\.goal\} 杯`/.test(summary)
+    && /`本週 \$\{count\} 杯，達成目標`/.test(summary) && /`本週 \$\{count\} 杯`/.test(summary) && /\$\{VALUE_SLASH\}/.test(summary)
     && /summaryRing\(stats\.value, goals\.value, id, now\)/.test(summary),
-    '本週目標：小環＋一行字，斜線是全形（和總覽一致）；達到或超過寫「達成目標」；這一筆不在本週時整行不出現')
+    '本週目標：小環＋一行字，斜線是 VALUE_SLASH（和總覽一致，格式見 value-slash.test.ts）；達到或超過寫「達成目標」；這一筆不在本週時整行不出現')
   r.check(!/GoalWeekCard|BeanThumb/.test(summaryTemplate) && !/這一杯<\/h2>|筆紀錄/.test(summaryTemplate),
     '拿掉：本週目標卡片、縮圖加豆名的摘要列、「第 N 筆紀錄」、「這一杯」')
   r.check(/label: '評分'/.test(summary) && /restDayValue\(beanInfo\.value\?\.restDay\)/.test(summary)
