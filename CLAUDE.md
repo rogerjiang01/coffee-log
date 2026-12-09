@@ -40,6 +40,11 @@ Supabase（Auth / Postgres / Storage）
 - 一次只做一個階段，做完停下來讓我驗收，不要自動接續下一階段
 - 不要主動重構其他階段已完成的程式碼
 - 每個階段結束前，明確列出：做了什麼、跳過了什麼、有哪些地方是你自行判斷的
+- **每一輪結束時，把給我的回報全文另外寫成一個檔案**（2026-12-09）：`tmp-screenshots/reports/<YYYY-MM-DD-HHmm>.md`（本機時間，例如 `2026-12-09-1127.md`）。
+  - 對話裡照常回報；**檔案內容和對話裡的回報一致**，不另外寫摘要、不刪節
+  - **檔案第一行寫這一輪的 commit 短碼**（有好幾個就都寫）；這一輪沒有 commit 就寫「沒有 commit」。所以先 commit、再寫檔
+  - `tmp-screenshots/` 已經在 .gitignore 裡，這些檔案**不 commit、不 push**
+  - 理由：負責審查的聊天室會透過裝置連線直接讀這個檔案，我就不必把很長的回報複製貼上過去；這些檔案也會累積成每一輪的紀錄
 - Supabase schema 一律透過 `supabase/migrations/` 的檔案管理，不得假設我會在 dashboard 手動設定
 - **含不可逆操作的 migration，在要我跑 `supabase db push` 之前必須先報告。** 不可逆指
   `drop column`、`drop table`、以及任何覆寫既有使用者資料的 `update`／`delete`。
