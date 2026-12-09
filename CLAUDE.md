@@ -236,20 +236,7 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 
 ## 上線流程
 
-**只有我明確允許時才照做。** 這是 2026-11-30 起固定的做法（2026-12-01 寫進來）。
-
-1. **前提確認**：`origin/main` 與 `redesign` 的雜湊是我給的那兩個，工作區乾淨。任何一項不對就停
-2. **合併**：合併訊息寫在檔案裡，放 `tmp-screenshots/`，不 commit。用 `git merge --no-ff redesign -F <檔案>`，**不要用 `-F -`**
-3. **上線紀錄**：合併後在 main 上 commit——`docs/改版紀錄/上線準備.md` 新增這一次（日期、merge commit、上線前的正式站 commit、
-   回退方式、主畫面的 App 要不要重加），並把「開發階段」開頭的「最近一次上線」換成這一次
-4. **檢查**：合併後的 main 跑 `pnpm typecheck`、`pnpm test`、`pnpm build`（正式建置），都過才 push。
-   「上線前拿掉」的標記會在這裡的 `pnpm test` 擋下
-5. **只 push main 一次**，合併與上線紀錄一起推：這樣回退時，前一筆部署就是上線前的版本
-6. **正式站確認**：這次新增或改動的檔案回 200，或 curl 正式站的 JS／CSS，找只在新版出現的字串；
-   `x-vercel-id` 的函式區域是 `hnd1`（要看頁面的，靜態檔不經過 function）。不改 Vercel 設定
-7. **把 main 合回 redesign，push redesign**
-
-有 migration 時，`db push` 之前的報告、備份與前後的權限盤點照「工作方式」。
+步驟在 skill `/launch`（`.claude/skills/launch/SKILL.md`，叫用時帶 `origin/main` 與 `redesign` 的雜湊；2026-12-09 從這裡搬過去）——CLAUDE.md 每一輪都會載入，上線步驟只有上線時才用得到。
 
 ---
 
@@ -264,7 +251,7 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 token 與規範（2026-11-12）、第二批元件（2026-11-13）、第三批頁面（2026-11-16）。
 比對報告與決定在 `docs/改版紀錄/第一批.md`，第二批、第三批的決定與實際做法在 `docs/改版紀錄/第二批.md`、`第三批.md`。
 
-**分支**：日常開發在 `redesign`。**main 只有在我明確允許時才能合併、push**（main 一更新，Vercel 就會部署到正式站）；
+**分支**：日常開發在 `redesign`。**main 只有在我明確允許時才能合併、push**（main 一更新，Vercel 就會部署到正式站；push main 另有 `.claude/settings.json` 的 ask 規則一定跳確認，這一句是第二道防線，2026-12-09）；
 `redesign` 可以 push，用 Vercel 的預覽網址在手機上實測。
 
 完成一個階段就把狀態改為「完成」，並更新上面這一行。
