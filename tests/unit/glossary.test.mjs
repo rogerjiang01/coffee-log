@@ -129,9 +129,24 @@ const banned = {
 
 /** 一個值：數字、插值，或規格裡的 N、M */
 const V = `(?:\\d+|${VALUE}|(?<![A-Za-z])[NM](?![A-Za-z]))`
-const HALF_SLASH_SPACED = new RegExp(`${V}(?:\\s+/\\s*|\\s*/\\s+)${V}`)
-const HALF_SLASH = new RegExp(`${V}/${V}`)
+
+// 畫面上兩個值之間的斜線（2026-12-09，《04》「N / M 杯」）：半形斜線，前後各一個 U+2009，也就是 utils/valueSlash.ts 的 VALUE_SLASH。
+//   全形「／」一律算錯（2026-12-02 到 12-09 的寫法）；半形斜線兩邊不是剛好各一個 U+2009（一般空格、不斷行空格、只有一邊）也算錯。
+//   沒有空格的 N/M 在程式的字串裡可能是路徑（`${a}/${b}`）或日期（`${m}/${d}`），後面接量詞、或前面是「本週」才算；
+//   template 的文字裡沒有路徑，一律算——日期寫在 template 裡的話要列例外（寫日期與章節）
+const THIN = '\u2009'
+const FULL_SLASH = new RegExp(`${V}\\s*／\\s*${V}`)
+const ANY_HALF_SLASH = new RegExp(`${V}(\\s*)/(\\s*)(?=${V})`, 'g')
 const HALF_SLASH_UNIT = new RegExp(`本週\\s*${V}/${V}|${V}/${V}\\s*(?:杯|筆|支|次|天|克|顆)`)
+
+function wrongSlash(unit) {
+  if (FULL_SLASH.test(unit.text)) return true
+  return [...unit.text.matchAll(ANY_HALF_SLASH)].some(([, before, after]) => {
+    if (before === THIN && after === THIN) return false
+    if (before === '' && after === '') return unit.kind === 'text' || HALF_SLASH_UNIT.test(unit.text)
+    return true
+  })
+}
 
 const PATTERNS = [
   {
@@ -142,16 +157,14 @@ const PATTERNS = [
     exceptions: [],
   },
   {
-    // 有空格的一律是「N / M」。沒有空格的 N/M 在程式的字串裡可能是路徑（`${a}/${b}`），
-    // 後面接量詞、或前面是「本週」才算；template 的文字裡沒有路徑，一律算
-    name: '半形斜線的「N / M」「N/M」',
-    spec: '《04》「N／M 杯」',
-    fix: '斜線一律用全形「／」，前後不加空格',
-    find: unit => HALF_SLASH_SPACED.test(unit.text) || (unit.kind === 'text' && HALF_SLASH.test(unit.text)) || HALF_SLASH_UNIT.test(unit.text),
+    name: '兩個值之間不是「半形斜線，前後各一個窄空格」的斜線（全形「／」、沒有空格的「N/M」、一般空格的「N / M」）',
+    spec: '《04》「N / M 杯」',
+    fix: '用 utils/valueSlash.ts 的 VALUE_SLASH（半形斜線，前後各一個 U+2009），例如 `${n}${VALUE_SLASH}${m}`、.join(VALUE_SLASH)；日期不受這條限制',
+    find: wrongSlash,
     exceptions: [
       {
-        file: 'components/IntensityDisplay.vue', match: new RegExp(`^${VALUE} ${VALUE} / 5$`), count: 1, date: '2026-12-02', spec: '《03》§4.22、《04》「N／M 杯」',
-        reason: 'aria-label「酸質 3 / 5」只給螢幕閱讀器唸、畫面上看不到；《04》全形斜線的理由（半形在大字裡太細）是視覺上的',
+        file: 'components/IntensityDisplay.vue', match: new RegExp(`^${VALUE} ${VALUE} / 5$`), count: 1, date: '2026-12-09', spec: '《03》§4.22、《04》「N / M 杯」',
+        reason: 'aria-label「酸質 3 / 5」只給螢幕閱讀器唸、畫面上看不到；《04》的窄空格是給眼睛看的（讓斜線有呼吸的空間），螢幕閱讀器唸起來沒有差別（2026-12-02 列為例外，12-09 改成窄空格時理由跟著更新）',
       },
     ],
   },
@@ -194,14 +207,26 @@ export default function run() {
   mustCatch(r, code(over, 'export const f = (n: number) => `超過${n}杯`'), '樣板字串、不加空格')
   mustCatch(r, code(over, 'export const f = (n: number) => "超過 " + n + " 杯"'), '用 + 接起來')
   mustPass(r, code(over, 'export const e = "這張照片壓縮後仍超過 2MB"\n// 超過 3 杯'), '超過 2MB、註解')
-  mustCatch(r, vue(slash, '<p>{{ shown }} / {{ goal }}</p>'), 'template 的「N / M」')
-  mustCatch(r, vue(slash, '<p>{{ shown }}/{{ goal }}</p>'), 'template 的「N/M」')
+  // 錯的寫法：全形、沒有空格、一般空格、不斷行空格、只有一邊有窄空格
+  mustCatch(r, vue(slash, '<p>{{ shown }}／{{ goal }} 杯</p>'), 'template 的全形「N／M 杯」（2026-12-09 以前的寫法）')
+  mustCatch(r, code(slash, 'export const f = (n: number, m: number) => `本週 ${n}／${m} 杯`'), '樣板字串的全形「本週 N／M 杯」')
+  mustCatch(r, code(slash, "export const f = (a: number[]) => a.join('／')"), 'join 的全形分隔字元（比較區原本的寫法）')
+  mustCatch(r, vue(slash, '<p>{{ shown }} / {{ goal }}</p>'), 'template 的「N / M」（一般空格）')
+  mustCatch(r, vue(slash, '<p>{{ shown }}/{{ goal }}</p>'), 'template 的「N/M」（沒有空格）')
+  mustCatch(r, vue(slash, '<p>{{ shown }}&nbsp;/&nbsp;{{ goal }}</p>'), 'template 的不斷行空格')
   mustCatch(r, vue(slash, '<p><b>{{ shown }}</b>/<span>{{ goal }}</span></p>'), '兩個數字各自包一個元素')
   mustCatch(r, vue(slash, '<p :aria-label="`${label} ${n} / 5`" />'), 'aria-label 的樣板字串（IntensityDisplay 的寫法）')
   mustCatch(r, code(slash, 'export const f = (n: number, m: number) => `本週 ${n}/${m} 杯`'), '樣板字串的「本週 N/M 杯」')
   mustCatch(r, code(slash, 'export const f = (n: number, m: number) => n + " / " + m'), '用 + 接起來')
-  mustCatch(r, code(slash, 'export const f = (n: number, m: number) => [n, m].join(" / ")'), 'join 的分隔字元')
-  mustPass(r, vue(slash, '<p>{{ shown }}／{{ goal }} 杯</p>'), '全形的「N／M 杯」')
+  mustCatch(r, code(slash, 'export const f = (n: number, m: number) => [n, m].join(" / ")'), 'join 的分隔字元（一般空格）')
+  mustCatch(r, code(slash, 'export const f = (n: number, m: number) => `${n}\\u2009/${m}`'), '只有斜線前面有窄空格')
+  mustCatch(r, code(slash, 'export const f = (n: number, m: number) => `${n}\\u2009/ ${m}`'), '斜線後面是一般空格')
+  mustCatch(r, code(slash, 'export const f = (n: number, m: number) => `${n}\\u2009\\u2009/\\u2009${m}`'), '兩個窄空格')
+  // 對的寫法與不是介面文字的斜線
+  mustPass(r, code(slash, 'export const f = (n: number, m: number) => `本週 ${n}\\u2009/\\u2009${m} 杯`'), '半形斜線前後各一個窄空格')
+  mustPass(r, code(slash, "export const f = (a: number[]) => a.join('\\u2009/\\u2009')"), 'join 的分隔字元是窄空格＋半形斜線')
+  mustPass(r, code(slash, 'export const f = (n: number, m: number) => `${n}${VALUE_SLASH}${m} 杯`'), '用 VALUE_SLASH 接起來')
+  mustPass(r, code(slash, 'export const f = (m: number, d: number, y: number) => [`${m}/${d}`, `${y}/${m}/${d} 10:00`, `${m}/${d} 週三`]'), '程式裡的日期（M/D、YYYY/MM/DD）')
   mustPass(r, vue(slash, '<p class="w-1/2" :style="{ gridArea: \'1 / 1\', aspectRatio: `${w} / ${h}` }" :to="`/beans/${id}/edit`">{{ count / 2 }}</p>', 'const half = count / goal // 3 / 5\nconst path = `${user}/${id}.webp`'),
     'class、grid-area、aspect-ratio、路由、除法、儲存路徑、註解')
   mustPass(r, patternHits(slash, parseUi('components/X.vue', '<template><p /></template><style>.a { grid-area: 1 / 1; aspect-ratio: 250 / 80.66 }</style>')), '<style> 的 grid-area 與 aspect-ratio')

@@ -14,6 +14,10 @@
 //
 // 這個功能的意義：使用者不需要多做任何事，只是照原本的動線複製、改數字、
 // 儲存，系統就在背後留下他的調整軌跡。
+//
+// 一串值（各段累積水量、各段停水時長）用 VALUE_SLASH 分隔：半形斜線，前後各一個窄空格（2026-12-09，《04》「N / M 杯」）。
+
+import { THIN_SPACE, VALUE_SLASH } from './valueSlash.ts'
 
 export interface BrewDiff {
   field: string
@@ -67,7 +71,7 @@ function sortedSteps(steps: StepRow[]) {
 function holdSecondsText(steps: StepRow[]) {
   const values = steps.map(step => step.hold_seconds)
   while (values.length && values.at(-1) === null) values.pop()
-  return values.map(value => (value === null ? '—' : value)).join('／')
+  return values.map(value => (value === null ? '—' : value)).join(VALUE_SLASH)
 }
 
 export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDiff[] {
@@ -104,8 +108,8 @@ export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDi
 
   push('step_count', '段數', `${beforeSteps.length} 段`, `${afterSteps.length} 段`)
 
-  const waterBefore = beforeSteps.map(step => Number(step.cumulative_water)).join('／')
-  const waterAfter = afterSteps.map(step => Number(step.cumulative_water)).join('／')
+  const waterBefore = beforeSteps.map(step => Number(step.cumulative_water)).join(VALUE_SLASH)
+  const waterAfter = afterSteps.map(step => Number(step.cumulative_water)).join(VALUE_SLASH)
   push('step_water', '各段累積水量', waterBefore, waterAfter)
 
   // 分段時間是可選的進階參數（分段注水區的「記錄停水時長」預設關閉），
@@ -127,11 +131,16 @@ export function ratingDiff(before: number | null | undefined, after: number | nu
 }
 
 /**
- * 比較區的一個值切成可以在後面斷行的幾段（《03》§4.7 的斷行，BrewCompareSection 在每一段之間放 <wbr>）：
- * 「45／105／165」→「45／」「105／」「165」，「／」留在前一段的尾巴，所以不會有一行以「／」開頭。
+ * 比較區的一個值切成可以在中間斷行的幾段（《03》§4.7 的斷行，BrewCompareSection 在每一段之間放 <wbr>、每一段不斷行）：
+ * 「45 / 105 / 165」→「45 /」「 105 /」「 165」（空白是窄空格）。
+ *   - 斜線和前面的窄空格留在前一段的尾巴：斷在斜線之後，不會有一行以斜線開頭
+ *   - 斜線後面的窄空格放在下一段的開頭：斷行時它在下一行的最前面（比較區靠右對齊，看不出來），
+ *     不會留在行尾把右緣往左推（2026-12-09；放在行尾時 320px 量到差 2px，窄空格不像一般空格會在行尾被吃掉）
  * 數字與單位之間的空格（「15 g」「92 °C」「3 段」）換成不斷行的空格；其他空格（型號、器材名稱）照常可以斷。
+ * 只有一段的值（器材名稱、「15 g」）BrewCompareSection 不加不斷行，照常在空格處斷。
  */
 export function diffValueChunks(value: string): string[] {
-  const parts = value.replace(/(\d) (?=(?:g|°C|段)(?:／|$))/g, '$1\u00A0').split('／')
-  return parts.map((part, i) => (i < parts.length - 1 ? `${part}／` : part))
+  const parts = value.replace(/(\d) (?=(?:g|°C|段)(?:\u2009\/|$))/g, '$1\u00A0').split(VALUE_SLASH)
+  const last = parts.length - 1
+  return parts.map((part, i) => `${i ? THIN_SPACE : ''}${part}${i < last ? `${THIN_SPACE}/` : ''}`)
 }
