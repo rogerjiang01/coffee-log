@@ -1,6 +1,7 @@
 // 比較對象與回饋句（utils/compareTarget.ts、utils/feedback.ts，《02》§5.2、§7）。
 
-import { compareTargetId, monthDay } from '../../utils/compareTarget.ts'
+import { compareTargetId } from '../../utils/compareTarget.ts'
+import { monthDay } from '../../utils/formDate.ts'
 import { FEEDBACK_LINES, feedbackCase, feedbackLine, paramsPhrase } from '../../utils/feedback.ts'
 import { createReport } from '../helpers/report.mjs'
 

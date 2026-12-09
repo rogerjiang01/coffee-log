@@ -67,7 +67,7 @@ function sortedSteps(steps: StepRow[]) {
 function holdSecondsText(steps: StepRow[]) {
   const values = steps.map(step => step.hold_seconds)
   while (values.length && values.at(-1) === null) values.pop()
-  return values.map(value => (value === null ? '—' : value)).join(' / ')
+  return values.map(value => (value === null ? '—' : value)).join('／')
 }
 
 export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDiff[] {
@@ -104,8 +104,8 @@ export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDi
 
   push('step_count', '段數', `${beforeSteps.length} 段`, `${afterSteps.length} 段`)
 
-  const waterBefore = beforeSteps.map(step => Number(step.cumulative_water)).join(' / ')
-  const waterAfter = afterSteps.map(step => Number(step.cumulative_water)).join(' / ')
+  const waterBefore = beforeSteps.map(step => Number(step.cumulative_water)).join('／')
+  const waterAfter = afterSteps.map(step => Number(step.cumulative_water)).join('／')
   push('step_water', '各段累積水量', waterBefore, waterAfter)
 
   // 分段時間是可選的進階參數（分段注水區的「記錄停水時長」預設關閉），
@@ -124,4 +124,14 @@ export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDi
 export function ratingDiff(before: number | null | undefined, after: number | null | undefined): BrewDiff | null {
   if (before === null || before === undefined || after === null || after === undefined) return null
   return { field: 'rating', label: '評分', before: String(before), after: String(after) }
+}
+
+/**
+ * 比較區的一個值切成可以在後面斷行的幾段（《03》§4.7 的斷行，BrewCompareSection 在每一段之間放 <wbr>）：
+ * 「45／105／165」→「45／」「105／」「165」，「／」留在前一段的尾巴，所以不會有一行以「／」開頭。
+ * 數字與單位之間的空格（「15 g」「92 °C」「3 段」）換成不斷行的空格；其他空格（型號、器材名稱）照常可以斷。
+ */
+export function diffValueChunks(value: string): string[] {
+  const parts = value.replace(/(\d) (?=(?:g|°C|段)(?:／|$))/g, '$1\u00A0').split('／')
+  return parts.map((part, i) => (i < parts.length - 1 ? `${part}／` : part))
 }

@@ -8,6 +8,7 @@
 //   第一版沒有停止分享
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { compareDate } from '../../utils/formDate.ts'
 import { createReport } from '../helpers/report.mjs'
 import { SHARED_BREW_KEYS } from '../../utils/share.ts'
 
@@ -92,7 +93,9 @@ export default function run() {
   r.check(/showModal\(\)\s*\n[\s\S]{0,300}?title\.value\?\.focus\(\)/.test(panel), '開啟時焦點放在標題')
   r.check(/<p class="break-words text-pretty">\{\{ beanName \}\}<\/p>/.test(panel) && /沖煮日期：\{\{ brewDate \}\}/.test(panel),
     '分享的對象：豆名（16px、400）與「沖煮日期：MM/DD」')
-  r.check(/pad\(d\.getMonth\(\) \+ 1\)\}\/\$\{pad\(d\.getDate\(\)\)\}/.test(panel), '日期格式與時間軸相同')
+  // 2026-12-01：組字串的程式搬到 utils/formDate.ts，這裡改看實際的輸出（MM/DD、補零，和搬之前相同）
+  r.check(/const brewDate = computed\(\(\) => compareDate\(props\.brewedAt\)\)/.test(panel)
+    && compareDate(new Date(2026, 2, 5, 8, 30).toISOString()) === '03/05', '日期格式與時間軸相同')
   r.check(/<img\s+v-if="photoUrl"/.test(panel) && !/v-else[^>]*size-24/.test(panel), '沒有照片時不放縮圖、不留空框')
   r.check(/class="size-24 shrink-0[^"]*object-cover"/.test(panel), '縮圖 96×96（同豆子列表的規格）')
   r.check(/thumbnailUrl\(props\.photoPath\)/.test(panel), '照片用縮圖，網址走 useBeanPhotos 的快取')

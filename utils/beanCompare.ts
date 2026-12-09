@@ -7,6 +7,8 @@
 // 所以比對的是**顯示後的字串**而不是原始值：使用者看到的是「1:15.0」，
 // 那就以他看到的為準，避免 15 與 15.0 被判成不同。
 
+import { compareDate } from './formDate.ts'
+
 export interface CompareBrew {
   id: string
   brewed_at: string
@@ -39,13 +41,6 @@ export interface CompareRow {
 export const compareColumns = ['養豆', '粉重', '粉水比', '水溫', '刻度', '沖煮時間']
 
 const EMPTY = '—'
-
-/** 比較表與「照上次再沖一次」共用的日期格式（03/12） */
-export function compareDate(iso: string) {
-  const date = new Date(iso)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(date.getMonth() + 1)}/${pad(date.getDate())}`
-}
 
 function cellValues(brew: CompareBrew, roastDate: string | null): string[] {
   const rested = restDays(roastDate, new Date(brew.brewed_at))

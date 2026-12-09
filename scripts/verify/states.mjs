@@ -1,0 +1,118 @@
+// 驗證工具共用的狀態清單（radius-audit 與 shots；2026-12-02 從 radius-audit 的 STATES 搬來，再加上新的資料情況）。
+//
+// **加一筆就多一組截圖、多一組量測。** 每一筆：
+//   page    頁面名稱（shots 的 index.html 依它分組、檔名的第一段）
+//   state   狀態名稱（檔名的第二段）。page＋state 不能重複
+//   url     先打開的網址
+//   user    用哪一組假資料登入（fake-supabase.mjs 的 USERS），預設 main；false 是沒有登入
+//   act     打開之後要做的事（點按鈕、開對話框）
+//   hang    資料表的請求永遠不回：載入中的骨架
+//   share   'fail' 讓建立分享失敗
+//   hero    有主圖的頁面（結算頁、豆子詳情）：shots 另外截第一屏
+// --only 比對的是「page state」。
+
+import { APP, ROOT, openSummary } from './env.mjs'
+import { HERO_CASES } from './fake-supabase.mjs'
+
+const click = (p, sel) => p.locator(sel).first().click()
+const openShare = async (p) => { await click(p, 'button[aria-label="分享"]'); await p.waitForTimeout(400) }
+const summary = id => p => openSummary(p, id, null).then(() => p.waitForTimeout(1500))
+
+const PAGE_OF = {
+  '/': '總覽', '/brews': '紀錄列表', '/beans': '豆子列表', '/equipment': '器材列表', '/settings': '設定', '/brews/r2': '紀錄詳情', '/beans/b1': '豆子詳情',
+  '/brews/r2/summary': '結算頁', '/s/abc123': '分享頁', '/goal': '目標設定', '/beans/new': '新增豆子', '/beans/b1/edit': '編輯豆子', '/brews/new': '新增紀錄',
+  '/brews/r2/edit': '編輯紀錄', '/equipment/new': '新增器材', '/equipment/e1/edit': '編輯器材',
+}
+
+export const STATES = [
+  // ── 頁面：四個分頁第一層、設定、紀錄詳情、豆子詳情、結算頁、分享頁、目標設定
+  ...['/', '/brews', '/beans', '/equipment', '/settings', '/brews/r2', '/beans/b1', '/s/abc123', '/goal'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
+  // 結算頁直接開網址：沒有 ticket，導回紀錄詳情（radius-audit 原本就有這一筆）
+  { page: '結算頁', state: '直接開網址', url: '/brews/r2/summary' },
+  // 結算頁（2026-11-26 改版）：r2 有照片、有比較對象；r5 沒有照片、沒填烘焙度、這支豆子的第一杯
+  { page: '結算頁', state: '有照片', url: '/', act: summary('r2'), hero: true },
+  { page: '結算頁', state: '沒有照片 第一杯', url: '/', act: summary('r5'), hero: true },
+  { page: '結算頁', state: '分享對話框', url: '/', act: async (p) => { await summary('r2')(p); await openShare(p) } },
+  // ── 2026-12-02 的資料情況
+  // 比較列很多：兩筆都 5 段、能比的欄位都不同（各段累積水量、各段停水時長是全形「／」）
+  { page: '紀錄詳情', state: '比較列很多', url: '/brews/r8' },
+  { page: '結算頁', state: '比較列很多', url: '/', act: summary('r8'), hero: true },
+  // 可捲距離很短（12-01 的捲動錯誤）：豆名很長、沒有豆子資訊、沒有紀錄
+  { page: '豆子詳情', state: '可捲距離很短', url: '/beans/b5', hero: true },
+  // 沒有照片：五種烘焙度與沒填
+  ...[['b3', '淺焙'], ['b2', '中淺焙'], ['b6', '中焙'], ['b7', '中深焙'], ['b8', '深焙'], ['b4', '烘焙度沒填']]
+    .map(([id, roast]) => ({ page: '豆子詳情', state: `沒有照片 ${roast}`, url: `/beans/${id}`, hero: true })),
+  // 主圖的對比量測用的六種豆子（hero 那一組資料，hero-contrast 量的就是這些）
+  ...Object.entries(HERO_CASES).flatMap(([id, label]) => [
+    { page: '豆子詳情', state: `主圖 ${label}`, url: `/beans/${id}`, user: 'hero', hero: true },
+    { page: '結算頁', state: `主圖 ${label}`, url: `/brews/r-${id}`, user: 'hero', act: summary(`r-${id}`), hero: true },
+  ]),
+  // 新使用者：只有範例資料
+  ...['/', '/brews', '/beans', '/equipment'].map(url => ({ page: PAGE_OF[url], state: '新使用者（只有範例）', url, user: 'sample' })),
+  { page: '紀錄詳情', state: '範例紀錄', url: '/brews/s-r1', user: 'sample' },
+  { page: '豆子詳情', state: '範例豆子', url: '/beans/s-b1', user: 'sample', hero: true },
+  // 完全沒有資料（空狀態）
+  ...['/', '/brews', '/beans', '/equipment'].map(url => ({ page: PAGE_OF[url], state: '空狀態', url, user: 'empty' })),
+
+  // ── 六張表單與錯誤狀態
+  ...['/beans/new', '/beans/b1/edit', '/brews/new', '/brews/r2/edit', '/equipment/new', '/equipment/e1/edit'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
+  ...['/beans/new', '/brews/new', '/equipment/new'].map(url => ({ page: PAGE_OF[url], state: '欄位錯誤', url, act: p => click(p, 'button[type=submit]') })),
+  // 子頁
+  { page: '編輯紀錄', state: '分段子頁', url: '/brews/r2/edit', act: p => click(p, 'button:has-text("編輯分段")') },
+  { page: '編輯紀錄', state: '器材選擇器清單', url: '/brews/r2/edit', act: p => p.locator('button:has-text("選填")').nth(0).click() },
+  { page: '編輯紀錄', state: '器材選擇器新增', url: '/brews/r2/edit', act: async (p) => { await p.locator('button:has-text("選填")').nth(0).click(); await p.waitForTimeout(600); await click(p, 'dialog[open] button[aria-label*="新增"]') } },
+  // 下拉
+  { page: '編輯紀錄', state: '下拉 豆子', url: '/brews/r2/edit', act: p => click(p, 'button:has-text("瓜地馬拉")') },
+  { page: '新增豆子', state: '下拉 產國', url: '/beans/new', act: p => p.locator('button:has-text("選填")').nth(0).click() },
+  { page: '新增豆子', state: '下拉 處理法', url: '/beans/new', act: p => p.locator('button:has-text("選填")').nth(1).click() },
+  { page: '新增豆子', state: '下拉 品種', url: '/beans/new', act: p => p.locator('button:has-text("選填")').nth(2).click() },
+  { page: '編輯器材', state: '下拉 型號', url: '/equipment/e1/edit', act: p => click(p, 'button:has-text("Comandante")') },
+  // 對話框與全螢幕浮層
+  { page: '紀錄詳情', state: '對話框 刪除紀錄', url: '/brews/r2', act: p => click(p, 'button:has-text("刪除")') },
+  { page: '豆子詳情', state: '對話框 刪除豆子', url: '/beans/b1', act: p => click(p, 'button:has-text("刪除")') },
+  { page: '編輯器材', state: '對話框 刪除器材', url: '/equipment/e1/edit', act: p => click(p, 'button:has-text("刪除")') },
+  { page: '紀錄詳情', state: '對話框 分享', url: '/brews/r2', act: openShare },
+  { page: '總覽', state: '對話框 目標', url: '/', act: p => click(p, 'button:has-text("本週目標")') },
+  { page: '設定', state: '對話框 登出', url: '/settings', act: p => click(p, 'button:has-text("登出")') },
+  { page: '紀錄詳情', state: '浮層 照片放大', url: '/brews/r2', act: p => click(p, 'button[aria-label="放大豆袋照片"]') },
+  { page: '新增豆子', state: '浮層 裁切', url: '/beans/new', act: p => p.locator('input[type=file]').first().setInputFiles(`${ROOT}public/splash/v1/cover-1.webp`) },
+  // 頁面層級的提示（分享）
+  { page: '紀錄詳情', state: '提示 已複製連結', url: '/brews/r2', act: async (p) => { await openShare(p); await click(p, 'dialog[open] button:has-text("複製連結")') } },
+  { page: '紀錄詳情', state: '提示 無法複製', url: '/brews/r2', act: async (p) => {
+    await p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('x')) } }); document.execCommand = () => false })
+    await openShare(p); await click(p, 'dialog[open] button:has-text("複製連結")')
+  } },
+  { page: '紀錄詳情', state: '提示 分享建立失敗', url: '/brews/r2', share: 'fail', act: async (p) => { await openShare(p); await click(p, 'dialog[open] button:has-text("複製連結")'); await p.waitForTimeout(1500) } },
+  // 登入、註冊
+  { page: '登入', state: '一般', url: '/login', user: false },
+  { page: '登入', state: '欄位錯誤', url: '/login', user: false, act: p => click(p, 'button[type=submit]') },
+  { page: '登入', state: '帳密錯誤', url: '/login', user: false, act: async (p) => { await p.locator('input[type=email]').fill('a@b.test'); await p.locator('input[type=password]').fill('wrongpass'); await click(p, 'button[type=submit]'); await p.waitForTimeout(800) } },
+  { page: '註冊', state: '一般', url: '/signup', user: false },
+  { page: '註冊', state: '欄位錯誤', url: '/signup', user: false, act: p => click(p, 'button[type=submit]') },
+  { page: '註冊', state: '確認信寄出了', url: '/signup', user: false, act: async (p) => { await p.locator('input[type=email]').fill('a@b.test'); await p.locator('input[type=password]').fill('goodpass1'); await click(p, 'button[type=submit]'); await p.waitForTimeout(800) } },
+  // 載入中的骨架：瀏覽器對資料表的請求永遠不回
+  ...['/', '/brews', '/beans', '/equipment', '/brews/r2', '/beans/b1', '/brews/r2/summary', '/s/abc123', '/beans/b1/edit', '/brews/r2/edit', '/equipment/e1/edit', '/brews/new']
+    .map(url => ({ page: PAGE_OF[url], state: '載入中', url, hang: true })),
+]
+
+export const labelOf = s => `${s.page} ${s.state}`
+
+/** 打開一個狀態：瀏覽器 context 由呼叫端開好（登入、時區、擋往外的請求）。分享頁的縮圖網址要伺服器的 secret key 簽，這裡直接給一張 */
+export async function openState(page, s, { img, sb, setShareMode }) {
+  const ctx = page.context()
+  await ctx.route('**/api/shared-photo/**', r => r.request().url().includes('/image')
+    ? r.fulfill({ body: img, contentType: 'image/webp' })
+    : r.fulfill({ json: { thumb: `${APP}/api/shared-photo/x/image?v=thumb`, full: null } }))
+  if (s.hang) await ctx.route(`${sb}/rest/v1/**`, () => {})
+  await setShareMode(s.share ?? 'ok')
+  await page.goto(APP + s.url, { waitUntil: s.hang ? 'domcontentloaded' : 'networkidle', timeout: 60_000 })
+  await page.waitForTimeout(s.hang ? 2500 : 1200)
+  if (s.act) await s.act(page)
+  await page.waitForTimeout(700)
+}
+
+const seen = new Set()
+for (const s of STATES) {
+  if (seen.has(labelOf(s))) throw new Error(`狀態重複：${labelOf(s)}`)
+  seen.add(labelOf(s))
+}

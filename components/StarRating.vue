@@ -27,7 +27,7 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="sheet-row">
+  <div class="sheet-row star-row">
     <span class="sheet-label">評分</span>
     <div class="star-track flex justify-between" role="radiogroup" aria-label="評分" @keydown="onKeydown">
       <button
@@ -61,10 +61,17 @@ function onKeydown(event: KeyboardEvent) {
 .star {
   transition: fill var(--motion-duration) var(--motion-ease), stroke var(--motion-duration) var(--motion-ease);
 }
-/* 與強度圓點同一組間距：五格各 44px、間隔 6px；右邊往外推 12px，最後一顆星的邊緣對齊列的右緣 */
+/* 與強度圓點同一組間距：五格各 44px、間隔 6px；右邊往外推 12px，最後一顆星的邊緣對齊列的右緣。
+   **放不下時縮間距**（2026-12-02，和強度圓點同一條規則，《03》§4.3）：軌道最窄是五格緊貼的 220px，可點範圍維持 44px；
+   標籤與軌道之間最少 4px（.sheet-row 原本是 12px）。320px 寬時單列卡片的內容寬 248px：36 ＋ 4 ＋ 220 − 12 ＝ 248，剛好放得下；
+   最窄 320px。寬螢幕的外觀不變（列是 space-between） */
+.star-row {
+  gap: 4px;
+}
 .star-track {
   width: 244px;
+  min-width: calc(var(--touch-min) * 5);
   margin-right: -12px;
-  flex-shrink: 0;
+  flex-shrink: 1;
 }
 </style>

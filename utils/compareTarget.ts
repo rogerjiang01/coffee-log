@@ -40,9 +40,3 @@ export function compareTargetId(brew: CompareCandidate, candidates: readonly Com
   }
   return found?.id ?? null
 }
-
-/** 「和 M/D 那一杯相比」的 M/D：本地時間，不補零 */
-export function monthDay(iso: string): string {
-  const date = new Date(iso)
-  return `${date.getMonth() + 1}/${date.getDate()}`
-}

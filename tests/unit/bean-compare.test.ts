@@ -7,7 +7,8 @@ Object.assign(globalThis, {
   secondsToClock: brewSteps.secondsToClock,
   restDays: roast.restDays,
 })
-const { buildCompareRows, compareColumns, compareDate } = await import('../../utils/beanCompare.ts')
+const { buildCompareRows, compareColumns } = await import('../../utils/beanCompare.ts')
+const { compareDate } = await import('../../utils/formDate.ts')
 import { createReport, equal } from '../helpers/report.mjs'
 
 type Brew = Parameters<typeof buildCompareRows>[0][number]

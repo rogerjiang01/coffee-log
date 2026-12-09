@@ -1,0 +1,16 @@
+// pnpm shots 執行期檢查的已知例外（2026-12-02）。規則和 tests/helpers/rule.mjs 相同：
+// 每一條寫 check（哪一項檢查）、match（比對「頁面 狀態 寬：內容」）、count（放行幾處）、date、reason、spec（《03》或《04》的章節）。
+// 規範沒有明確允許、等使用者決定的加 pending: true。完整跑一次時，數量對不上或已經用不到都算失敗（--only 時不比數量）。
+
+export const KNOWN = [
+  // ── 刻意模擬的失敗：狀態本身就是要看失敗時的畫面，瀏覽器會在 console 記下那一個失敗的請求
+  {
+    check: 'console 錯誤', match: /^紀錄詳情 提示 分享建立失敗 (390|320)：Failed to load resource: the server responded with a status of 500/, count: 2,
+    date: '2026-12-02', spec: '《03》§4.13 分享的提示', reason: '這個狀態讓假 Supabase 的 create_brew_share 回 500，截的就是「分享建立失敗」的提示',
+  },
+  {
+    check: 'console 錯誤', match: /^登入 帳密錯誤 (390|320)：Failed to load resource: the server responded with a status of 400/, count: 2,
+    date: '2026-12-02', spec: '《03》§5.3 錯誤訊息', reason: '這個狀態讓登入回 400（帳號或密碼錯誤），截的就是那一則錯誤',
+  },
+]
+

@@ -11,6 +11,13 @@
 //   feedback          結算頁的回饋句（utils/feedback.ts）：標題下、卡片上方；參數相同時接在那一句後面，同一段
 //
 // 比較本身（比較對象、哪些欄位、一邊沒填就略過）在 useBrewComparison／utils/brewDiff.ts，這裡只負責畫。
+//
+// **斷行**（2026-12-02，《03》§4.7）：
+//   1. 「改之前 → 改之後」放得下一行就一行；放不下時改之前在第一行、「→ 改之後」換到下一行，兩行都靠右。
+//      做法：改之前、「→ 改之後」各是一個 inline-block，中間一個 <wbr>——放不下時整塊換行，箭頭跟著後面的值
+//   2. 一個值本身一行放不下時，只在「／」之後或空格處斷：每個「／」後面一個 <wbr>，整段 word-break: keep-all
+//      （不從數字、型號、中文詞中間斷，也不會在「／」之前斷，所以沒有一行以「／」開頭）。數字與單位之間換成不斷行的空格（utils/brewDiff.ts 的 diffValueChunks）。
+//      整串一行都放不下時才 overflow-wrap: anywhere，不撐出卡片（和對話框標題同一個原則，《03》§4.8）
 
 const props = withDefaults(defineProps<{
   comparison: Comparison
@@ -43,10 +50,8 @@ const note = computed(() => {
     <FormCard v-if="rows.length">
       <dl>
         <ReadonlyRow v-for="diff in rows" :key="diff.field" :label="diff.label">
-          <span>
-            <span :style="{ color: 'var(--text-muted)' }">{{ diff.before }}</span>
-            <span class="mx-2" :style="{ color: 'var(--text-muted)' }">→</span>
-            <span class="compare-after font-medium" :style="{ color: 'var(--diff)' }">{{ diff.after }}</span>
+          <span class="compare-value">
+            <span class="compare-group" :style="{ color: 'var(--text-muted)' }"><template v-for="(chunk, i) in diffValueChunks(diff.before)" :key="i"><wbr v-if="i">{{ chunk }}</template></span><wbr><span class="compare-group"><span class="mx-2" :style="{ color: 'var(--text-muted)' }">→</span><span class="compare-after font-medium" :style="{ color: 'var(--diff)' }"><template v-for="(chunk, i) in diffValueChunks(diff.after)" :key="i"><wbr v-if="i">{{ chunk }}</template></span></span>
           </span>
         </ReadonlyRow>
       </dl>
@@ -55,6 +60,16 @@ const note = computed(() => {
 </template>
 
 <style scoped>
+/* 斷行見 script 開頭的說明。兩組各是一個 inline-block：放不下時整組換到下一行，組裡再照 <wbr>／空格斷；
+   靠右對齊跟著 .sheet-value（ReadonlyRow） */
+.compare-value {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.compare-group {
+  display: inline-block;
+  max-width: 100%;
+}
 /* 新值是 Noto Sans TC Medium，前面的舊值與箭頭是台北黑體：兩種字型的上下緣不同，混在同一行時行高會從 26 撐成 27，
    單行的列就變成 57px（2026-11-26，列的上下內距改成固定的 15px 之後才看得出來）。
    行高設成 1 只縮小這一段在行裡佔的高度，字的基線不動；這一行的高度回到台北黑體的 26 */

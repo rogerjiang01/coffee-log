@@ -6,6 +6,8 @@
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { createReport } from '../helpers/report.mjs'
+import { VALUE, parseUi, show, textUnits, ui, uiFiles } from '../helpers/ui-source.mjs'
+import { checkExceptionGuard, checkRule, mustCatch, mustPass } from '../helpers/rule.mjs'
 
 const root = new URL('../../', import.meta.url)
 const read = path => readFileSync(new URL(path, root), 'utf8')
@@ -120,6 +122,48 @@ const banned = {
   我的紀錄: '前往紀錄',
 }
 
+// ── 禁用的寫法（2026-12-01）─────────────────────────────────────
+// 上面比對的是固定的詞；這裡比對的是「中間夾著數字」的寫法，所以看語法樹抽出來的文字：
+// {{ }} 與 ${ } 都換成同一個代號，數字寫死、插值、用 + 接起來都認得出來。
+// class、路徑、grid-area、aspect-ratio 與程式裡的除法不是介面文字，不會進來（tests/helpers/ui-source.mjs）。
+
+/** 一個值：數字、插值，或規格裡的 N、M */
+const V = `(?:\\d+|${VALUE}|(?<![A-Za-z])[NM](?![A-Za-z]))`
+const HALF_SLASH_SPACED = new RegExp(`${V}(?:\\s+/\\s*|\\s*/\\s+)${V}`)
+const HALF_SLASH = new RegExp(`${V}/${V}`)
+const HALF_SLASH_UNIT = new RegExp(`本週\\s*${V}/${V}|${V}/${V}\\s*(?:杯|筆|支|次|天|克|顆)`)
+
+const PATTERNS = [
+  {
+    name: '「超過 N 杯」',
+    spec: '《04》「達成目標」',
+    fix: '寫「達成目標」',
+    find: unit => new RegExp(`超過\\s*${V}\\s*杯`).test(unit.text),
+    exceptions: [],
+  },
+  {
+    // 有空格的一律是「N / M」。沒有空格的 N/M 在程式的字串裡可能是路徑（`${a}/${b}`），
+    // 後面接量詞、或前面是「本週」才算；template 的文字裡沒有路徑，一律算
+    name: '半形斜線的「N / M」「N/M」',
+    spec: '《04》「N／M 杯」',
+    fix: '斜線一律用全形「／」，前後不加空格',
+    find: unit => HALF_SLASH_SPACED.test(unit.text) || (unit.kind === 'text' && HALF_SLASH.test(unit.text)) || HALF_SLASH_UNIT.test(unit.text),
+    exceptions: [
+      {
+        file: 'components/IntensityDisplay.vue', match: new RegExp(`^${VALUE} ${VALUE} / 5$`), count: 1, date: '2026-12-02', spec: '《03》§4.22、《04》「N／M 杯」',
+        reason: 'aria-label「酸質 3 / 5」只給螢幕閱讀器唸、畫面上看不到；《04》全形斜線的理由（半形在大字裡太細）是視覺上的',
+      },
+    ],
+  },
+]
+
+function patternHits(rule, parsed) {
+  const seen = new Set()
+  return textUnits(parsed).filter(rule.find).map(unit => ({ file: parsed.path, line: unit.line, text: unit.text.replace(/\s+/g, ' ').trim(), show: show(unit.text) }))
+    // 外層元素的文字包含內層的，同一處只算一次
+    .filter(hit => !seen.has(`${hit.line} ${hit.text}`) && seen.add(`${hit.line} ${hit.text}`))
+}
+
 export default function run() {
   const r = createReport('介面用詞')
 
@@ -134,6 +178,34 @@ export default function run() {
     const hits = texts.filter(([, text]) => text.includes(word)).map(([path]) => path)
     r.check(hits.length === 0, `不用「${word}」，用「${instead}」${hits.length ? `：${hits.join('、')}` : ''}`)
   }
+
+  r.section('禁用的寫法（2026-12-01）')
+  for (const rule of PATTERNS) {
+    checkRule(r, {
+      rule: `介面文字不寫${rule.name}`, spec: rule.spec, fix: rule.fix,
+      hits: uiFiles().flatMap(path => patternHits(rule, ui(path))), exceptions: rule.exceptions,
+    })
+  }
+  const [over, slash] = PATTERNS
+  const vue = (rule, template, script = '') => patternHits(rule, parseUi('components/X.vue', `<script setup lang="ts">${script}</script><template><div>${template}</div></template>`))
+  const code = (rule, body) => patternHits(rule, parseUi('utils/x.ts', body))
+  mustCatch(r, vue(over, '<p>超過 {{ n }} 杯</p>'), 'template 的「超過 {{ n }} 杯」')
+  mustCatch(r, vue(over, '<p>超過 <b>{{ n }}</b> 杯</p>'), '數字自己包一個元素')
+  mustCatch(r, code(over, 'export const f = (n: number) => `超過${n}杯`'), '樣板字串、不加空格')
+  mustCatch(r, code(over, 'export const f = (n: number) => "超過 " + n + " 杯"'), '用 + 接起來')
+  mustPass(r, code(over, 'export const e = "這張照片壓縮後仍超過 2MB"\n// 超過 3 杯'), '超過 2MB、註解')
+  mustCatch(r, vue(slash, '<p>{{ shown }} / {{ goal }}</p>'), 'template 的「N / M」')
+  mustCatch(r, vue(slash, '<p>{{ shown }}/{{ goal }}</p>'), 'template 的「N/M」')
+  mustCatch(r, vue(slash, '<p><b>{{ shown }}</b>/<span>{{ goal }}</span></p>'), '兩個數字各自包一個元素')
+  mustCatch(r, vue(slash, '<p :aria-label="`${label} ${n} / 5`" />'), 'aria-label 的樣板字串（IntensityDisplay 的寫法）')
+  mustCatch(r, code(slash, 'export const f = (n: number, m: number) => `本週 ${n}/${m} 杯`'), '樣板字串的「本週 N/M 杯」')
+  mustCatch(r, code(slash, 'export const f = (n: number, m: number) => n + " / " + m'), '用 + 接起來')
+  mustCatch(r, code(slash, 'export const f = (n: number, m: number) => [n, m].join(" / ")'), 'join 的分隔字元')
+  mustPass(r, vue(slash, '<p>{{ shown }}／{{ goal }} 杯</p>'), '全形的「N／M 杯」')
+  mustPass(r, vue(slash, '<p class="w-1/2" :style="{ gridArea: \'1 / 1\', aspectRatio: `${w} / ${h}` }" :to="`/beans/${id}/edit`">{{ count / 2 }}</p>', 'const half = count / goal // 3 / 5\nconst path = `${user}/${id}.webp`'),
+    'class、grid-area、aspect-ratio、路由、除法、儲存路徑、註解')
+  mustPass(r, patternHits(slash, parseUi('components/X.vue', '<template><p /></template><style>.a { grid-area: 1 / 1; aspect-ratio: 250 / 80.66 }</style>')), '<style> 的 grid-area 與 aspect-ratio')
+  checkExceptionGuard(r, { ...slash.exceptions[0], sample: `${VALUE} ${VALUE} / 5` })
 
   r.section('兩種時間分開叫')
   const form = read('components/BrewForm.vue')

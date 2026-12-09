@@ -1,4 +1,4 @@
-// 主圖「捲動前的對比」量測（《03》§4.17）。**只在本機手動跑，不在 pnpm test 裡**：要正式建置與瀏覽器，一輪約三分鐘。
+// 主圖「捲動前的對比」量測（《03》§4.17）。**只在本機手動跑，不在 pnpm test 裡**：要正式建置與瀏覽器，一輪約四分鐘（含建置約兩分鐘）。
 //
 // 用法（在專案根目錄）：
 //   pnpm hero-contrast                先 nuxt build 再量
@@ -7,11 +7,10 @@
 // 第一次要先下載瀏覽器：pnpm exec playwright install webkit
 //
 // 做什麼：
-//   1. 正式建置（nuxt build ＋ nuxt preview，port 3114），不用開發伺服器：
-//      開發伺服器在記憶體不足時會一直卡住，畫面上也會出現開發工具的膠囊，跟著被量進去
-//   2. 起一個假 Supabase（fake-supabase.mjs，127.0.0.1:54332），**不連正式庫**：建置本身就是正式的那一份，
-//      執行時用 NUXT_PUBLIC_SUPABASE_* 蓋掉網址、金鑰與 cookie 名稱；瀏覽器往本機與 Google Fonts 以外的請求一律擋掉，擋到就算失敗
-//   3. WebKit，375×667、390×844、320×568，結算頁與豆子詳情，各六種豆子（fake-supabase.mjs 的 BEANS：
+//   1. 共用的驗證環境（scripts/verify/env.mjs，2026-12-02 從這支抽出去）：正式建置、假 Supabase、偽造的登入 cookie，**不連正式庫**；
+//      瀏覽器往本機與 Google Fonts 以外的請求一律擋掉，擋到就算失敗
+//   2. 用假 Supabase 的 hero 那一組資料（scripts/verify/fake-supabase.mjs）
+//   3. WebKit，375×667、390×844、320×568，結算頁與豆子詳情，各六種豆子（hero 那一組的豆子：
 //      有照片、沒照片的中深焙與深焙、豆名很長、接近全黑的照片、接近全黑加豆名很長），停在捲動 0
 //   4. 主圖標題區與結算頁小數據列的每一行文字：把文字藏起來截圖，取那一行的文字框裡**最差的背景像素**，
 //      和文字的顏色算對比。門檻：一般文字 4.5，大字 3（24px 以上，或 18.66px 以上而且字重 700 以上；WCAG 1.4.3）
@@ -20,11 +19,10 @@
 //
 // 不會新增任何路由，不寫任何專案檔案（只寫 .output/ 與 tmp-screenshots/）。
 
-import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { webkit } from 'playwright'
-import { BEANS, ROASTER, startFakeSupabase } from './fake-supabase.mjs'
+import { APP, ROOT, openSummary, startEnv } from '../verify/env.mjs'
+import { HERO_CASES as CASE_LABELS, ROASTER } from '../verify/fake-supabase.mjs'
 
 // ── 已知例外 ─────────────────────────────────────────
 // 每一項都要有日期與原因。拿掉一項，那一項沒到門檻就會讓這支腳本失敗
@@ -36,33 +34,16 @@ const EXCEPTIONS = [
   },
 ]
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const OUT = `${ROOT}tmp-screenshots/hero-contrast`
-const SB_PORT = 54332
-const APP_PORT = 3114
-const APP = `http://localhost:${APP_PORT}`
-const SB = `http://127.0.0.1:${SB_PORT}`
-const COOKIE = 'sb-127-auth-token'
 
 const VIEWPORTS = [{ width: 375, height: 667 }, { width: 390, height: 844 }, { width: 320, height: 568 }]
-const CASE_LABELS = {
-  photo: '有照片', 'none-medium-dark': '沒照片（中深焙）', 'none-dark': '沒照片（深焙）', long: '豆名很長', black: '接近全黑的照片', 'black-long': '接近全黑＋豆名很長',
-}
 const PAGES = [
   {
     label: '結算頁',
     items: ['咖啡店名', '豆名', '本週目標', '日期', '時刻', '收藏', '評分（標籤）', '評分', '養豆（標籤）', '養豆', '紀錄（標籤）', '紀錄', '豆子（標籤）', '豆子'],
     // 結算頁只在新增紀錄存好後出現一次（useSummaryTicket）：直接打開網址會導向紀錄詳情。
     // 先開紀錄詳情，在頁面裡記下 ticket，再用 router 進去——和新增頁存好時走的是同一條路
-    open: async (page, bean) => {
-      const id = `r-${bean.id}`
-      await page.goto(`${APP}/brews/${id}`, { waitUntil: 'networkidle' })
-      await page.evaluate(async (brewId) => {
-        const nuxt = document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$nuxt
-        nuxt.payload.state['$ssummary-ticket'] = brewId
-        await nuxt.$router.push(`/brews/${brewId}/summary`)
-      }, id)
-    },
+    open: (page, bean) => openSummary(page, `r-${bean.id}`),
   },
   {
     label: '豆子詳情',
@@ -141,51 +122,21 @@ async function worstPixels({ png, lines }) {
   })
 }
 
-async function waitFor(url, ms, alive) {
-  const end = Date.now() + ms
-  while (Date.now() < end) {
-    if (!alive()) throw new Error('preview 沒有起來（port 被占用？）')
-    try { if ((await fetch(url)).ok) return } catch {}
-    await new Promise(r => setTimeout(r, 500))
-  }
-  throw new Error(`等不到 ${url}`)
-}
-
 // ── 建置與伺服器 ───────────────────────────────────────
-if (!process.argv.includes('--no-build')) {
-  console.log('nuxt build…')
-  const built = spawnSync('pnpm', ['exec', 'nuxt', 'build'], { cwd: ROOT, encoding: 'utf8' })
-  if (built.status !== 0) {
-    console.error(built.stdout, built.stderr)
-    process.exit(1)
-  }
-}
 fs.rmSync(OUT, { recursive: true, force: true })
 fs.mkdirSync(OUT, { recursive: true })
-const { server: sb, cookieValue } = await startFakeSupabase(SB_PORT)
-const preview = spawn('pnpm', ['exec', 'nuxt', 'preview', '--port', String(APP_PORT)], {
-  cwd: ROOT, stdio: 'ignore', detached: true,
-  env: { ...process.env, NUXT_PUBLIC_SUPABASE_URL: SB, NUXT_PUBLIC_SUPABASE_KEY: 'fake', NUXT_PUBLIC_SUPABASE_COOKIE_PREFIX: COOKIE },
-})
-let running = true
-preview.on('exit', () => { running = false })
-const stopAll = () => { try { process.kill(-preview.pid) } catch {} sb.close() }
-process.on('SIGINT', () => { stopAll(); process.exit(130) })
+const env = await startEnv()
+const BEANS = env.data.hero.beans
 
 const rows = []
 const errors = []
 try {
-  await waitFor(`${APP}/login`, 60_000, () => running)
   const browser = await webkit.launch()
   for (const viewport of VIEWPORTS) {
     for (const target of PAGES) {
       for (const bean of BEANS) {
         const where = `${viewport.width}×${viewport.height} ${target.label} ${CASE_LABELS[bean.id]}`
-        const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, timezoneId: 'Asia/Taipei', locale: 'zh-TW' })
-        await ctx.addCookies([{ name: COOKIE, value: cookieValue, domain: 'localhost', path: '/' }])
-        const blocked = new Set()
-        await ctx.route(url => !['localhost', '127.0.0.1', 'fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname),
-          (r) => { blocked.add(new URL(r.request().url()).origin); return r.abort() })
+        const { ctx, blocked } = await env.context(browser, { viewport, user: 'hero', deviceScaleFactor: 2 })
         const page = await ctx.newPage()
         try {
           await target.open(page, bean)
@@ -232,7 +183,7 @@ try {
   await browser.close()
 }
 finally {
-  stopAll()
+  env.stop()
 }
 
 // ── 輸出：每一項在每一種情況的值，再給每一項的最低值 ────────────────

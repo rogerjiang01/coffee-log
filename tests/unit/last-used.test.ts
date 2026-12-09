@@ -4,7 +4,8 @@
 // 「六天前用過」而其實是上週。這種錯沒有人會回報，只會慢慢
 // 侵蝕使用者對這個欄位的信任。
 
-import { relativeUsed, lastUsedFromBrews, EQUIPMENT_COLUMNS } from '../../utils/equipment.ts'
+import { lastUsedFromBrews, EQUIPMENT_COLUMNS } from '../../utils/equipment.ts'
+import { relativeUsed } from '../../utils/formDate.ts'
 import { createReport, equal } from '../helpers/report.mjs'
 
 // 固定「現在」，否則測試會在跨日的那一刻變成不穩定

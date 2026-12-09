@@ -1,0 +1,40 @@
+// iOS 捲動測試的情境（2026-12-02）。資料是共用環境的假 Supabase（scripts/verify/fake-supabase.mjs，main 那一組）。
+//
+// 每一個情境：
+//   id        輸出的檔名（<id>.csv、<id>.json）
+//   label     報告裡的名稱；--only 比對 id 與 label
+//   url       開哪一頁；nav 是開了之後在頁面裡跑的 JS（結算頁要先記下 ticket 再進去，和 env.mjs 的 openSummary 同一條路）
+//   ready     等這個 selector 出現（另外會等字型、圖片載完，再等 wait 毫秒，預設 1500）
+//   from      起點：{ selector }（元素的中心）或 { y }（視窗裡的 y）
+//   distance  手指往上拖的距離（px，負的是往下）；duration 拖過去花的毫秒數；hold 放開前停住的毫秒數（0 ＝ 直接放開，帶慣性）
+//   count     連續拖幾次（每次等停住再拖下一次）
+//   height    視窗高（預設 844）。664 ≈ Safari 上下工具列都在時 iPhone 的可視高度
+//   perturb   擾動：放開後 at 毫秒在頁面裡跑一段 JS（模擬可捲距離改變），之後等 wait 毫秒再看停住了沒有
+//   expect    可以接受的判讀（verdict.mjs 的 kind）；不符的話報告標 ✗、結束碼 1
+
+const summaryNav = id => `const nuxt = document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$nuxt; nuxt.payload.state['$ssummary-ticket'] = '${id}'; await nuxt.$router.push('/brews/${id}/summary'); return 1`
+
+// 標題區變高 45px、600ms 後還原：可捲距離先變長再變回來（豆名換行、字型換掉都會這樣）。12-01 修的就是這時捲動位置被推走
+const GROW_TITLE = `const t = document.querySelector('.brew-hero__text'); t.style.paddingBottom = '45px'; setTimeout(() => { t.style.paddingBottom = '' }, 600); return 1`
+
+const BEAN = { url: '/beans/b5', ready: 'main h1' }
+const NORMAL = ['正常停住', '彈回（拉過頭）']
+
+export const SCENARIOS = [
+  // ── 12-01 捲動錯誤那支豆子：豆名很長、沒有豆子資訊與紀錄，可捲距離只比一屏多一點
+  { id: 'bean-short-photo', label: '豆子詳情 可捲距離很短：從照片區往上拖', ...BEAN, from: { y: 160 }, distance: 300, duration: 250, hold: 150, expect: NORMAL },
+  { id: 'bean-short-title', label: '豆子詳情 可捲距離很短：從標題文字往上拖', ...BEAN, from: { selector: 'main h1' }, distance: 300, duration: 250, hold: 150, expect: NORMAL },
+  { id: 'bean-short-button', label: '豆子詳情 可捲距離很短：從按鈕往上拖', ...BEAN, from: { selector: 'main a.app-button' }, distance: 300, duration: 250, hold: 150, expect: NORMAL },
+  { id: 'bean-short-fling', label: '豆子詳情 可捲距離很短：從標題文字快速滑（帶慣性）', ...BEAN, from: { selector: 'main h1' }, distance: 300, duration: 120, hold: 0, expect: NORMAL },
+  // 停在中間、可捲距離改變：拿掉 overflow-anchor: none 時會被推走（反例），修正之後停在原地。
+  // 844 高時這支只能捲 43px、停不到中間，所以用 664（Safari 工具列都在時；12-01 的量測也是這個量級）
+  { id: 'bean-short-resize', label: '豆子詳情 可捲距離很短（664 高）：停在中間，標題區變高 45px 再還原', ...BEAN, height: 664, from: { y: 450 }, distance: 110, duration: 250, hold: 200, perturb: { at: 500, js: GROW_TITLE, wait: 1500 }, expect: ['正常停住'] },
+
+  // ── 結算頁：主圖與捲動時的模糊淡出。從頂端連續滑三次到底
+  { id: 'summary-to-bottom', label: '結算頁 有照片：從頂端連續快速滑到底', url: '/brews/r2', nav: summaryNav('r2'), ready: '.brew-hero__text', from: { y: 650 }, distance: 450, duration: 150, hold: 0, count: 3, settle: 600, expect: NORMAL },
+  { id: 'summary-drag', label: '結算頁 有照片：從主圖往上拖住再放開', url: '/brews/r2', nav: summaryNav('r2'), ready: '.brew-hero__text', from: { y: 500 }, distance: 300, duration: 300, hold: 200, expect: NORMAL },
+
+  // ── 對照組：沒有主圖的一般長頁面
+  { id: 'detail-long-drag', label: '紀錄詳情 比較列很多：從中間往上拖住再放開', url: '/brews/r8', ready: 'main h1', from: { y: 500 }, distance: 300, duration: 300, hold: 200, expect: NORMAL },
+  { id: 'detail-long-fling', label: '紀錄詳情 比較列很多：從中間快速滑（帶慣性）', url: '/brews/r8', ready: 'main h1', from: { y: 600 }, distance: 400, duration: 120, hold: 0, expect: NORMAL },
+]
