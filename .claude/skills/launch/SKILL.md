@@ -41,12 +41,38 @@ disable-model-invocation: true
    - 合併訊息最後照常加上 commit 的署名行
 3. **上線紀錄**：合併後在 main 上 commit——`docs/改版紀錄/上線準備.md` 新增這一次（日期、merge commit、上線前的正式站 commit、
    回退方式、主畫面的 App 要不要重加），並把 CLAUDE.md「開發階段」開頭的「最近一次上線」換成這一次
+   - **實機測試**：叫用 `/launch` 的那則訊息裡附了 iPhone 看過的結果，就照寫進這一次的紀錄（看的是哪個網址、看了什麼、結果）；
+     **沒有附就寫「沒有實機測試紀錄」**，不要停下來等
+   - **回退方式一律寫成「倒著還原」**：先還原上線紀錄，再還原合併。照這個寫（`<…>` 換成這一次的值）：
+     ````
+     **出問題時怎麼退回**（合併前的 main 就是上線前的正式站；<有沒有 migration、資料庫要不要動>）：
+
+     1. **最快：Vercel 的 Instant Rollback**。在 Deployments 找到 commit `<上線前的正式站 commit>` 的那一筆 Production 部署，選「Instant Rollback」
+     2. **git 這一邊：倒著還原，先還原上線紀錄、再還原合併**
+        ```bash
+        git checkout main
+        git revert <上線紀錄的 commit>
+        git revert -m 1 <merge commit>
+        git push origin main
+        ```
+        第一步做完，main 的內容就和合併當下完全相同，所以第二步不會衝突；「最近一次上線」也會跟著退回上一次，正好是退回後的實際狀態。
+        做完之後 `git diff <上線前的正式站 commit>` 應該沒有任何輸出。
+        之後要再上線：**先還原「還原合併」的那個 commit**（`git revert <它>`），再繼續改；直接再 merge 一次 redesign，git 會認為那些 commit 已經合併過、什麼都不帶
+     ````
+     **上線紀錄的 commit 寫不進自己的雜湊**（commit 之前還不知道）。紀錄裡的 `<上線紀錄的 commit>` 寫成
+     「merge 之後 main 上的下一個 commit，用 `git log --first-parent --reverse --format=%h <merge commit>..origin/main | head -1` 查」，
+     實際的雜湊寫在回報裡。CLAUDE.md「最近一次上線」那一行同樣這樣處理
+   - 只適用於退回**最近一次**上線：之後 main 上還有別的 commit 的話，要先處理那些
 4. **檢查**：合併後的 main 跑 `pnpm typecheck`、`pnpm test`、`pnpm build`（正式建置），都過才 push。
    「上線前拿掉」的標記會在這裡的 `pnpm test` 擋下
 5. **只 push main 一次**，合併與上線紀錄一起推：這樣回退時，前一筆部署就是上線前的版本。
    （push main 會跳出確認：那是 `.claude/settings.json` 的 ask 規則，預期中的）
-6. **正式站確認**：這次新增或改動的檔案回 200，或 curl 正式站的 JS／CSS，找只在新版出現的字串；
-   `x-vercel-id` 的函式區域是 `hnd1`（要看頁面的，靜態檔不經過 function）。不改 Vercel 設定
+6. **正式站確認**：正式站是 **`https://brewing-handbook.vercel.app`**。這次新增或改動的檔案回 200，或 curl 正式站的 JS／CSS，找只在新版出現的字串；
+   `x-vercel-id` 的函式區域是 `hnd1`（要看頁面的，靜態檔不經過 function。`/` 沒登入會 302，看 `/login`）。不改 Vercel 設定
+   - **字串要在 CSS 檔與頁面 HTML 兩邊都找**：全站樣式（例如 `assets/css/tokens.css`）建置時會內嵌進頁面 HTML 的 `<style>`，
+     不在 `_nuxt/*.css` 裡。2026-12-09 的 `--crop-scrim` 就只在 `/login` 的 HTML（與入口 JS）裡找得到，CSS 檔裡沒有。
+     可以先在本機的 `.output/` 用 `grep -rl` 找那個字串落在哪個檔案，再去正式站對應的地方找
+   - push 之後部署要一點時間（2026-12-09 約 30 秒）。還是舊版時等一下再查，不要當成失敗
 7. **把 main 合回 redesign，push redesign**
 
 有 migration 時，`db push` 之前的報告、備份與前後的權限盤點照 CLAUDE.md「工作方式」。
