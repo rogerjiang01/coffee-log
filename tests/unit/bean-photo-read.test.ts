@@ -1,15 +1,16 @@
 // 拍豆袋自動填欄位：伺服器端的判讀流程（server/utils/beanPhotoRead.ts）。
 //
-// 模型的呼叫換成假的（照劇本回答），驗：照片的檢查、只呼叫 Haiku 一次、手寫讀不通時的提示、
+// 模型的呼叫換成假的（照劇本回答），驗：照片的檢查、只呼叫 Haiku 一次、手寫的提示、每個錯誤配的按鈕、
 // 選項的對應（含「要新增的自訂選項」）、兩個日期、讀不出來時留空，以及寫給使用者看的錯誤訊息。
 // 真的模型跑出來的結果用 scripts/bean-photo-read/try.mjs 看（要金鑰、會花錢，不在 pnpm test 裡）。
 
 import { createReport } from '../helpers/report.mjs'
 import {
-  HANDWRITING_WARNING, MAX_PHOTOS, MAX_TOTAL_BYTES, PHOTO_TYPES, READ_ERRORS, buildPrompt, buildSchema, checkPhotos, isEmpty, pickLookup,
+  MAX_PHOTOS, MAX_TOTAL_BYTES, READ_ERRORS, buildPrompt, buildSchema, checkPhotos, isEmpty, pickLookup,
   readBeanPhotos, sniffPhotoType, toFields, toRoastDate, validDate,
   type ModelCall, type ModelOutput, type Photo, type ReadOptions,
 } from '../../server/utils/beanPhotoRead.ts'
+import { BEAN_PHOTO_ACTION_LABELS, BEAN_PHOTO_ERRORS, BEAN_PHOTO_HANDWRITING_NOTICE } from '../../utils/beanPhotoMessages.ts'
 
 const JPEG = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10])
 const PNG = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0])
@@ -36,7 +37,7 @@ const OPTIONS: ReadOptions = {
 }
 
 const EMPTY: ModelOutput = {
-  is_coffee_package: true, handwritten: false, handwriting_unclear: false,
+  is_coffee_package: true, handwritten: false,
   name: null, roaster: null, roast_dates: [], roast_level: null, country: null, region: null,
   processing_method: null, processing_unlisted: null, variety: null, variety_unlisted: null, official_notes: null,
 }
@@ -80,16 +81,27 @@ export default async function run() {
   r.check(JSON.stringify(checkPhotos([{ bytes: JPEG }, { bytes: HEIC }])) === '{"reason":"unsupported_photo"}', '其中一張是 HEIC：unsupported_photo')
 
   r.section('錯誤訊息：系統陳述的口吻，沒有錯誤代碼')
-  // 只允許副檔名與「MB」這兩種英文；口語、擬人的寫法（「了」「啦」「我們」「你」）不出現
-  const systemTone = (m: string) => !/[A-Za-z]/.test(m.replace(/\.(jpg|png|webp|gif)\b/g, '').replace(/\bMB\b/g, ''))
+  // 只允許 JPEG、PNG、MB 這三個英文詞；口語、擬人的寫法（「了」「啦」「我們」「你」）不出現
+  const systemTone = (m: string) => !/[A-Za-z]/.test(m.replace(/\b(JPEG|PNG|MB)\b/g, ''))
     && !/\d{3}|錯誤代碼|伺服器|API|模型|AI/.test(m) && !/了|啦|喔|吧|我們|你/.test(m) && m.endsWith('。')
-  for (const [reason, { message }] of Object.entries(READ_ERRORS)) r.check(systemTone(message), `${reason}：「${message}」`)
-  r.check(systemTone(HANDWRITING_WARNING), `手寫提示：「${HANDWRITING_WARNING}」`)
-  const listed = READ_ERRORS.unsupported_photo.message.match(/\.\w+/g) ?? []
-  r.check(JSON.stringify(listed) === JSON.stringify(PHOTO_TYPES.map(t => `.${t === 'image/jpeg' ? 'jpg' : t.slice(6)}`)),
-    `格式訊息列的副檔名就是實際收的格式（${listed.join('、')}）`)
+  for (const [reason, { message }] of Object.entries(BEAN_PHOTO_ERRORS)) r.check(systemTone(message), `${reason}：「${message}」`)
+  r.check(systemTone(BEAN_PHOTO_HANDWRITING_NOTICE), `手寫提示：「${BEAN_PHOTO_HANDWRITING_NOTICE}」`)
+  r.check(!/gif|webp|heic/i.test(BEAN_PHOTO_ERRORS.unsupported_photo.message), '格式訊息只寫使用者認得的 JPEG、PNG（伺服器另外收的 WebP、GIF 不寫）')
+  r.check(BEAN_PHOTO_ERRORS.too_many_photos.message.includes(`${MAX_PHOTOS} 張`), '張數訊息和實際上限一致')
+  r.check(BEAN_PHOTO_ERRORS.photo_too_large.message.includes(`${MAX_TOTAL_BYTES / 1_000_000} MB`), '大小訊息和實際上限一致')
   r.check(!systemTone('照片太大了，請換一張再試一次。') && !systemTone('Error 503：請稍後再試。') && !systemTone('我們讀不了你的照片。'),
     '反例：口語、錯誤代碼、擬人的寫法會被抓到')
+
+  r.section('每個錯誤配一個按鈕：連線類「重試」，照片類「重新拍攝」')
+  const actionOf = (reason: keyof typeof BEAN_PHOTO_ERRORS) => BEAN_PHOTO_ERRORS[reason].action
+  r.check(actionOf('offline') === 'retry' && actionOf('service_unavailable') === 'retry', '離線、辨識服務無法使用：重試')
+  r.check(actionOf('not_bean_bag') === 'retake' && actionOf('nothing_read') === 'retake', '未偵測到豆袋、無法辨識文字：重新拍攝')
+  r.check(['unsupported_photo', 'photo_too_large', 'too_many_photos', 'no_photo'].every(k => actionOf(k as never) === 'retake'),
+    '照片的防護（格式、大小、張數、沒收到）：重新拍攝')
+  r.check(actionOf('not_signed_in') === null, '登入逾時：不配按鈕（app 的登入檢查會帶到登入頁）')
+  r.check(BEAN_PHOTO_ACTION_LABELS.retry === '重試' && BEAN_PHOTO_ACTION_LABELS.retake === '重新拍攝', '按鈕文字')
+  r.check(!('offline' in READ_ERRORS), '離線只有前端用，伺服器不回')
+  r.check(BEAN_PHOTO_ERRORS.offline.message === '無法連線，請確認網路後重試。', '離線的訊息定義在共用的檔案裡')
 
   r.section('給模型的指示')
   const prompt1 = buildPrompt(OPTIONS, 1)
@@ -162,21 +174,16 @@ export default async function run() {
     r.check('warning' in res.body && res.body.warning === null, '印刷的標籤：沒有提示')
   }
 
-  r.section('流程：手寫讀不通時，欄位照常回傳，另外附提示')
-  {
-    const res = await readBeanPhotos([photo], OPTIONS, script(ok(out({ handwritten: true, handwriting_unclear: true, name: '米拉' }))).call)
-    r.check(res.status === 200 && 'fields' in res.body && res.body.fields.name === '米拉', '欄位照常回傳，讓使用者自己修')
-    r.check('warning' in res.body && res.body.warning === HANDWRITING_WARNING, `附上「${HANDWRITING_WARNING}」`)
-  }
+  r.section('流程：手寫的一律附提示，欄位照常回傳')
   {
     const res = await readBeanPhotos([photo], OPTIONS, script(ok(out({ handwritten: true, name: '米拉蘇' }))).call)
-    r.check('warning' in res.body && res.body.warning === null, '手寫但讀得通：沒有提示')
+    r.check(res.status === 200 && 'fields' in res.body && res.body.fields.name === '米拉蘇', '欄位照常回傳')
+    r.check('warning' in res.body && res.body.warning === BEAN_PHOTO_HANDWRITING_NOTICE, `附上「${BEAN_PHOTO_HANDWRITING_NOTICE}」`)
   }
   {
-    const res = await readBeanPhotos([photo], OPTIONS, script(ok(out({ handwriting_unclear: true, name: 'Rasta' }))).call)
-    r.check('warning' in res.body && res.body.warning === null, '印刷的標籤，即使模型說沒把握：沒有提示')
+    const res = await readBeanPhotos([photo], OPTIONS, script(ok(out({ handwritten: false, name: 'Rasta' }))).call)
+    r.check('warning' in res.body && res.body.warning === null, '印刷的：沒有提示')
   }
-  r.check(buildPrompt(OPTIONS, 1).includes('handwriting_unclear'), '讀不通與否在同一次回答裡判斷')
 
   r.section('流程：失敗的情況各自有原因與訊息')
   const reasonOf = (res: Awaited<ReturnType<typeof readBeanPhotos>>) => ('error' in res.body ? res.body.error.reason : 'ok')
@@ -184,6 +191,7 @@ export default async function run() {
     const res = await readBeanPhotos([photo], OPTIONS, script(ok(out({ is_coffee_package: false }))).call)
     r.check(reasonOf(res) === 'not_bean_bag' && res.status === 422, '不是豆袋：not_bean_bag')
     r.check('error' in res.body && res.body.error.message === READ_ERRORS.not_bean_bag.message, '附上給使用者看的訊息')
+    r.check('error' in res.body && res.body.error.action === 'retake', '附上要配的按鈕（重新拍攝）')
   }
   r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script(ok(EMPTY)).call)) === 'nothing_read',
     '是豆袋但一個欄位都讀不出來：nothing_read')
@@ -192,6 +200,7 @@ export default async function run() {
   {
     const res = await readBeanPhotos([photo], OPTIONS, script({ ok: false, reason: 'unavailable' }).call)
     r.check(reasonOf(res) === 'service_unavailable' && res.status === 503, '連不上、超時、過載：service_unavailable')
+    r.check('error' in res.body && res.body.error.action === 'retry', '附上要配的按鈕（重試）')
   }
   r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script({ ok: false, reason: 'refused' }).call)) === 'nothing_read',
     '模型拒答：nothing_read')

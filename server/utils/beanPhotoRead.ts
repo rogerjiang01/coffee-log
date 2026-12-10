@@ -5,8 +5,8 @@
 //
 // 流程：
 //   1. 所有照片放進同一次呼叫，只用 Haiku（2026-12-10 Roger：不用 Sonnet，手寫的也由 Haiku 盡量讀）。
-//      同一次回答裡順便判斷「主要資訊是不是手寫的」與「手寫字有沒有讀不通的地方」
-//   2. 手寫而且讀不通時，欄位照常回傳，另外附一句提示（HANDWRITING_WARNING），讓使用者自己修
+//      同一次回答裡順便判斷「主要資訊是不是手寫的」
+//   2. 手寫的一律在欄位之外附一句提示（BEAN_PHOTO_HANDWRITING_NOTICE），讓使用者檢查各欄位
 //   3. 對應到表單的選項：產國、烘焙度、處理法、品種。處理法與品種對不上現有選項時回傳成
 //      「要新增的自訂選項」（id 是 null），**這裡不寫進資料庫**，由前端在儲存時新增
 //   4. 讀不出來的欄位一律 null，不猜
@@ -17,6 +17,9 @@
 // （server/utils/beanPhotoReadClaude.ts），才能在 Node 裡測（tests/unit/bean-photo-read.test.ts）。
 
 import { normalize as normalizeLookup } from '../../utils/lookup.ts'
+import {
+  BEAN_PHOTO_ERRORS, BEAN_PHOTO_HANDWRITING_NOTICE, type BeanPhotoAction, type BeanPhotoErrorReason,
+} from '../../utils/beanPhotoMessages.ts'
 
 // ── 照片 ───────────────────────────────────────────────
 
@@ -53,40 +56,26 @@ export function sniffPhotoType(bytes: Uint8Array): PhotoType | null {
   return null
 }
 
-// ── 錯誤：寫給使用者看的白話 ─────────────────────────────────
+// ── 錯誤 ───────────────────────────────────────────────
 
 /**
- * reason 給前端分流用（不顯示），message 直接顯示給使用者。
- * 寫法是系統陳述的口吻，不用口語、不擬人；不能有錯誤代碼（Roger 2026-12-10）。
- * 例：「不支援此照片格式，請上傳 .jpg、.png 檔案類型」。副檔名照 PHOTO_TYPES 實際收的寫
+ * 訊息與按鈕定義在 utils/beanPhotoMessages.ts（前端共用）。
+ * reason 給前端分流用（不顯示），message 直接顯示，action 是要配的按鈕
  */
-export const READ_ERRORS = {
-  /** 沒登入或登入過期。這支 API 會花錢，匿名的人不能呼叫 */
-  not_signed_in: { status: 401, message: '登入已逾時，請重新登入。' },
-  no_photo: { status: 400, message: '未收到照片，請重新選擇照片。' },
-  too_many_photos: { status: 400, message: `照片數量超過上限，一次最多 ${MAX_PHOTOS} 張。` },
-  photo_too_large: { status: 413, message: '照片檔案過大，總大小上限為 4 MB。' },
-  unsupported_photo: { status: 415, message: '不支援此照片格式，請上傳 .jpg、.png、.webp、.gif 檔案類型。' },
-  /** 模型判斷照片上不是咖啡豆的包裝 */
-  not_bean_bag: { status: 422, message: '照片中未偵測到咖啡豆包裝，請拍攝豆袋上印有資訊的一面。' },
-  /** 是豆袋，但一個欄位都讀不出來（太糊、太暗、太遠） */
-  nothing_read: { status: 422, message: '無法辨識照片中的文字，請在光線充足處靠近重新拍攝。' },
-  /** 模型服務連不上、超時、過載，或金鑰沒設定。使用者能做的只有等一下再試 */
-  service_unavailable: { status: 503, message: '辨識服務暫時無法使用，請稍後再試。' },
-} as const
+export type ReadErrorReason = Exclude<BeanPhotoErrorReason, 'offline'>
 
-export type ReadErrorReason = keyof typeof READ_ERRORS
-
-/** 手寫而且讀不通時，和欄位一起回傳的提示（Roger 2026-12-10 的原句，句尾加句號和其他訊息一致） */
-export const HANDWRITING_WARNING = '手寫文字辨識效果不彰，建議手動進行修正。'
+export const READ_ERRORS: Record<ReadErrorReason, { status: number, message: string, action: BeanPhotoAction | null }> = (() => {
+  const { offline: _offline, ...server } = BEAN_PHOTO_ERRORS
+  return server
+})()
 
 export interface ReadError {
-  error: { reason: ReadErrorReason, message: string }
+  error: { reason: ReadErrorReason, message: string, action: BeanPhotoAction | null }
 }
 
 export function readError(reason: ReadErrorReason): { status: number, body: ReadError } {
-  const { status, message } = READ_ERRORS[reason]
-  return { status, body: { error: { reason, message } } }
+  const { status, message, action } = READ_ERRORS[reason]
+  return { status, body: { error: { reason, message, action } } }
 }
 
 /** 檢查上傳的照片。沒問題回 null */
@@ -148,14 +137,13 @@ export function buildSchema(options: ReadOptions) {
     type: 'object',
     additionalProperties: false,
     required: [
-      'is_coffee_package', 'handwritten', 'handwriting_unclear',
+      'is_coffee_package', 'handwritten',
       'name', 'roaster', 'roast_dates', 'roast_level', 'country', 'region',
       'processing_method', 'processing_unlisted', 'variety', 'variety_unlisted', 'official_notes',
     ],
     properties: {
       is_coffee_package: { type: 'boolean' },
       handwritten: { type: 'boolean' },
-      handwriting_unclear: { type: 'boolean' },
       name: nullable({ type: 'string' }),
       roaster: nullable({ type: 'string' }),
       // 年月日照照片上寫的數字分開抄，換算（民國年 → 西元年）在程式裡做：toRoastDate
@@ -199,7 +187,6 @@ export function buildPrompt(options: ReadOptions, photoCount: number) {
 先判斷兩件事：
 - is_coffee_package：照片上是不是咖啡豆的包裝（豆袋、罐子、盒子，或貼在上面的標籤）。不是的話填 false，其他欄位都填 null。
 - handwritten：豆名、日期、產區這些主要資訊是不是手寫的（例如手寫的標籤、貼紙上的手寫字）。印刷的填 false。
-- handwriting_unclear：只在 handwritten 是 true 時判斷，印刷的填 false。手寫的字只要有一個你沒把握，或讀出來的字湊不成真的名稱（不像真的國名、地名、品種、處理法，例如讀成一個不存在的國家），就填 true；全部都清楚、都說得通才填 false。
 
 欄位：
 - name（豆名）：只寫這包豆子的「識別詞」，也就是讓人一眼認出是哪一包的那個名字。依照下面的順序，挑第一個包裝上有的：
@@ -238,7 +225,6 @@ ${list(options.varieties)}`
 export interface ModelOutput {
   is_coffee_package: boolean
   handwritten: boolean
-  handwriting_unclear: boolean
   name: string | null
   roaster: string | null
   roast_dates: { year: number, month: number, day: number }[]
@@ -273,7 +259,7 @@ export interface ReadFields {
 
 export interface ReadSuccess {
   fields: ReadFields
-  /** 手寫而且讀不通時是 HANDWRITING_WARNING，否則 null。欄位照常回傳，讓使用者自己修 */
+  /** 照片含手寫文字時是 BEAN_PHOTO_HANDWRITING_NOTICE，否則 null。欄位照常回傳 */
   warning: string | null
 }
 
@@ -315,7 +301,6 @@ export function parseModelOutput(value: unknown): ModelOutput | null {
   return {
     is_coffee_package: v.is_coffee_package,
     handwritten: v.handwritten,
-    handwriting_unclear: v.handwriting_unclear === true,
     name: text(v.name),
     roaster: text(v.roaster),
     roast_dates: Array.isArray(v.roast_dates)
@@ -397,15 +382,6 @@ export interface ReadResult {
   body: ReadSuccess | ReadError
 }
 
-/**
- * 手寫的「讀不通」怎麼判斷：看同一次回答裡的 handwriting_unclear——模型讀的當下最清楚哪幾個字沒把握、
- * 讀出來的字像不像真的名稱。程式這邊沒有可靠的訊號可以補：產國、處理法、品種都限定在清單裡，
- * 讀錯的字會被換成清單上最像的那一個，看起來一樣合理。印刷的標籤一律不提示
- */
-export function needsHandwritingWarning(output: ModelOutput): boolean {
-  return output.handwritten && output.handwriting_unclear
-}
-
 export async function readBeanPhotos(photos: Photo[], options: ReadOptions, call: ModelCall): Promise<ReadResult> {
   const answer = await call({ prompt: buildPrompt(options, photos.length), schema: buildSchema(options), photos })
   if (!answer.ok) return readError(answer.reason === 'unavailable' ? 'service_unavailable' : 'nothing_read')
@@ -414,5 +390,5 @@ export async function readBeanPhotos(photos: Photo[], options: ReadOptions, call
   if (!output.is_coffee_package) return readError('not_bean_bag')
   const fields = toFields(output, options)
   if (isEmpty(fields)) return readError('nothing_read')
-  return { status: 200, body: { fields, warning: needsHandwritingWarning(output) ? HANDWRITING_WARNING : null } }
+  return { status: 200, body: { fields, warning: output.handwritten ? BEAN_PHOTO_HANDWRITING_NOTICE : null } }
 }

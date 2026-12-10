@@ -4,8 +4,8 @@
 //   請求：multipart/form-data，照片放在 photos 欄位，1 到 4 張（同一包豆子的不同面），加起來不超過 4 MB
 //   成功 200：{ fields: { name, roaster, roast_date, roast_date_options, roast_level, country_id, region,
 //                        processing_method, variety, official_notes }, warning }
-//   warning：手寫而且讀不通時是「手寫文字辨識效果不彰，建議手動進行修正。」，否則 null
-//   失敗：{ error: { reason, message } }，message 是直接給使用者看的白話（READ_ERRORS）
+//   warning：照片含手寫文字時是 BEAN_PHOTO_HANDWRITING_NOTICE（utils/beanPhotoMessages.ts），否則 null
+//   失敗：{ error: { reason, message, action } }。message 直接顯示；action 是要配的按鈕：retry「重試」、retake「重新拍攝」
 //
 // **只有登入的人能呼叫**：每呼叫一次都要付模型的錢。
 // 這支 API 不寫資料庫：照片的上傳與儲存、新增自訂的處理法與品種，都由前端在使用者按儲存時做。

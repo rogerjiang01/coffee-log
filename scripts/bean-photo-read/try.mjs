@@ -1,5 +1,5 @@
 // 拍豆袋自動填欄位：用真的模型跑伺服器端的判讀（server/utils/beanPhotoRead.ts），看每張照片回傳什麼。
-// 走的是和 POST /api/bean-photo/read 同一段程式（照片檢查 → Haiku → 對應選項 → 手寫讀不通時的提示），
+// 走的是和 POST /api/bean-photo/read 同一段程式（照片檢查 → Haiku → 對應選項 → 手寫的提示），
 // 只有兩處不同：不檢查登入，選項從 migration 建出來的本機資料庫讀（系統內建的部分，不連正式庫）。
 // 要金鑰、會花錢（一張約 NT$0.04），不在 pnpm test 裡。
 //
