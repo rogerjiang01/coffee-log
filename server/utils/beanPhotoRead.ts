@@ -345,7 +345,9 @@ export function toFields(output: ModelOutput, options: ReadOptions): ReadFields 
     ? ROAST_LEVELS[output.roast_level as keyof typeof ROAST_LEVELS]
     : null
   return {
-    name: output.name,
+    // 規則的第 4 步是產區，但模型偶爾讀到了產區、豆名卻留空（手寫便條 7 次裡 2 次）。
+    // 這一步由程式補上：豆名空著、產區有值時，用整串產區
+    name: output.name ?? output.region,
     roaster: output.roaster,
     roast_date: dates[0] ?? null,
     roast_date_options: dates,

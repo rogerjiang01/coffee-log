@@ -139,6 +139,11 @@ export default async function run() {
   r.check(toFields(out({ roast_dates: ['2026-08-02'] as never }), OPTIONS).roast_date === null, '格式不對（字串）：不採用')
   r.check(validDate('2028-02-29') === '2028-02-29' && validDate('2026-02-29') === null, '閏年')
 
+  r.section('豆名空著時用產區（規則的第 4 步，由程式補）')
+  r.check(toFields(out({ region: '米拉蘇' }), OPTIONS).name === '米拉蘇', '豆名空著、產區有值：豆名用產區')
+  r.check(toFields(out({ name: 'Rasta', region: 'Guji' }), OPTIONS).name === 'Rasta', '豆名有值：不動')
+  r.check(toFields(out({}), OPTIONS).name === null, '兩個都空：留空')
+
   r.section('讀不出來的欄位留空')
   r.check(isEmpty(toFields(EMPTY, OPTIONS)), '全部是 null：算讀不出來')
   r.check(!isEmpty(toFields(out({ roaster: 'KURASU' }), OPTIONS)), '只讀到店名：不算讀不出來')
