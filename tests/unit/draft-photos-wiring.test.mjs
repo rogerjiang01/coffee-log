@@ -15,9 +15,10 @@ export default function run() {
 
   r.section('豆子表單（draft:bean:new、draft:bean:{id}）')
   const form = read('components/BeanForm.vue')
-  r.check(/read: \(\) => \(\{ \.\.\.values, photo: photo\.value !== null, photoRemoved: photoCleared\.value \}\)/.test(form),
+  // 2026-12-10：拍豆袋辨識另外帶還沒建立的處理法與品種（pendingProcessing、pendingVariety），兩個照片標記照舊
+  r.check(/read: \(\) => \(\{\s*\.\.\.values,\s*photo: photo\.value !== null,\s*photoRemoved: photoCleared\.value,/.test(form),
     '文字暫存帶「有照片」與「按過移除」兩個標記——只選了照片、還沒打字的表單也會被暫存')
-  r.check(/restore: \(\{ photo: hadPhoto, photoRemoved, \.\.\.data \}\) => \{[\s\S]*?if \(photoRemoved\) photoCleared\.value = true/.test(form),
+  r.check(/restore: \(\{ photo: hadPhoto, photoRemoved, (?:pendingProcessing, pendingVariety, )?\.\.\.data \}\) => \{[\s\S]*?if \(photoRemoved\) photoCleared\.value = true/.test(form),
     '還原時維持移除後的樣子——否則重新載入後舊照片回來，儲存時也不會刪')
   r.check(/:preview-url="photoCleared \? null :/.test(form),
     '移除後預覽不退回已上傳的那張，與儲存時的實際行為一致')

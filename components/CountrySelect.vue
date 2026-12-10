@@ -19,7 +19,11 @@
 // 重複的是外殼（浮層、搜尋框、選項樣式），那些已經抽在
 // useAnchoredPanel、usePortalTarget、filterLookup 裡，兩邊共用。
 
-const props = defineProps<{ modelValue: string | null }>()
+const props = defineProps<{
+  modelValue: string | null
+  /** 拍豆袋辨識的佔位橫條與結果浮現（AiFillValue 的 props，《03》§4.26）。沒給就是平常的樣子 */
+  fill?: Record<string, unknown>
+}>()
 const emit = defineEmits<{ 'update:modelValue': [string | null] }>()
 
 const supabase = useSupabaseClient()
@@ -123,18 +127,20 @@ const optionStyle = { minHeight: 'var(--touch-min)' }
     <!-- 裡面有膠囊：65px 的列（《03》§4.1） -->
     <div class="sheet-row sheet-row--tall">
       <label class="sheet-label" for="bean-country">產國</label>
-      <button
-        id="bean-country"
-        ref="trigger"
-        type="button"
-        role="combobox"
-        :aria-expanded="open"
-        :disabled="loading"
-        class="sheet-trigger"
-        @click="toggle"
-      >
-        <SheetPill :empty="!selected" :active="open">{{ selected?.name_zh ?? '選填' }}</SheetPill>
-      </button>
+      <AiFillValue v-bind="fill">
+        <button
+          id="bean-country"
+          ref="trigger"
+          type="button"
+          role="combobox"
+          :aria-expanded="open"
+          :disabled="loading"
+          class="sheet-trigger"
+          @click="toggle"
+        >
+          <SheetPill :empty="!selected" :active="open">{{ selected?.name_zh ?? '選填' }}</SheetPill>
+        </button>
+      </AiFillValue>
     </div>
 
     <FormNote v-if="loadError" tone="error">{{ loadError }}</FormNote>

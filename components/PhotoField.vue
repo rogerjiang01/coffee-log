@@ -79,6 +79,21 @@ function onCropCancel() {
   resetInput()
 }
 
+/**
+ * 從外面交一張照片進來裁切（拍豆袋辨識：照片框裡的辨識按鈕有自己的檔案輸入，選好之後裁切封面和辨識同時開始，
+ * 《02》§9.1）。和自己選的一樣走裁切 → 壓縮 → picked
+ */
+function crop(file: File) {
+  error.value = ''
+  if (!file.type.startsWith('image/')) {
+    error.value = '這個檔案不是圖片'
+    return
+  }
+  pending.value = file
+}
+
+defineExpose({ crop })
+
 function clear() {
   if (localPreview.value) URL.revokeObjectURL(localPreview.value)
   localPreview.value = null
@@ -121,6 +136,14 @@ onBeforeUnmount(() => {
         alt="豆袋照片"
         class="block aspect-square w-full object-cover"
       >
+      <!-- 沒有照片時框裡放什麼可以換掉（豆子表單放拍豆袋辨識的按鈕，《03》§4.26）。照 Figma D 高 200px -->
+      <div
+        v-else-if="$slots.empty && !working"
+        class="flex w-full items-center justify-center px-4 py-10 text-center"
+        :style="{ minHeight: '200px' }"
+      >
+        <slot name="empty" />
+      </div>
       <button
         v-else
         type="button"

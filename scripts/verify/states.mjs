@@ -24,6 +24,35 @@ const PAGE_OF = {
   '/brews/r2/edit': '編輯紀錄', '/equipment/new': '新增器材', '/equipment/e1/edit': '編輯器材',
 }
 
+// ── 拍豆袋辨識（2026-12-10，《03》§4.26）：/api/bean-photo/read 換成假的回應，不呼叫真的模型 ──
+const READ_RESULT = {
+  name: null, roaster: '山鳥咖啡', roast_date: '2026-11-01', roast_date_options: ['2026-11-01', '2026-11-08'], roast_level: 'light',
+  country_id: 'c1', region: '耶加雪菲 孔加', processing_method: { id: 'p1', name: '水洗' }, variety: { id: null, name: '74158' },
+  official_notes: '茉莉花、檸檬、紅茶',
+}
+const HANDWRITING = '照片含手寫文字，辨識結果可能有誤，請檢查各欄位。'
+const readError = (reason, status, message, action) => ({ status, json: { error: { reason, message, action } } })
+/** 假的辨識：'hang' 永遠不回；其他是 { status, json } */
+const mockRead = (p, reply) => p.route('**/api/bean-photo/read', route => (reply === 'hang' ? undefined : route.fulfill(reply)))
+const ok = (fields = {}, warning = null) => ({ status: 200, json: { fields: { ...READ_RESULT, ...fields }, warning } })
+/** 按辨識按鈕、在系統的選擇照片裡選一張（和使用者一樣的路徑：按鈕決定這張要不要同時當封面） */
+async function pickReadPhoto(p, file = `${ROOT}public/splash/v1/cover-1.webp`) {
+  const chooser = p.waitForEvent('filechooser')
+  await p.locator('button:has-text("拍攝照片")').first().click()
+  await (await chooser).setFiles(file)
+}
+async function readFlow(p, reply, { crop, wait = 800, file } = {}) {
+  await mockRead(p, reply)
+  await pickReadPhoto(p, file)
+  if (crop === 'confirm' || crop === 'cancel') {
+    const button = p.locator(`dialog[open] button:has-text("${crop === 'confirm' ? '確認裁切' : '取消'}")`)
+    await button.waitFor()
+    await p.waitForTimeout(600)
+    await button.click()
+  }
+  await p.waitForTimeout(wait)
+}
+
 export const STATES = [
   // ── 頁面：四個分頁第一層、設定、紀錄詳情、豆子詳情、結算頁、分享頁、目標設定
   ...['/', '/brews', '/beans', '/equipment', '/settings', '/brews/r2', '/beans/b1', '/s/abc123', '/goal'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
@@ -76,6 +105,25 @@ export const STATES = [
   { page: '設定', state: '對話框 登出', url: '/settings', act: p => click(p, 'button:has-text("登出")') },
   { page: '紀錄詳情', state: '浮層 照片放大', url: '/brews/r2', act: p => click(p, 'button[aria-label="放大豆袋照片"]') },
   { page: '新增豆子', state: '浮層 裁切', url: '/beans/new', act: p => p.locator('input[type=file]').first().setInputFiles(`${ROOT}public/splash/v1/cover-1.webp`) },
+  // 拍豆袋辨識：A 入口是「編輯豆子 一般」、D 還沒有封面是「新增豆子 一般」
+  { page: '編輯豆子', state: '辨識中 超過 10 秒', url: '/beans/b1/edit', act: p => readFlow(p, 'hang', { wait: 10_600 }) },
+  { page: '編輯豆子', state: '辨識完成的瞬間', url: '/beans/b1/edit', act: p => readFlow(p, ok(), { wait: 0 }) },
+  { page: '編輯豆子', state: '辨識完成 手寫提示', url: '/beans/b1/edit', act: p => readFlow(p, ok({}, HANDWRITING), { wait: 2500 }) },
+  { page: '新增豆子', state: '辨識中 選好照片', url: '/beans/new', act: p => readFlow(p, 'hang', { crop: 'confirm' }) },
+  { page: '新增豆子', state: '辨識完成 兩個日期', url: '/beans/new', act: p => readFlow(p, ok(), { crop: 'confirm', wait: 2500 }) },
+  { page: '新增豆子', state: '辨識錯誤 未偵測到豆袋', url: '/beans/new', act: p => readFlow(p,
+    readError('not_bean_bag', 422, '照片中未偵測到咖啡豆包裝，請拍攝豆袋上印有資訊的一面。', 'retake'), { crop: 'cancel' }) },
+  { page: '新增豆子', state: '辨識錯誤 服務暫時無法使用', url: '/beans/new', act: p => readFlow(p,
+    readError('service_unavailable', 503, '辨識服務暫時無法使用，請稍後再試。', 'retry'), { crop: 'confirm' }) },
+  { page: '編輯豆子', state: '辨識錯誤 無法辨識文字', url: '/beans/b1/edit', act: p => readFlow(p,
+    readError('nothing_read', 422, '無法辨識照片中的文字，請在光線充足處靠近重新拍攝。', 'retake')) },
+  { page: '編輯豆子', state: '辨識錯誤 無法連線', url: '/beans/b1/edit', act: async (p) => {
+    await p.evaluate(() => Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }))
+    await readFlow(p, ok())
+  } },
+  { page: '編輯豆子', state: '辨識錯誤 照片格式', url: '/beans/b1/edit', act: p => readFlow(p, ok(), {
+    file: { name: 'photo.heic', mimeType: 'image/heic', buffer: Buffer.from('not an image') },
+  }) },
   // 頁面層級的提示（分享）
   { page: '紀錄詳情', state: '提示 已複製連結', url: '/brews/r2', act: async (p) => { await openShare(p); await click(p, 'dialog[open] button:has-text("複製連結")') } },
   { page: '紀錄詳情', state: '提示 無法複製', url: '/brews/r2', act: async (p) => {

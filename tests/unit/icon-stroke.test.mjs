@@ -42,6 +42,8 @@ const ICONS = [
   ['數量加減的 − 與 ＋', 'components/GoalStepper.vue', 'M5 12h14', 2, 2],
   // 2026-11-17：結算頁與分段子頁共用 DoneButton
   ['完成（結算頁與分段子頁的勾勾）', 'components/DoneButton.vue', 'M20 6 9 17l-5-5', 2, 1],
+  // 2026-12-10：拍豆袋辨識按鈕的 sparkles-2（Tabler Icons，《03》§3「圖示的來源」）。24px、主要動作那一級
+  ['拍豆袋辨識的 sparkles-2', 'components/SparklesIcon.vue', 'M14 6a9.3 9.3 0 0 0 1.516', 2, 1],
   // 內容區的小圖示：1.5px
   // 2026-11-13：分段的移除從 × 改成垃圾桶（Lucide trash-2，《03》§3）
   ['分段的垃圾桶', 'components/PourStepsSheet.vue', 'M3 6h18', 1.5, 1],
