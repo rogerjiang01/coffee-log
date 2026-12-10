@@ -2,7 +2,7 @@
 // 分段注水的摘要（《02》§5、《03》§4.4，Figma 記錄表單裡的分段卡片）。
 //
 // 主表單只顯示各段的摘要，唯讀；編輯在子頁（PourStepsSheet）。
-// 卡片的第一列是標題：選了沖煮手法就寫手法名稱，沒選寫「分段注水」。
+// 卡片的第一列是標題：選了沖煮手法就寫手法名稱（照名稱的斷行規則，NameText），沒選寫「分段注水」。
 // 每一段的寫法在 PourStepList（紀錄詳情與分享頁共用同一個）。
 // 最下面一列進入子頁：有分段寫「編輯分段」，還沒有任何一段填了水量寫「新增分段」。
 //
@@ -27,7 +27,7 @@ const hasSteps = computed(() => props.steps.some(step => step.cumulativeWater !=
 <template>
   <div>
     <component :is="readonly ? 'dt' : 'div'" class="card-pad-x summary-title">
-      <p class="sheet-label">{{ methodName ?? '分段注水' }}</p>
+      <p class="sheet-label summary-method"><NameText v-if="methodName" :name="methodName" /><template v-else>分段注水</template></p>
     </component>
 
     <component :is="readonly ? 'dd' : 'div'">
@@ -48,10 +48,18 @@ const hasSteps = computed(() => props.steps.some(step => step.cumulativeWater !=
 </template>
 
 <style scoped>
+/* 手法名稱是使用者自己取的，可能比一行長：照名稱的斷行規則換行（.sheet-label 預設不換行、不縮），不撐出卡片 */
+.summary-method {
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+}
 .summary-title {
   display: flex;
   align-items: center;
   min-height: var(--sheet-row-h);
+  /* 手法名稱換行時列跟著長高，上下留白和一行時一樣（《03》§4.1「列的上下內距固定」） */
+  padding-block: var(--sheet-pad-text);
   box-shadow: inset 0 -1px 0 var(--border);
 }
 /* 最後一段底下不畫線（PourStepList），和段落之間的那條線畫在這一列的上面 */

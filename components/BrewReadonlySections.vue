@@ -40,16 +40,17 @@ const water = computed(() => totalWater(props.steps))
 const ratio = computed(() => brewRatioLabel(water.value, props.dose))
 const hasSteps = computed(() => props.steps.some(step => step.cumulativeWater !== null))
 
-type Row = { label: string, value: string | null }
-const filled = (rows: Row[]) => rows.filter((row): row is { label: string, value: string } => !!row.value)
+// name：使用者自己取的名稱（器材、手法），照名稱的斷行規則排（NameText，《03》§4.7「名稱的斷行」）
+type Row = { label: string, value: string | null, name?: boolean }
+const filled = (rows: Row[]) => rows.filter((row): row is Row & { value: string } => !!row.value)
 
 const equipmentRows = computed(() => filled([
-  { label: '磨豆機', value: props.grinder },
+  { label: '磨豆機', value: props.grinder, name: true },
   { label: '研磨刻度', value: props.grindSetting === null ? null : String(props.grindSetting) },
-  { label: '濾杯', value: props.dripper },
-  { label: '手沖壺', value: props.kettle },
-  { label: '濾紙', value: props.filter ?? null },
-  { label: '分享壺', value: props.server ?? null },
+  { label: '濾杯', value: props.dripper, name: true },
+  { label: '手沖壺', value: props.kettle, name: true },
+  { label: '濾紙', value: props.filter ?? null, name: true },
+  { label: '分享壺', value: props.server ?? null, name: true },
 ]))
 
 const brewRows = computed(() => filled([
@@ -59,7 +60,7 @@ const brewRows = computed(() => filled([
   { label: '水溫', value: props.waterTemp === null ? null : `${props.waterTemp} °C` },
   { label: '沖煮時間', value: props.totalTime === null ? null : secondsToClock(props.totalTime) },
   // 有分段時手法名稱是分段的標題，不另外一列
-  { label: '沖煮手法', value: hasSteps.value ? null : props.methodName },
+  { label: '沖煮手法', value: hasSteps.value ? null : props.methodName, name: true },
 ]))
 
 // 資料不補 0：沒填就是沒有那個 key（IntensityDisplay）
@@ -73,7 +74,7 @@ const hasTasting = computed(() => hasIntensity.value || props.flavorTags.length 
   <FormSection v-if="equipmentRows.length" title="器材">
     <FormCard>
       <dl>
-        <ReadonlyRow v-for="row in equipmentRows" :key="row.label" :label="row.label">{{ row.value }}</ReadonlyRow>
+        <ReadonlyRow v-for="row in equipmentRows" :key="row.label" :label="row.label"><NameText v-if="row.name" :name="row.value" /><template v-else>{{ row.value }}</template></ReadonlyRow>
       </dl>
     </FormCard>
   </FormSection>
@@ -81,7 +82,7 @@ const hasTasting = computed(() => hasIntensity.value || props.flavorTags.length 
   <FormSection v-if="brewRows.length || hasSteps" title="沖煮">
     <FormCard>
       <dl>
-        <ReadonlyRow v-for="row in brewRows" :key="row.label" :label="row.label">{{ row.value }}</ReadonlyRow>
+        <ReadonlyRow v-for="row in brewRows" :key="row.label" :label="row.label"><NameText v-if="row.name" :name="row.value" /><template v-else>{{ row.value }}</template></ReadonlyRow>
         <!-- 和記錄表單的分段摘要同一種寫法（PourStepsSummary 的 readonly：手法名稱的標題列，加上 PourStepList） -->
         <PourStepsSummary v-if="hasSteps" :steps="steps" :method-name="methodName" readonly />
       </dl>
