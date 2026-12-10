@@ -680,7 +680,7 @@ async function resolvePendingLookups(): Promise<boolean> {
     <!-- 只有一列：膠囊形（FormCard 的 pill）。打成好幾行時圓角不變 -->
     <FormCard pill>
       <FormRow label="官方風味描述" for="bean-notes">
-        <AiFillValue v-bind="fill('official_notes', '9rem', '0.875rem')">
+        <AiFillValue v-bind="fill('official_notes', '9rem')">
           <textarea
             id="bean-notes"
             v-model="values.official_notes"
