@@ -61,6 +61,7 @@ async function callAnthropic(model, prompt, schema, image, type) {
   if (response.stop_reason !== 'end_turn') throw new Error(`stop_reason ${response.stop_reason}`)
   const text = response.content.filter(b => b.type === 'text').map(b => b.text).join('')
   return {
+    servedBy: response.model,
     fields: JSON.parse(text),
     inputTokens: response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0) + (response.usage.cache_creation_input_tokens ?? 0),
     outputTokens: response.usage.output_tokens,
@@ -76,6 +77,8 @@ async function callGoogle(model, prompt, schema, image, type) {
   })
   const usage = response.usageMetadata ?? {}
   return {
+    // 實際回答的模型版本（免費額度的錯誤訊息曾經寫成別的型號，記下來才查得到）
+    servedBy: response.modelVersion,
     fields: JSON.parse(response.text),
     inputTokens: usage.promptTokenCount ?? 0,
     // 思考的 token 按輸出計價
@@ -107,6 +110,7 @@ async function main() {
           const call = model.provider === 'anthropic' ? callAnthropic : callGoogle
           const r = await call(model, prompt, schema, image, mediaType(photo))
           entry.ms = Math.round(performance.now() - started)
+          entry.servedBy = r.servedBy
           entry.fields = r.fields
           entry.inputTokens = r.inputTokens
           entry.outputTokens = r.outputTokens
@@ -114,7 +118,7 @@ async function main() {
         }
         catch (error) {
           entry.ms = Math.round(performance.now() - started)
-          entry.error = redact(String(error.message ?? error)).slice(0, 300)
+          entry.error = redact(String(error.message ?? error)).slice(0, 600)
         }
         results.push(entry)
         console.log(`${photo}  ${model.label.padEnd(18)} ${entry.error ? `失敗：${entry.error}` : `${(entry.ms / 1000).toFixed(1)} 秒  $${entry.costUsd.toFixed(5)}  ${entry.fields.name ?? '（沒有豆名）'}`}`)
