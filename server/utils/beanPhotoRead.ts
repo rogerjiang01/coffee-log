@@ -3,10 +3,10 @@
 //   POST /api/bean-photo/read（server/api/bean-photo/read.post.ts）
 //   照片（1 到 MAX_PHOTOS 張，同一包豆子的不同面）→ 豆子表單的欄位
 //
-// 流程（2026-12-10 Roger 同意的混合做法）：
-//   1. 所有照片放進同一次呼叫，先給 Haiku 讀。同一次回答裡順便判斷「主要資訊是不是手寫的」
-//   2. 是手寫的就把同樣的照片改給 Sonnet 重讀（Haiku 的錯幾乎都在手寫標籤上），用 Sonnet 的結果；
-//      Sonnet 失敗時退回 Haiku 那一份，不讓使用者白等
+// 流程：
+//   1. 所有照片放進同一次呼叫，只用 Haiku（2026-12-10 Roger：不用 Sonnet，手寫的也由 Haiku 盡量讀）。
+//      同一次回答裡順便判斷「主要資訊是不是手寫的」與「手寫字有沒有讀不通的地方」
+//   2. 手寫而且讀不通時，欄位照常回傳，另外附一句提示（HANDWRITING_WARNING），讓使用者自己修
 //   3. 對應到表單的選項：產國、烘焙度、處理法、品種。處理法與品種對不上現有選項時回傳成
 //      「要新增的自訂選項」（id 是 null），**這裡不寫進資料庫**，由前端在儲存時新增
 //   4. 讀不出來的欄位一律 null，不猜
@@ -57,25 +57,28 @@ export function sniffPhotoType(bytes: Uint8Array): PhotoType | null {
 
 /**
  * reason 給前端分流用（不顯示），message 直接顯示給使用者。
- * message 不能有錯誤代碼、英文或技術名詞（Roger 2026-12-10）。
- * 用詞照《04》：「豆袋」「照片」；「辨識」「伺服器」「AI」都不出現在介面上
+ * 寫法是系統陳述的口吻，不用口語、不擬人；不能有錯誤代碼（Roger 2026-12-10）。
+ * 例：「不支援此照片格式，請上傳 .jpg、.png 檔案類型」。副檔名照 PHOTO_TYPES 實際收的寫
  */
 export const READ_ERRORS = {
   /** 沒登入或登入過期。這支 API 會花錢，匿名的人不能呼叫 */
-  not_signed_in: { status: 401, message: '登入已經過期，請重新登入再試一次。' },
-  no_photo: { status: 400, message: '沒有收到照片，請再選一次。' },
-  too_many_photos: { status: 400, message: `一次最多 ${MAX_PHOTOS} 張照片。` },
-  photo_too_large: { status: 413, message: '照片太大了，請換一張再試一次。' },
-  unsupported_photo: { status: 415, message: '這張照片的格式讀不了，請換一張。' },
+  not_signed_in: { status: 401, message: '登入已逾時，請重新登入。' },
+  no_photo: { status: 400, message: '未收到照片，請重新選擇照片。' },
+  too_many_photos: { status: 400, message: `照片數量超過上限，一次最多 ${MAX_PHOTOS} 張。` },
+  photo_too_large: { status: 413, message: '照片檔案過大，總大小上限為 4 MB。' },
+  unsupported_photo: { status: 415, message: '不支援此照片格式，請上傳 .jpg、.png、.webp、.gif 檔案類型。' },
   /** 模型判斷照片上不是咖啡豆的包裝 */
-  not_bean_bag: { status: 422, message: '照片上看不到豆袋。請拍豆袋上印著字的那一面。' },
+  not_bean_bag: { status: 422, message: '照片中未偵測到咖啡豆包裝，請拍攝豆袋上印有資訊的一面。' },
   /** 是豆袋，但一個欄位都讀不出來（太糊、太暗、太遠） */
-  nothing_read: { status: 422, message: '讀不出照片上的字。請靠近一點、在亮一點的地方再拍一次。' },
+  nothing_read: { status: 422, message: '無法辨識照片中的文字，請在光線充足處靠近重新拍攝。' },
   /** 模型服務連不上、超時、過載，或金鑰沒設定。使用者能做的只有等一下再試 */
-  service_unavailable: { status: 503, message: '現在讀不了照片，請稍後再試。' },
+  service_unavailable: { status: 503, message: '辨識服務暫時無法使用，請稍後再試。' },
 } as const
 
 export type ReadErrorReason = keyof typeof READ_ERRORS
+
+/** 手寫而且讀不通時，和欄位一起回傳的提示（Roger 2026-12-10 的原句，句尾加句號和其他訊息一致） */
+export const HANDWRITING_WARNING = '手寫文字辨識效果不彰，建議手動進行修正。'
 
 export interface ReadError {
   error: { reason: ReadErrorReason, message: string }
@@ -145,13 +148,14 @@ export function buildSchema(options: ReadOptions) {
     type: 'object',
     additionalProperties: false,
     required: [
-      'is_coffee_package', 'handwritten',
+      'is_coffee_package', 'handwritten', 'handwriting_unclear',
       'name', 'roaster', 'roast_dates', 'roast_level', 'country', 'region',
       'processing_method', 'processing_unlisted', 'variety', 'variety_unlisted', 'official_notes',
     ],
     properties: {
       is_coffee_package: { type: 'boolean' },
       handwritten: { type: 'boolean' },
+      handwriting_unclear: { type: 'boolean' },
       name: nullable({ type: 'string' }),
       roaster: nullable({ type: 'string' }),
       // 年月日照照片上寫的數字分開抄，換算（民國年 → 西元年）在程式裡做：toRoastDate
@@ -195,6 +199,7 @@ export function buildPrompt(options: ReadOptions, photoCount: number) {
 先判斷兩件事：
 - is_coffee_package：照片上是不是咖啡豆的包裝（豆袋、罐子、盒子，或貼在上面的標籤）。不是的話填 false，其他欄位都填 null。
 - handwritten：豆名、日期、產區這些主要資訊是不是手寫的（例如手寫的標籤、貼紙上的手寫字）。印刷的填 false。
+- handwriting_unclear：只在 handwritten 是 true 時判斷，印刷的填 false。手寫的字只要有一個你沒把握，或讀出來的字湊不成真的名稱（不像真的國名、地名、品種、處理法，例如讀成一個不存在的國家），就填 true；全部都清楚、都說得通才填 false。
 
 欄位：
 - name（豆名）：只寫這包豆子的「識別詞」，也就是讓人一眼認出是哪一包的那個名字。依照下面的順序，挑第一個包裝上有的：
@@ -233,6 +238,7 @@ ${list(options.varieties)}`
 export interface ModelOutput {
   is_coffee_package: boolean
   handwritten: boolean
+  handwriting_unclear: boolean
   name: string | null
   roaster: string | null
   roast_dates: { year: number, month: number, day: number }[]
@@ -265,7 +271,11 @@ export interface ReadFields {
   official_notes: string | null
 }
 
-export interface ReadSuccess { fields: ReadFields }
+export interface ReadSuccess {
+  fields: ReadFields
+  /** 手寫而且讀不通時是 HANDWRITING_WARNING，否則 null。欄位照常回傳，讓使用者自己修 */
+  warning: string | null
+}
 
 const text = (value: unknown): string | null => {
   if (typeof value !== 'string') return null
@@ -305,6 +315,7 @@ export function parseModelOutput(value: unknown): ModelOutput | null {
   return {
     is_coffee_package: v.is_coffee_package,
     handwritten: v.handwritten,
+    handwriting_unclear: v.handwriting_unclear === true,
     name: text(v.name),
     roaster: text(v.roaster),
     roast_dates: Array.isArray(v.roast_dates)
@@ -366,8 +377,6 @@ export function isEmpty(fields: ReadFields): boolean {
 
 // ── 呼叫模型（注入）與整個流程 ─────────────────────────────────
 
-export type ModelKey = 'haiku' | 'sonnet'
-
 export interface ModelRequest {
   prompt: string
   schema: object
@@ -375,10 +384,10 @@ export interface ModelRequest {
 }
 
 /**
- * 呼叫一次模型。
+ * 呼叫一次模型（Haiku）。
  * unavailable：連不上、超時、過載、限流、金鑰沒設定；refused：模型拒答；invalid：回答的格式不對或被截斷
  */
-export type ModelCall = (model: ModelKey, request: ModelRequest) => Promise<
+export type ModelCall = (request: ModelRequest) => Promise<
   | { ok: true, output: unknown }
   | { ok: false, reason: 'unavailable' | 'refused' | 'invalid' }
 >
@@ -386,33 +395,24 @@ export type ModelCall = (model: ModelKey, request: ModelRequest) => Promise<
 export interface ReadResult {
   status: number
   body: ReadSuccess | ReadError
-  /** 實際用了哪個模型的結果（只給記錄與試跑腳本，不回給前端） */
-  model: ModelKey | null
+}
+
+/**
+ * 手寫的「讀不通」怎麼判斷：看同一次回答裡的 handwriting_unclear——模型讀的當下最清楚哪幾個字沒把握、
+ * 讀出來的字像不像真的名稱。程式這邊沒有可靠的訊號可以補：產國、處理法、品種都限定在清單裡，
+ * 讀錯的字會被換成清單上最像的那一個，看起來一樣合理。印刷的標籤一律不提示
+ */
+export function needsHandwritingWarning(output: ModelOutput): boolean {
+  return output.handwritten && output.handwriting_unclear
 }
 
 export async function readBeanPhotos(photos: Photo[], options: ReadOptions, call: ModelCall): Promise<ReadResult> {
-  const request: ModelRequest = { prompt: buildPrompt(options, photos.length), schema: buildSchema(options), photos }
-
-  const first = await call('haiku', request)
-  if (!first.ok) {
-    return { ...readError(first.reason === 'unavailable' ? 'service_unavailable' : 'nothing_read'), model: null }
-  }
-  let output = parseModelOutput(first.output)
-  if (!output) return { ...readError('nothing_read'), model: null }
-  let model: ModelKey = 'haiku'
-
-  if (output.is_coffee_package && output.handwritten) {
-    const second = await call('sonnet', request)
-    const parsed = second.ok ? parseModelOutput(second.output) : null
-    // Sonnet 失敗時沿用 Haiku 那一份：已經讀到的東西不丟掉
-    if (parsed) {
-      output = parsed
-      model = 'sonnet'
-    }
-  }
-
-  if (!output.is_coffee_package) return { ...readError('not_bean_bag'), model }
+  const answer = await call({ prompt: buildPrompt(options, photos.length), schema: buildSchema(options), photos })
+  if (!answer.ok) return readError(answer.reason === 'unavailable' ? 'service_unavailable' : 'nothing_read')
+  const output = parseModelOutput(answer.output)
+  if (!output) return readError('nothing_read')
+  if (!output.is_coffee_package) return readError('not_bean_bag')
   const fields = toFields(output, options)
-  if (isEmpty(fields)) return { ...readError('nothing_read'), model }
-  return { status: 200, body: { fields }, model }
+  if (isEmpty(fields)) return readError('nothing_read')
+  return { status: 200, body: { fields, warning: needsHandwritingWarning(output) ? HANDWRITING_WARNING : null } }
 }

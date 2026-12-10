@@ -1,7 +1,7 @@
 // 拍豆袋自動填欄位：用真的模型跑伺服器端的判讀（server/utils/beanPhotoRead.ts），看每張照片回傳什麼。
-// 走的是和 POST /api/bean-photo/read 同一段程式（照片檢查 → Haiku → 手寫改 Sonnet → 對應選項），
+// 走的是和 POST /api/bean-photo/read 同一段程式（照片檢查 → Haiku → 對應選項 → 手寫讀不通時的提示），
 // 只有兩處不同：不檢查登入，選項從 migration 建出來的本機資料庫讀（系統內建的部分，不連正式庫）。
-// 要金鑰、會花錢（一張約 NT$0.04，手寫的約 NT$0.6），不在 pnpm test 裡。
+// 要金鑰、會花錢（一張約 NT$0.04），不在 pnpm test 裡。
 //
 //   node --experimental-strip-types scripts/bean-photo-read/try.mjs <照片或資料夾>… [--together]
 //
@@ -14,7 +14,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { createDatabase } from '../../tests/helpers/pg.mjs'
 import { checkPhotos, readBeanPhotos } from '../../server/utils/beanPhotoRead.ts'
-import { claudeModelCall, KEY_ENV, MODEL_PRICES, readApiKey } from '../../server/utils/beanPhotoReadClaude.ts'
+import { claudeModelCall, KEY_ENV, MODEL_PRICE, readApiKey } from '../../server/utils/beanPhotoReadClaude.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const { values: args, positionals } = parseArgs({ allowPositionals: true, options: { together: { type: 'boolean', default: false } } })
@@ -54,10 +54,10 @@ for (const group of groups) {
   const started = performance.now()
   const result = await readBeanPhotos(checked.photos, options, claudeModelCall(apiKey, record => calls.push(record)))
   const ms = Math.round(performance.now() - started)
-  const costUsd = calls.reduce((sum, c) => sum + (c.inputTokens * MODEL_PRICES[c.model].input + c.outputTokens * MODEL_PRICES[c.model].output) / 1e6, 0)
-  results.push({ photos: label, status: result.status, model: result.model, ms, costUsd, calls, body: result.body })
+  const costUsd = calls.reduce((sum, c) => sum + (c.inputTokens * MODEL_PRICE.input + c.outputTokens * MODEL_PRICE.output) / 1e6, 0)
+  results.push({ photos: label, status: result.status, ms, costUsd, calls, body: result.body })
 
-  const head = `${label}  ${(ms / 1000).toFixed(1)} 秒  $${costUsd.toFixed(4)}  ${calls.map(c => c.model).join(' → ')}`
+  const head = `${label}  ${(ms / 1000).toFixed(1)} 秒  $${costUsd.toFixed(4)}`
   if ('error' in result.body) {
     console.log(`${head}\n  ${result.status} ${result.body.error.reason}：${result.body.error.message}\n`)
     continue
@@ -70,6 +70,7 @@ for (const group of groups) {
   產國　${names.country[f.country_id] ?? '—'}｜產區　${f.region ?? '—'}
   處理法　${pick(f.processing_method)}｜品種　${pick(f.variety)}
   官方風味描述　${f.official_notes ?? '—'}
+  提示　${result.body.warning ?? '—'}
 `)
 }
 

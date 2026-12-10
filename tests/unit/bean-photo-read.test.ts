@@ -1,14 +1,14 @@
 // 拍豆袋自動填欄位：伺服器端的判讀流程（server/utils/beanPhotoRead.ts）。
 //
-// 模型的呼叫換成假的（照劇本回答），驗：照片的檢查、Haiku → Sonnet 的切換、
+// 模型的呼叫換成假的（照劇本回答），驗：照片的檢查、只呼叫 Haiku 一次、手寫讀不通時的提示、
 // 選項的對應（含「要新增的自訂選項」）、兩個日期、讀不出來時留空，以及寫給使用者看的錯誤訊息。
 // 真的模型跑出來的結果用 scripts/bean-photo-read/try.mjs 看（要金鑰、會花錢，不在 pnpm test 裡）。
 
 import { createReport } from '../helpers/report.mjs'
 import {
-  MAX_PHOTOS, MAX_TOTAL_BYTES, READ_ERRORS, buildPrompt, buildSchema, checkPhotos, isEmpty, pickLookup,
+  HANDWRITING_WARNING, MAX_PHOTOS, MAX_TOTAL_BYTES, PHOTO_TYPES, READ_ERRORS, buildPrompt, buildSchema, checkPhotos, isEmpty, pickLookup,
   readBeanPhotos, sniffPhotoType, toFields, toRoastDate, validDate,
-  type ModelCall, type ModelKey, type ModelOutput, type Photo, type ReadOptions,
+  type ModelCall, type ModelOutput, type Photo, type ReadOptions,
 } from '../../server/utils/beanPhotoRead.ts'
 
 const JPEG = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10])
@@ -36,19 +36,19 @@ const OPTIONS: ReadOptions = {
 }
 
 const EMPTY: ModelOutput = {
-  is_coffee_package: true, handwritten: false,
+  is_coffee_package: true, handwritten: false, handwriting_unclear: false,
   name: null, roaster: null, roast_dates: [], roast_level: null, country: null, region: null,
   processing_method: null, processing_unlisted: null, variety: null, variety_unlisted: null, official_notes: null,
 }
 
 const out = (fields: Partial<ModelOutput>): ModelOutput => ({ ...EMPTY, ...fields })
 
-/** 照劇本回答的假模型，記下被呼叫的順序 */
-function script(answers: Partial<Record<ModelKey, Awaited<ReturnType<ModelCall>>>>) {
-  const calls: { model: ModelKey, photos: number, prompt: string }[] = []
-  const call: ModelCall = async (model, request) => {
-    calls.push({ model, photos: request.photos.length, prompt: request.prompt })
-    return answers[model] ?? { ok: false, reason: 'unavailable' }
+/** 照劇本回答的假模型，記下被呼叫的次數 */
+function script(answer: Awaited<ReturnType<ModelCall>>) {
+  const calls: { photos: number, prompt: string }[] = []
+  const call: ModelCall = async (request) => {
+    calls.push({ photos: request.photos.length, prompt: request.prompt })
+    return answer
   }
   return { call, calls }
 }
@@ -79,12 +79,17 @@ export default async function run() {
   r.check(JSON.stringify(checkPhotos([{ bytes: big }])) === '{"reason":"photo_too_large"}', '加起來超過 4 MB：photo_too_large')
   r.check(JSON.stringify(checkPhotos([{ bytes: JPEG }, { bytes: HEIC }])) === '{"reason":"unsupported_photo"}', '其中一張是 HEIC：unsupported_photo')
 
-  r.section('錯誤訊息是寫給使用者看的白話')
-  for (const [reason, { message }] of Object.entries(READ_ERRORS)) {
-    r.check(!/[A-Za-z]/.test(message.replace(/\d/g, '')), `${reason}：沒有英文（錯誤代碼、技術名詞）`)
-    r.check(!/辨識|伺服器|AI|模型|API|錯誤代碼|網路連線/.test(message), `${reason}：沒有技術用詞`)
-    r.check(message.endsWith('。'), `${reason}：完整的句子`)
-  }
+  r.section('錯誤訊息：系統陳述的口吻，沒有錯誤代碼')
+  // 只允許副檔名與「MB」這兩種英文；口語、擬人的寫法（「了」「啦」「我們」「你」）不出現
+  const systemTone = (m: string) => !/[A-Za-z]/.test(m.replace(/\.(jpg|png|webp|gif)\b/g, '').replace(/\bMB\b/g, ''))
+    && !/\d{3}|錯誤代碼|伺服器|API|模型|AI/.test(m) && !/了|啦|喔|吧|我們|你/.test(m) && m.endsWith('。')
+  for (const [reason, { message }] of Object.entries(READ_ERRORS)) r.check(systemTone(message), `${reason}：「${message}」`)
+  r.check(systemTone(HANDWRITING_WARNING), `手寫提示：「${HANDWRITING_WARNING}」`)
+  const listed = READ_ERRORS.unsupported_photo.message.match(/\.\w+/g) ?? []
+  r.check(JSON.stringify(listed) === JSON.stringify(PHOTO_TYPES.map(t => `.${t === 'image/jpeg' ? 'jpg' : t.slice(6)}`)),
+    `格式訊息列的副檔名就是實際收的格式（${listed.join('、')}）`)
+  r.check(!systemTone('照片太大了，請換一張再試一次。') && !systemTone('Error 503：請稍後再試。') && !systemTone('我們讀不了你的照片。'),
+    '反例：口語、錯誤代碼、擬人的寫法會被抓到')
 
   r.section('給模型的指示')
   const prompt1 = buildPrompt(OPTIONS, 1)
@@ -148,72 +153,54 @@ export default async function run() {
   r.check(isEmpty(toFields(EMPTY, OPTIONS)), '全部是 null：算讀不出來')
   r.check(!isEmpty(toFields(out({ roaster: 'KURASU' }), OPTIONS)), '只讀到店名：不算讀不出來')
 
-  r.section('流程：印刷的標籤只用 Haiku')
+  r.section('流程：只用 Haiku，一次呼叫')
   {
-    const s = script({ haiku: ok(out({ name: 'Rasta', roaster: 'KURASU' })) })
-    const res = await readBeanPhotos([photo, photo], OPTIONS, s.call)
+    const s1 = script(ok(out({ name: 'Rasta', roaster: 'KURASU' })))
+    const res = await readBeanPhotos([photo, photo], OPTIONS, s1.call)
     r.check(res.status === 200 && 'fields' in res.body && res.body.fields.name === 'Rasta', '200，回傳欄位')
-    r.check(s.calls.map(c => c.model).join() === 'haiku', '只呼叫 Haiku 一次')
-    r.check(s.calls[0]!.photos === 2, '兩張照片放在同一次呼叫裡')
-    r.check(res.model === 'haiku', '結果來自 Haiku')
+    r.check(s1.calls.length === 1 && s1.calls[0]!.photos === 2, '兩張照片放在同一次呼叫裡，只呼叫一次')
+    r.check('warning' in res.body && res.body.warning === null, '印刷的標籤：沒有提示')
   }
 
-  r.section('流程：手寫的標籤改用 Sonnet 重讀')
+  r.section('流程：手寫讀不通時，欄位照常回傳，另外附提示')
   {
-    const s = script({
-      haiku: ok(out({ handwritten: true, name: '米拉' })),
-      sonnet: ok(out({ handwritten: true, name: '米拉蘇', roast_dates: [{ year: 115, month: 8, day: 2 }] })),
-    })
-    const res = await readBeanPhotos([photo], OPTIONS, s.call)
-    r.check(s.calls.map(c => c.model).join() === 'haiku,sonnet', 'Haiku → Sonnet')
-    r.check(s.calls[1]!.prompt === s.calls[0]!.prompt && s.calls[1]!.photos === 1, '給 Sonnet 的是同樣的指示與照片')
-    r.check('fields' in res.body && res.body.fields.name === '米拉蘇' && res.model === 'sonnet', '用 Sonnet 的結果')
+    const res = await readBeanPhotos([photo], OPTIONS, script(ok(out({ handwritten: true, handwriting_unclear: true, name: '米拉' }))).call)
+    r.check(res.status === 200 && 'fields' in res.body && res.body.fields.name === '米拉', '欄位照常回傳，讓使用者自己修')
+    r.check('warning' in res.body && res.body.warning === HANDWRITING_WARNING, `附上「${HANDWRITING_WARNING}」`)
   }
   {
-    const s = script({ haiku: ok(out({ handwritten: true, name: '米拉' })), sonnet: { ok: false, reason: 'unavailable' } })
-    const res = await readBeanPhotos([photo], OPTIONS, s.call)
-    r.check(res.status === 200 && 'fields' in res.body && res.body.fields.name === '米拉' && res.model === 'haiku',
-      'Sonnet 失敗：沿用 Haiku 已經讀到的')
+    const res = await readBeanPhotos([photo], OPTIONS, script(ok(out({ handwritten: true, name: '米拉蘇' }))).call)
+    r.check('warning' in res.body && res.body.warning === null, '手寫但讀得通：沒有提示')
   }
   {
-    const s = script({ haiku: ok(out({ handwritten: true, name: '米拉' })), sonnet: ok({ nonsense: true }) })
-    const res = await readBeanPhotos([photo], OPTIONS, s.call)
-    r.check('fields' in res.body && res.body.fields.name === '米拉', 'Sonnet 的回答格式不對：沿用 Haiku')
+    const res = await readBeanPhotos([photo], OPTIONS, script(ok(out({ handwriting_unclear: true, name: 'Rasta' }))).call)
+    r.check('warning' in res.body && res.body.warning === null, '印刷的標籤，即使模型說沒把握：沒有提示')
   }
+  r.check(buildPrompt(OPTIONS, 1).includes('handwriting_unclear'), '讀不通與否在同一次回答裡判斷')
 
-  r.section('流程：失敗的情況各自有白話的原因')
+  r.section('流程：失敗的情況各自有原因與訊息')
   const reasonOf = (res: Awaited<ReturnType<typeof readBeanPhotos>>) => ('error' in res.body ? res.body.error.reason : 'ok')
   {
-    const s = script({ haiku: ok(out({ is_coffee_package: false })) })
-    const res = await readBeanPhotos([photo], OPTIONS, s.call)
+    const res = await readBeanPhotos([photo], OPTIONS, script(ok(out({ is_coffee_package: false }))).call)
     r.check(reasonOf(res) === 'not_bean_bag' && res.status === 422, '不是豆袋：not_bean_bag')
     r.check('error' in res.body && res.body.error.message === READ_ERRORS.not_bean_bag.message, '附上給使用者看的訊息')
-    r.check(s.calls.length === 1, '不是豆袋就不再叫 Sonnet')
   }
-  {
-    const s = script({ haiku: ok(out({ is_coffee_package: false, handwritten: true })) })
-    await readBeanPhotos([photo], OPTIONS, s.call)
-    r.check(s.calls.length === 1, '不是豆袋（即使說是手寫）：不叫 Sonnet')
-  }
-  r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script({ haiku: ok(EMPTY) }).call)) === 'nothing_read',
+  r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script(ok(EMPTY)).call)) === 'nothing_read',
     '是豆袋但一個欄位都讀不出來：nothing_read')
-  r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script({ haiku: ok(out({ name: ' ', roast_dates: ['看不清楚'] as never })) }).call)) === 'nothing_read',
+  r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script(ok(out({ name: ' ', roast_dates: ['看不清楚'] as never }))).call)) === 'nothing_read',
     '只有空白與看不懂的日期：nothing_read')
   {
-    const res = await readBeanPhotos([photo], OPTIONS, script({ haiku: { ok: false, reason: 'unavailable' } }).call)
+    const res = await readBeanPhotos([photo], OPTIONS, script({ ok: false, reason: 'unavailable' }).call)
     r.check(reasonOf(res) === 'service_unavailable' && res.status === 503, '連不上、超時、過載：service_unavailable')
   }
-  r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script({ haiku: { ok: false, reason: 'refused' } }).call)) === 'nothing_read',
+  r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script({ ok: false, reason: 'refused' }).call)) === 'nothing_read',
     '模型拒答：nothing_read')
-  r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script({ haiku: ok('不是物件') }).call)) === 'nothing_read',
+  r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script(ok('不是物件')).call)) === 'nothing_read',
     '回答的格式不對：nothing_read')
 
   r.section('反例：檢查本身會失敗')
-  r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script({ haiku: ok(out({ name: 'x' })) }).call)) === 'ok',
+  r.check(reasonOf(await readBeanPhotos([photo], OPTIONS, script(ok(out({ name: 'x' }))).call)) === 'ok',
     '有讀到東西時不會誤報 nothing_read')
-  const plain = (m: string) => !/[A-Za-z]/.test(m.replace(/\d/g, '')) && !/辨識|伺服器|AI|模型|API|錯誤代碼|網路連線/.test(m)
-  r.check(!plain('Error 503：請稍後再試。') && !plain('辨識失敗。') && plain(READ_ERRORS.nothing_read.message),
-    '白話檢查抓得到英文代碼與技術用詞')
 
   return r.finish()
 }
