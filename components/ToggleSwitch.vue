@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 開關（《03》§4.10 狀態表現，Figma 的 toggle 與 Sheet Row 的 toggle）。
+// 開關（《03》§4.10 狀態表現，Figma 的 Switch 與 Sheet Row 的 type=switch；2026-12-11 以前叫 Toggle）。
 //
 // 表達的是狀態不是動作：標籤固定不變，開關位置本身說明目前狀態。
 // 用 role="switch" 而不是 aria-pressed 的按鈕——前者輔助技術會讀成
@@ -8,7 +8,7 @@
 // **整列都是按鈕**：軌道只有 64×26，可點範圍是整列（至少 44px 高，《03》§7）。
 // 放在卡片的一列裡用（FormRow 或 AppCard），自己不畫框。
 //
-// row：表單的一列（Figma 的 Sheet Row 的 toggle），高度是 --sheet-row-h（56px，沒有膠囊的列）。
+// row：表單的一列（Figma 的 Sheet Row 的 type=switch），高度是 --sheet-row-h（56px，沒有膠囊的列）。
 // 不在表單裡的（豆子詳情的「已喝完」）只要可點範圍 44px。
 
 defineProps<{
