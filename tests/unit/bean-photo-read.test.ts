@@ -134,6 +134,9 @@ export default async function run() {
   r.check(prompt1.includes('エル・ディビソ → El Diviso') && prompt1.includes('ウイラ → Huila'), '片假名拼的外國名稱還原成拉丁字母')
   r.check(/豆名[\s\S]*片假名拼的外國名稱照上面的規則還原成拉丁字母/.test(prompt1), '豆名的識別詞也套用片假名還原')
   r.check(prompt1.includes('不確定原本的拼法、不確定怎麼翻的，一律照包裝上印的保留原文'), '不確定的保留原文')
+  r.check(prompt1.includes('西海岸 拼配 → 西海岸') && prompt1.includes('拼配 → 配方'), '配方豆：豆名去掉「拼配」「Blend」，用詞改成台灣的「配方」（Roger 12-11 的簡體中文豆袋）')
+  r.check(prompt1.includes('Guji Gelena → 古吉 Gelena') && prompt1.includes('不要放國名'), '產區：好幾個地名逐一判斷，不放國名')
+  r.check(/好幾種處理法[\s\S]*processing_method 填 null[\s\S]*同時有中文和外文時用中文/.test(prompt1), '好幾種處理法：當成自訂選項，用中文那一段')
   r.check(prompt1.includes('ウォッシュト、Washed、水洗 都是水洗') && prompt1.includes('「浅煎り」「浅焙煎」＝淺焙'), '處理法與烘焙度：外文對應到中文選項')
   r.check(/region[\s\S]*先看下面「這位使用者填過的產區」[\s\S]*通用的中文譯名[\s\S]*不要自己創造中文譯名[\s\S]*照包裝上印的保留/.test(prompt1),
     '產區：使用者的寫法 → 台灣通用譯名 → 拉丁字母 → 原文')
