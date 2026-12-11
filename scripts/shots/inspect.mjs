@@ -8,7 +8,8 @@
 //     3. 沒有被裁掉、但超出視窗左右的
 //     不算的：
 //     - 在會捲動的容器裡（overflow auto／scroll，比較表）：捲得到
-//     - 設計上就是要截斷的框：text-overflow: ellipsis（一行截斷）、-webkit-line-clamp（多行截斷）
+//     - 設計上就是要截斷的框：text-overflow: ellipsis（一行截斷）、-webkit-line-clamp（多行截斷）、
+//       data-wrap-clip（一行高、排不下的項目換到第二行被裁掉：BeanNameLine 的店名，2026-12-11）
 //     - 只給螢幕閱讀器的（.sr-only：1px 的框）
 //     - 不在被裁的範圍裡的：照 CSS 只看包含區塊那一條鏈（position: fixed、模態的 <dialog> 不會被一般的上層裁掉；
 //       position: absolute 跳過中間沒有定位的上層）
@@ -23,7 +24,8 @@ export function inspect() {
   const INTERACTIVE = 'a, button, input, select, textarea, [role], [tabindex]'
   const describe = el => `${el.tagName.toLowerCase()}${el.classList.length ? `.${[...el.classList].slice(0, 2).join('.')}` : ''}`
   const decorative = el => !el.textContent.trim() && !el.matches(INTERACTIVE) && !el.querySelector(INTERACTIVE)
-  const designedClip = (p, cs) => cs.textOverflow === 'ellipsis' || (cs.webkitLineClamp && cs.webkitLineClamp !== 'none')
+  // data-wrap-clip：一行高、排不下的項目換到第二行被裁掉（BeanNameLine 的店名，《03》§4.5.3 寫法 C）
+  const designedClip = (p, cs) => cs.textOverflow === 'ellipsis' || (cs.webkitLineClamp && cs.webkitLineClamp !== 'none') || p.hasAttribute('data-wrap-clip')
     || p.getBoundingClientRect().width <= 1 || p.getBoundingClientRect().height <= 1
   const px = v => Math.round(v)
 

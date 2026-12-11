@@ -34,11 +34,12 @@ const restLabel = computed(() => restDayLabel(
   restDays(brew.value.bean.roast_date, new Date(brew.value.brewed_at)),
 ))
 
-// 詳情頁沒有、朋友需要的那一段：「豆子」，排在器材之前（《03》§4.13.4）
+// 詳情頁沒有、朋友需要的那一段：「豆子」，排在器材之前（《03》§4.13.4）。
+// 咖啡店名在大標題的上一行（寫法 A，2026-12-11），這一段不再重複列
+const roaster = computed(() => brew.value.bean.roaster?.trim() || null)
 const beanRows = computed(() => {
   const bean = brew.value.bean
   return [
-    { label: '咖啡店名', value: bean.roaster },
     { label: '烘焙度', value: bean.roast_level ? roastLabels[bean.roast_level] : null },
     // 和豆子詳情同一個寫法：YYYY/MM/DD（utils/formDate.ts，2026-11-27；原本是資料庫的 YYYY-MM-DD）
     { label: '烘焙日期', value: pillDate(bean.roast_date) },
@@ -66,7 +67,10 @@ const beanRows = computed(() => {
     </div>
 
     <!-- 標題是整頁的定位點，維持全寬、不為照片讓出寬度 -->
-    <h1 class="mt-6 text-display-m font-medium">{{ brew.bean.name }}</h1>
+    <!-- 咖啡店名在豆名上一行（《03》§4.5.3 寫法 A，和豆子詳情的主圖標題一樣）：Heading S、--text-muted，沒有店名不留空行。
+         DOM 順序在 h1 前面：螢幕閱讀器先唸店名再唸豆名 -->
+    <p v-if="roaster" class="mt-6 text-heading-s font-medium break-words text-muted">{{ roaster }}</p>
+    <h1 class="text-display-m font-medium break-words" :class="roaster ? 'mt-1.5' : 'mt-6'">{{ brew.bean.name }}</h1>
     <!-- 日期與星等在左、豆袋照片在右，垂直置中（《03》§4.13.4）。
          有照片時縮圖的位置一開始就在（has_photo），網址晚到也不跳動。
          沒有照片時只剩左邊一欄，與加入照片之前的版面相同 -->

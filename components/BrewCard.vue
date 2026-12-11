@@ -27,6 +27,8 @@ const props = defineProps<{
   id: string
   /** null：沒有指定豆子 */
   beanName: string | null
+  /** 咖啡店名，沒填是 null（豆名後面接一段間距，《03》§4.5.3 寫法 C） */
+  roaster?: string | null
   photoUrl: string | null
   roastLevel: RoastLevel | null
   rating: number | null
@@ -54,7 +56,11 @@ const params = computed(() => cardParams(props))
 
       <span class="flex min-w-0 flex-1 flex-col gap-1">
         <span class="flex h-6 items-center gap-2">
-          <span role="heading" aria-level="2" class="min-w-0 flex-1 truncate text-heading-s font-medium">{{ beanName ?? '沒有指定豆子' }}</span>
+          <!-- 只有一行：豆名後面隔一段間距接咖啡店名（--text-muted、400），先截店名；豆名本身就太長時店名不顯示（BeanNameLine）。
+               標題的文字是「豆名 店名」，螢幕閱讀器先唸豆名再唸店名，和豆子列表的順序一樣 -->
+          <span role="heading" aria-level="2" class="flex min-w-0 flex-1 text-heading-s font-medium">
+            <BeanNameLine :name="beanName ?? '沒有指定豆子'" :roaster="beanName ? roaster : null" class="flex-1" />
+          </span>
           <!-- 收藏：有收藏才顯示，只佔第一行。24px 的框裡 18px 的愛心（Figma） -->
           <span v-if="isFavorite" class="flex size-6 shrink-0 items-center justify-center">
             <svg

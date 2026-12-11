@@ -151,6 +151,15 @@ export const STATES = [
   // 切換類型時沿用最近一次辨識的產地（Roger 2026-12-11 審 PR #4）：切過去那個類型的空白欄位用辨識的產地填
   { page: '新增豆子', state: '辨識完成 配方 切回單品', url: '/beans/new', act: async (p) => { await readFlow(p, ok(READ_BLEND), { crop: 'confirm', wait: 2500 }); await pickType(p, '單品'); await p.waitForTimeout(2000) } },
   { page: '新增豆子', state: '辨識完成 單品 切到配方', url: '/beans/new', act: async (p) => { await readFlow(p, ok(), { crop: 'confirm', wait: 2500 }); await pickType(p, '配方'); await p.waitForTimeout(2000) } },
+  // ── 豆名加上咖啡店名（2026-12-11，《03》§4.5.3）：很長的全英文豆名＋很長的店名、沒有店名、豆名普通＋店名很長、沒有空格的長豆名
+  { page: '總覽', state: '長名稱', url: '/', user: 'long' },
+  { page: '總覽', state: '長名稱 上週最高分', url: '/', user: 'longlast' },
+  { page: '紀錄列表', state: '長名稱', url: '/brews', user: 'long' },
+  { page: '紀錄詳情', state: '長名稱', url: '/brews/l-r1', user: 'long' },
+  { page: '紀錄詳情', state: '長名稱 沒有店名', url: '/brews/l-r2', user: 'long' },
+  { page: '紀錄詳情', state: '長名稱 對話框 分享', url: '/brews/l-r1', user: 'long', act: openShare },
+  { page: '編輯紀錄', state: '長名稱 下拉 豆子', url: '/brews/l-r1/edit', user: 'long', act: p => click(p, 'button[role="combobox"]:has-text("ETHIOPIA")') },
+  { page: '分享頁', state: '長名稱', url: '/s/long1' },
   // 頁面層級的提示（分享）
   { page: '紀錄詳情', state: '提示 已複製連結', url: '/brews/r2', act: async (p) => { await openShare(p); await click(p, 'dialog[open] button:has-text("複製連結")') } },
   { page: '紀錄詳情', state: '提示 無法複製', url: '/brews/r2', act: async (p) => {

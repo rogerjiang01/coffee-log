@@ -174,6 +174,7 @@ async function openDetail() {
             floating
             :brew-id="brew.id"
             :bean-name="beanName"
+            :roaster="roaster"
             :brewed-at="brew.brewed_at"
             :has-notes="!!brew.tasting_notes?.trim()"
             :photo-path="brew.beans?.photo_path ?? null"
