@@ -11,7 +11,10 @@
 // 店名是豆名的所屬關係，不是並列的另一個屬性。
 // 一個欄位不值得做收合區，收合區機制留給真的很長的沖煮表單。
 //
-// 已喝完不在表單裡，由詳情頁的 toggle 負責。
+// 已喝完不在表單裡，由詳情頁的開關負責。
+//
+// 類型（2026-12-11，《02》§9.2）：產地卡片上方的分段切換「單品／配方」。單品的四欄（產國、產區、處理法、品種）
+// 和配方的組成同時留在表單裡，切換時不清空；按下儲存時才只存當下選的類型（utils/bean.ts）。
 
 const props = defineProps<{
   initial?: Partial<BeanFormValues>
@@ -30,7 +33,13 @@ const emit = defineEmits<{
 const supabase = useSupabaseClient()
 
 function initialValues(): BeanFormValues {
+  // 一組都沒有時也顯示一組空的：組成至少有一組
+  const components = props.initial?.components?.length
+    ? props.initial.components.map(c => ({ ...c }))
+    : [emptyComponent()]
   return {
+  bean_type: props.initial?.bean_type ?? 'single_origin',
+  components,
   name: props.initial?.name ?? '',
   roaster: props.initial?.roaster ?? '',
   roast_date: props.initial?.roast_date ?? '',
@@ -94,6 +103,80 @@ const roastOptions: { value: RoastLevel; label: string }[] = (
 // 膠囊上的文字（SelectField）：沒選時是 null，膠囊寫「選填」
 const roastLabel = computed(() => values.roast_level ? roastLabels[values.roast_level] : null)
 
+// ── 類型：單品／配方（2026-12-11，《02》§9.2）────────────────────────
+// 切換時不清空任何東西：單品的四欄留著，切回單品就是切換前的內容。
+// 從單品切到配方、而且組成還是空的時候，產國放進組成 1，產區、處理法、品種用空格合併成組成 1 的補充。
+// 組成已經有內容（切過一次、或本來就是配方）就沿用，不再帶一次。
+
+const typeOptions = [
+  { value: 'single_origin', label: '單品' },
+  { value: 'blend', label: '配方' },
+] as const
+
+/**
+ * 類型和辨識結果的規則（utils/beanTypeSwitch.ts，《02》§9.1）：辨識結果出來之後自己切換過，之後再辨識才不改類型；
+ * 辨識之前點的不算。編輯一支已經存成配方的豆子時一開始就算切換過。不進暫存
+ */
+const typeState = initialTypeState(props.initial?.bean_type)
+
+function onTypePick(next: BeanType) {
+  pickBeanType(typeState)
+  setType(next, lastReadOrigins)
+}
+
+/**
+ * 最近一次辨識的產地清單（Roger 2026-12-11 審 PR #4）。表單打開期間記著，切換類型時用來填新類型的空白欄位：
+ * AI 判成配方、使用者切回單品，單品的欄位用第一筆填；反方向每一筆一組組成。不進暫存（重新整理之後就沒有了）
+ */
+let lastReadOrigins: BeanReadOrigin[] = []
+
+/**
+ * 切換類型。先用辨識的產地填新類型的空白欄位（applyReadOrigins）；
+ * 切到配方、組成仍是空的，再把單品的欄位帶進組成 1（手動切換的規則）
+ */
+function setType(next: BeanType, origins: BeanReadOrigin[] = []) {
+  if (next === values.bean_type) return
+  values.bean_type = next
+  // 浮現只播這次填了的欄位；其他的清掉，組成卡片（v-if）重新顯示時才不會重播上一次的
+  const filled = applyReadOrigins(values, pendingLookups, origins)
+  startReveal(filled)
+  if (next !== 'blend' || values.components.some(hasComponentContent)) return
+  const derived = singleToComponent(values, {
+    processing: values.processing_method_id ? null : pendingLookups.processing,
+    variety: values.variety_id ? null : pendingLookups.variety,
+  })
+  values.components = [derived]
+  void completeDerivedNote(derived.note)
+}
+
+/** 表單裡的處理法、品種存的是 id：查到名稱之後補進組成 1 的補充（這段時間使用者動過補充就不補） */
+async function completeDerivedNote(sentNote: string) {
+  const ids = { processing: values.processing_method_id, variety: values.variety_id }
+  if (!ids.processing && !ids.variety) return
+  const [processing, variety] = await Promise.all([
+    ids.processing ? supabase.from('processing_methods').select('name').eq('id', ids.processing).maybeSingle() : null,
+    ids.variety ? supabase.from('varieties').select('name').eq('id', ids.variety).maybeSingle() : null,
+  ])
+  const first = values.components[0]
+  if (!first || first.note !== sentNote || values.bean_type !== 'blend') return
+  first.note = singleToComponent(values, {
+    processing: (processing?.data as { name?: string } | null)?.name ?? pendingLookups.processing,
+    variety: (variety?.data as { name?: string } | null)?.name ?? pendingLookups.variety,
+  }).note
+}
+
+function addComponent() {
+  values.components.push(emptyComponent())
+}
+
+async function removeComponent(index: number) {
+  values.components.splice(index, 1)
+  if (!values.components.length) values.components.push(emptyComponent())
+  // 那一組不見了，焦點不能掉到 <body>：移到前一組（刪的是第一組時是新的第一組）的產國
+  await nextTick()
+  document.getElementById(`bean-component-country-${Math.max(0, index - 1)}`)?.focus()
+}
+
 async function submit() {
   // 錯誤訊息只在送出時顯示，不在輸入過程中即時跳出（《03》§4.1）
   nameError.value = values.name.trim() ? '' : '豆名尚未填寫'
@@ -129,6 +212,8 @@ async function submit() {
 // 使用者以為移除了，實際上沒有。
 
 type BeanDraft = BeanFormValues & {
+  /** 2026-12-11 以前的暫存有這一欄（自己切換過類型）。現在不存、還原時也不用：辨識之前的切換不算 */
+  typeTouched?: boolean
   photo?: boolean
   photoRemoved?: boolean
   /** 拍豆袋辨識讀到、還沒建立的處理法與品種（儲存時才建立） */
@@ -176,9 +261,14 @@ function resetPhoto() {
 
 async function sanitizeDraft(incoming: BeanDraft): Promise<BeanDraft> {
   const alive = new Set<string>()
+  // 舊版的暫存沒有類型與組成：當成單品、一組空的組成
+  const components = Array.isArray(incoming.components) && incoming.components.length
+    ? incoming.components.map(c => ({ country_id: c?.country_id ?? null, note: typeof c?.note === 'string' ? c.note : '' }))
+    : [emptyComponent()]
+  const countryIds = [incoming.country_id, ...components.map(c => c.country_id)].filter((id): id is string => !!id)
   const [countryRes, processingRes, varietyRes] = await Promise.all([
-    incoming.country_id
-      ? supabase.from('countries').select('id').in('id', [incoming.country_id])
+    countryIds.length
+      ? supabase.from('countries').select('id').in('id', countryIds)
       : Promise.resolve({ data: [] }),
     incoming.processing_method_id
       ? supabase.from('processing_methods').select('id').in('id', [incoming.processing_method_id])
@@ -196,10 +286,14 @@ async function sanitizeDraft(incoming: BeanDraft): Promise<BeanDraft> {
     BEAN_REFERENCE_FIELDS,
     id => alive.has(id),
   )
+  // 組成裡的產國：產國表是系統表，正常不會不見；不見了就清掉，不另外說明
+  const data = pruned.data as unknown as BeanDraft
+  data.bean_type = incoming.bean_type === 'blend' ? 'blend' : 'single_origin'
+  data.components = components.map(c => ({ ...c, country_id: c.country_id && alive.has(c.country_id) ? c.country_id : null }))
   if (pruned.dropped.length) {
     draftNote.value = droppedFieldsMessage(pruned.dropped)
   }
-  return pruned.data as unknown as BeanDraft
+  return data
 }
 
 // 實際存放的 key 帶使用者 id：A 的暫存與照片 B 讀不到（utils/draft.ts）
@@ -213,8 +307,9 @@ const draft = storageKey
         pendingProcessing: pendingLookups.processing,
         pendingVariety: pendingLookups.variety,
       }),
-      restore: ({ photo: hadPhoto, photoRemoved, pendingProcessing, pendingVariety, ...data }) => {
+      restore: ({ photo: hadPhoto, photoRemoved, pendingProcessing, pendingVariety, typeTouched: _oldTouched, ...data }) => {
         Object.assign(values, data)
+        if (!values.components?.length) values.components = [emptyComponent()]
         pendingLookups.processing = pendingProcessing ?? null
         pendingLookups.variety = pendingVariety ?? null
         // 兩者互斥：移除後再選一張，photoCleared 就回到 false
@@ -223,6 +318,7 @@ const draft = storageKey
       },
       reset: () => {
         Object.assign(values, initialValues())
+        Object.assign(typeState, initialTypeState(props.initial?.bean_type))
         draftNote.value = ''
         resetPhoto()
         resetRead()
@@ -280,6 +376,25 @@ const readTargets = ref<ReadonlySet<BeanReadField>>(new Set())
 /** 結果浮現的順序（由上而下）與第幾次 */
 const revealOrder = ref<Partial<Record<BeanReadField, number>>>({})
 const revealRun = ref(0)
+/** 這一次填進來的那幾組產地（物件本身）。之後新增的組不在裡面，不播（utils/beanTypeSwitch.ts） */
+const revealedComponents = shallowRef<Set<object>>(new Set())
+let revealClearTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * 開始一次浮現：只播 filled 這幾欄（沒填就是清空，例如切換類型時沒有用辨識結果填任何欄位）。
+ * 播完就清掉標記，之後卡片重新顯示、新增或刪除產地都沒有東西可以播
+ */
+function startReveal(filled: BeanReadField[]) {
+  clearTimeout(revealClearTimer)
+  revealOrder.value = revealOrderOf(filled)
+  revealedComponents.value = new Set(filled.includes('components') ? values.components.map(c => toRaw(c)) : [])
+  if (!filled.length) return
+  revealRun.value++
+  revealClearTimer = setTimeout(() => {
+    revealOrder.value = {}
+    revealedComponents.value = new Set()
+  }, revealDuration(filled.length, REVEAL_STAGGER_MS, REVEAL_MS, GLOW_FADE_MS))
+}
 /** 讀到兩個以上的烘焙日期：烘焙日期的選單 */
 const roastDateOptions = ref<string[]>([])
 
@@ -374,10 +489,13 @@ async function runRead(image: Blob) {
 }
 
 function showReadResult(fields: BeanReadFields, warning: string | null) {
+  // 類型跟著辨識的結果走，除非辨識結果出來之後使用者自己切換過（utils/beanTypeSwitch.ts）。
+  // 這張表單第一次辨識一律照結果。切換的規則和手動切換一樣（setType）：從單品切到配方、組成還是空的時候，單品的欄位帶進組成 1
+  if (readBeanTypeResult(typeState)) setType(fields.bean_type)
   const filled = applyReadFields(values, pendingLookups, fields)
+  lastReadOrigins = fields.origins
   if (filled.includes('roast_date') && fields.roast_date_options.length >= 2) roastDateOptions.value = fields.roast_date_options
-  revealOrder.value = Object.fromEntries(filled.map((field, i) => [field, i]))
-  revealRun.value++
+  startReveal(filled)
   if (warning) readWarning.value = warning
 }
 
@@ -405,8 +523,11 @@ function resetRead() {
   cancelRead()
   readFailure.value = null
   readWarning.value = ''
+  clearTimeout(revealClearTimer)
   revealOrder.value = {}
+  revealedComponents.value = new Set()
   roastDateOptions.value = []
+  lastReadOrigins = []
   pendingLookups.processing = null
   pendingLookups.variety = null
 }
@@ -420,11 +541,17 @@ onBeforeUnmount(() => {
 function fill(field: BeanReadField, barWidth: string, barHeight?: string) {
   return {
     loading: reading.value && readTargets.value.has(field) && isBeanFieldBlank(field, values, pendingLookups),
-    reveal: revealOrder.value[field] ?? null,
+    // 空白的欄位（顯示「選填」）一律不播
+    reveal: fieldReveal(revealOrder.value, field, isBeanFieldBlank(field, values, pendingLookups)),
     run: revealRun.value,
     barWidth,
     barHeight,
   }
+}
+
+/** 產地的一格：這一組是這一次填進來的、而且這一格有值才播；佔位橫條和其他欄位一樣看整個「產地」是不是空白 */
+function fillComponent(component: BeanComponentValue, value: string | null, barWidth: string) {
+  return { ...fill('components', barWidth), reveal: componentReveal(revealOrder.value, revealedComponents.value, toRaw(component), value) }
 }
 
 // ── 烘焙日期的選單：讀到兩個以上的日期時 ──
@@ -531,6 +658,7 @@ async function resolvePendingLookups(): Promise<boolean> {
           {{ reading ? '辨識中' : '拍攝照片並進行影像辨識' }}
         </PhotoReadButton>
       </template>
+
     </PhotoField>
 
     <!-- 辨識用的檔案輸入（封面有自己的，在 PhotoField 裡）。tabindex -1 的理由同 PhotoField -->
@@ -640,42 +768,99 @@ async function resolvePendingLookups(): Promise<boolean> {
 
     </FormCard>
 
-    <FormCard>
-      <FormRow>
-        <CountrySelect v-model="values.country_id" :fill="fill('country_id', '4.5rem')" />
-      </FormRow>
+    <!-- 類型與產地（2026-12-11，Figma 3740:2337、3740:2373、3750:2705）：分段切換在產地卡片外面的上方，和卡片包成一組，間距 12 -->
+    <div class="flex flex-col gap-3">
+      <SegmentedControl
+        :model-value="values.bean_type"
+        :options="typeOptions"
+        label="豆子類型"
+        @update:model-value="onTypePick"
+      />
 
-      <FormRow label="產區" for="bean-region">
-        <AiFillValue v-bind="fill('region', '8rem')">
-          <SheetText id="bean-region" v-model="values.region" list="bean-region-options" />
-        </AiFillValue>
-        <!-- 建議來自使用者填過的值，沒有歷史就沒有建議，不擋任何輸入 -->
-        <datalist id="bean-region-options">
-          <option v-for="suggestion in regionSuggestions" :key="suggestion" :value="suggestion" />
-        </datalist>
-      </FormRow>
+      <FormCard v-if="values.bean_type === 'single_origin'">
+        <FormRow>
+          <CountrySelect v-model="values.country_id" :fill="fill('country_id', '4.5rem')" />
+        </FormRow>
 
-      <FormRow>
-        <LookupSelect
-          v-model="values.processing_method_id"
-          v-model:pending-name="pendingLookups.processing"
-          label="處理法"
-          table="processing_methods"
-          :fill="fill('processing', '4rem')"
-        />
-      </FormRow>
+        <FormRow label="產區" for="bean-region">
+          <AiFillValue v-bind="fill('region', '8rem')">
+            <SheetText id="bean-region" v-model="values.region" list="bean-region-options" />
+          </AiFillValue>
+          <!-- 建議來自使用者填過的值，沒有歷史就沒有建議，不擋任何輸入 -->
+          <datalist id="bean-region-options">
+            <option v-for="suggestion in regionSuggestions" :key="suggestion" :value="suggestion" />
+          </datalist>
+        </FormRow>
 
-      <FormRow>
-        <LookupSelect
-          v-model="values.variety_id"
-          v-model:pending-name="pendingLookups.variety"
-          label="品種"
-          table="varieties"
-          :fill="fill('variety', '6rem')"
-        />
-      </FormRow>
+        <FormRow>
+          <LookupSelect
+            v-model="values.processing_method_id"
+            v-model:pending-name="pendingLookups.processing"
+            label="處理法"
+            table="processing_methods"
+            :fill="fill('processing', '4rem')"
+          />
+        </FormRow>
 
-    </FormCard>
+        <FormRow>
+          <LookupSelect
+            v-model="values.variety_id"
+            v-model:pending-name="pendingLookups.variety"
+            label="品種"
+            table="varieties"
+            :fill="fill('variety', '6rem')"
+          />
+        </FormRow>
+
+      </FormCard>
+
+      <!-- 配方：沒有產國、產區、處理法、品種，改成產地（2026-12-11 第二版，Figma 3740:2337、3740:2373）。
+           每一組一張卡片，上面一行在卡片外：「產地 N」＋垃圾桶（只剩一組時沒有），和分段子頁的每一段同一種做法（PourStepsSheet）。
+           卡片裡是產國（選單）和補充（輸入），最下面是「新增產地」的膠囊列。一組都沒有時也顯示一組空的 -->
+      <template v-else>
+        <!-- key 是那一組本身，不是位置：刪掉前面的，後面的不重新建立、不重播浮現 -->
+        <div v-for="(component, index) in values.components" :key="componentKey(toRaw(component))">
+          <div class="card-pad-x mb-2 flex min-h-11 items-center gap-3">
+            <p class="flex-1 text-heading-m font-medium text-muted">產地 {{ index + 1 }}</p>
+            <!-- 刪除這一組：垃圾桶（Lucide 的 trash-2，《03》§3），和分段子頁同一個 -->
+            <button
+              v-if="values.components.length > 1"
+              type="button"
+              class="-mr-3 shrink-0"
+              :style="{ color: 'var(--icon-muted)', minHeight: 'var(--touch-min)', minWidth: 'var(--touch-min)' }"
+              :aria-label="`刪除產地 ${index + 1}`"
+              @click="removeComponent(index)"
+            >
+              <svg
+                width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" class="mx-auto"
+                fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"
+              >
+                <path d="M10 11v6" />
+                <path d="M14 11v6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                <path d="M3 6h18" />
+                <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+            </button>
+          </div>
+          <FormCard>
+            <FormRow>
+              <CountrySelect :id="`bean-component-country-${index}`" v-model="component.country_id" :fill="fillComponent(component, component.country_id, '4.5rem')" />
+            </FormRow>
+            <FormRow label="補充" :for="`bean-component-note-${index}`">
+              <AiFillValue v-bind="fillComponent(component, component.note, '8rem')">
+                <SheetText :id="`bean-component-note-${index}`" v-model="component.note" />
+              </AiFillValue>
+            </FormRow>
+          </FormCard>
+        </div>
+
+        <!-- 新增產地：只有一列的動作，膠囊形（FormCard 的 pill），--accent-text、靠左（Figma 3762:2861） -->
+        <FormCard pill>
+          <button type="button" class="component-add card-pad-x text-heading-m" @click="addComponent">新增產地</button>
+        </FormCard>
+      </template>
+    </div>
 
     <!-- 只有一列：膠囊形（FormCard 的 pill）。打成好幾行時圓角不變 -->
     <FormCard pill>
@@ -738,3 +923,15 @@ async function resolvePendingLookups(): Promise<boolean> {
     </Teleport>
   </form>
 </template>
+
+<style scoped>
+/* 新增產地（Figma 3762:2861）：一列 56px（--sheet-row-h），整列都可以點 */
+.component-add {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: var(--sheet-row-h);
+  color: var(--accent-text);
+  text-align: left;
+}
+</style>

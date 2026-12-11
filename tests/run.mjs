@@ -18,6 +18,8 @@ const suites = [
   ['unit/compare-feedback.test.ts', '比較對象與回饋句'],
   ['unit/weekly-goal.test.ts', '每週記錄目標與總覽卡片'],
   ['unit/summary.test.ts', '結算頁的第一筆紀錄與第一杯'],
+  ['unit/bean-blend.test.ts', '配方豆'],
+  ['unit/bean-type-switch.test.ts', '豆子表單：類型與辨識'],
   ['unit/rest-day.test.ts', '養豆天數的寫法'],
   ['unit/brew-card.test.ts', '紀錄卡片'],
   ['unit/form-date.test.ts', '表單膠囊上的日期與時刻'],
@@ -98,6 +100,7 @@ const suites = [
   ['db/brews.test.mjs', '分段與複製（資料庫）'],
   ['db/brew-save.test.mjs', '新增紀錄：分段失敗後再按儲存'],
   ['db/weekly-goals.test.mjs', '每週記錄目標（資料庫）'],
+  ['db/bean-blend.test.mjs', '配方豆（資料庫）'],
 ]
 
 let totalPass = 0

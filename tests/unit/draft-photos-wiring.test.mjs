@@ -16,10 +16,29 @@ export default function run() {
   r.section('豆子表單（draft:bean:new、draft:bean:{id}）')
   const form = read('components/BeanForm.vue')
   // 2026-12-10：拍豆袋辨識另外帶還沒建立的處理法與品種（pendingProcessing、pendingVariety），兩個照片標記照舊
+  // 2026-12-11：「自己切換過類型」不進暫存（utils/beanTypeSwitch.ts）；舊暫存裡的 typeTouched 還原時丟掉
   r.check(/read: \(\) => \(\{\s*\.\.\.values,\s*photo: photo\.value !== null,\s*photoRemoved: photoCleared\.value,/.test(form),
     '文字暫存帶「有照片」與「按過移除」兩個標記——只選了照片、還沒打字的表單也會被暫存')
-  r.check(/restore: \(\{ photo: hadPhoto, photoRemoved, (?:pendingProcessing, pendingVariety, )?\.\.\.data \}\) => \{[\s\S]*?if \(photoRemoved\) photoCleared\.value = true/.test(form),
+  r.check(/restore: \(\{ photo: hadPhoto, photoRemoved, (?:pendingProcessing, pendingVariety, )?(?:typeTouched: _oldTouched, )?\.\.\.data \}\) => \{[\s\S]*?if \(photoRemoved\) photoCleared\.value = true/.test(form),
     '還原時維持移除後的樣子——否則重新載入後舊照片回來，儲存時也不會刪')
+  r.check(!/typeTouched: typeTouched|typeTouched\.value =|typeState[^\n]*_oldTouched/.test(form) && !/read: \(\) => \(\{[^}]*typeState/.test(form),
+    '類型的「修正過 AI」不進暫存、不從暫存還原：辨識之前的切換不算（Roger 2026-12-11 實測）')
+  {
+    // 類型與辨識（utils/beanTypeSwitch.ts，規則的測試在 bean-type-switch.test.ts）
+    const setType = form.slice(form.indexOf('function setType('), form.indexOf('async function completeDerivedNote'))
+    r.check(/applyReadOrigins\(values, pendingLookups, origins\)\n\s*startReveal\(filled\)/.test(setType),
+      '切換類型時一律重設浮現（沒填就清空），產地卡片重新顯示時才不會重播（Roger 2026-12-11 實測）')
+    const start = form.slice(form.indexOf('function startReveal('), form.indexOf('function startReveal(') + 900)
+    r.check(/revealOrder\.value = revealOrderOf\(filled\)/.test(start) && /setTimeout\(\(\) => \{\s*revealOrder\.value = \{\}/.test(start),
+      '浮現播完就清掉標記：之後新增、刪除產地、卡片重新顯示都沒有東西可以播')
+    r.check(/v-for="\(component, index\) in values\.components" :key="componentKey\(toRaw\(component\)\)"/.test(form),
+      '產地的 key 是那一組本身，不是位置：刪掉產地 1，原本的產地 2 不重新建立、不重播')
+    r.check(/fillComponent\(component, component\.country_id,/.test(form) && /fillComponent\(component, component\.note,/.test(form) && !/fill\('components'/.test(form.slice(form.indexOf('<template>'))),
+      '產地的每一格都經過 fillComponent（這一次填進來的組、有值才播），不直接用欄位名稱 components')
+    r.check(/reveal: fieldReveal\(revealOrder\.value, field, isBeanFieldBlank\(/.test(form), '一般欄位：空白的不播')
+    r.check(/function onTypePick[\s\S]*?pickBeanType\(typeState\)/.test(form) && /if \(readBeanTypeResult\(typeState\)\) setType\(fields\.bean_type\)/.test(form),
+      '切換與辨識結果都經過 beanTypeSwitch 的規則')
+  }
   r.check(/:preview-url="photoCleared \? null :/.test(form),
     '移除後預覽不退回已上傳的那張，與儲存時的實際行為一致')
   r.check(/draftPhotos\.load\(/.test(form) && /PHOTO_NOT_RESTORED/.test(form),

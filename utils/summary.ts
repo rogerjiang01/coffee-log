@@ -3,6 +3,7 @@
 import { roastLabels, restDays, type RoastLevel } from './roast.ts'
 import { brewRatioLabel, secondsToClock, toStepInputs, totalWater, type StepRow } from './brewSteps.ts'
 import { totalsCard, type StatBrew } from './dashboard.ts'
+import { componentReadonlyRows, type BeanComponentRow } from './bean.ts'
 
 /**
  * 這是不是使用者的第一筆紀錄（不含範例紀錄）。是的話小數據列的「紀錄」寫「第一筆」，不寫「第 1 筆」。
@@ -26,6 +27,9 @@ export interface FirstCupBean {
   region: string | null
   countries: { name_zh: string } | null
   processing_methods: { name: string } | null
+  /** 配方豆（2026-12-11）：產國、產區、處理法換成每組一列「組成 N」 */
+  bean_type?: 'single_origin' | 'blend'
+  bean_components?: BeanComponentRow[] | null
 }
 
 /**
@@ -44,9 +48,15 @@ export function firstCupBean(bean: FirstCupBean | null, brewedAt: string, stats:
   const push = (label: string, value: string | null | undefined) => {
     if (value && value.trim()) rows.push({ label, value: value.trim() })
   }
-  push('產國', bean?.countries?.name_zh)
-  push('產區', bean?.region)
-  push('處理法', bean?.processing_methods?.name)
+  if (bean?.bean_type === 'blend') {
+    // 和豆子詳情同一種寫法（utils/bean.ts）：沒有組成就不列
+    for (const row of componentReadonlyRows(bean.bean_components)) push(row.label, row.value)
+  }
+  else {
+    push('產國', bean?.countries?.name_zh)
+    push('產區', bean?.region)
+    push('處理法', bean?.processing_methods?.name)
+  }
   push('烘焙度', bean?.roast_level ? roastLabels[bean.roast_level] : null)
   return {
     rows,

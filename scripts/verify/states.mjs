@@ -22,14 +22,26 @@ const PAGE_OF = {
   '/': '總覽', '/brews': '紀錄列表', '/beans': '豆子列表', '/equipment': '器材列表', '/settings': '設定', '/brews/r2': '紀錄詳情', '/beans/b1': '豆子詳情',
   '/brews/r2/summary': '結算頁', '/s/abc123': '分享頁', '/goal': '目標設定', '/beans/new': '新增豆子', '/beans/b1/edit': '編輯豆子', '/brews/new': '新增紀錄',
   '/brews/r2/edit': '編輯紀錄', '/equipment/new': '新增器材', '/equipment/e1/edit': '編輯器材',
+  '/beans/b10': '豆子詳情', '/beans/b11': '豆子詳情', '/beans/b9/edit': '編輯豆子', '/beans/b10/edit': '編輯豆子', '/beans/b11/edit': '編輯豆子',
 }
 
 // ── 拍豆袋辨識（2026-12-10，《03》§4.26）：/api/bean-photo/read 換成假的回應，不呼叫真的模型 ──
+// 2026-12-11 起回傳類型與產地清單（指示 v5）
 const READ_RESULT = {
   name: null, roaster: '山鳥咖啡', roast_date: '2026-11-01', roast_date_options: ['2026-11-01', '2026-11-08'], roast_level: 'light',
-  country_id: 'c1', region: '耶加雪菲 孔加', processing_method: { id: 'p1', name: '水洗' }, variety: { id: null, name: '74158' },
+  bean_type: 'single_origin',
+  origins: [{ country_id: 'c1', region: '耶加雪菲 孔加', processing_method: { id: 'p1', name: '水洗' }, variety: { id: null, name: '74158' }, estate: null }],
   official_notes: '茉莉花、檸檬、紅茶',
 }
+/** SPECIAL BLEND：衣索比亞（日曬）＋巴西（Fazenda Um Mundo Novo） */
+const READ_BLEND = {
+  name: 'SPECIAL BLEND', bean_type: 'blend',
+  origins: [
+    { country_id: 'c1', region: null, processing_method: { id: 'p2', name: '日曬' }, variety: null, estate: null },
+    { country_id: 'c3', region: null, processing_method: null, variety: null, estate: 'Fazenda Um Mundo Novo' },
+  ],
+}
+const pickType = (p, label) => p.locator(`[role="radiogroup"][aria-label="豆子類型"] [role="radio"]:has-text("${label}")`).click()
 const HANDWRITING = '照片含手寫文字，辨識結果可能有誤，請檢查各欄位。'
 const readError = (reason, status, message, action) => ({ status, json: { error: { reason, message, action } } })
 /** 假的辨識：'hang' 永遠不回；其他是 { status, json } */
@@ -124,6 +136,21 @@ export const STATES = [
   { page: '編輯豆子', state: '辨識錯誤 照片格式', url: '/beans/b1/edit', act: p => readFlow(p, ok(), {
     file: { name: 'photo.heic', mimeType: 'image/heic', buffer: Buffer.from('not an image') },
   }) },
+  // ── 配方豆（2026-12-11，《02》§9.2、《03》§4.27）
+  { page: '豆子詳情', state: '配方 有組成', url: '/beans/b10', hero: true },
+  { page: '豆子詳情', state: '配方 沒有組成', url: '/beans/b11', hero: true },
+  { page: '結算頁', state: '配方 第一杯', url: '/', act: summary('r9'), hero: true },
+  { page: '編輯豆子', state: '配方 有組成', url: '/beans/b10/edit' },
+  { page: '編輯豆子', state: '配方 沒有組成', url: '/beans/b11/edit' },
+  // 切換類型前後：b9 的四欄都有填（衣索比亞、博克特、水洗、藝伎）
+  { page: '編輯豆子', state: '單品 切換前', url: '/beans/b9/edit' },
+  { page: '編輯豆子', state: '切換成配方', url: '/beans/b9/edit', act: async (p) => { await pickType(p, '配方'); await p.waitForTimeout(600) } },
+  { page: '編輯豆子', state: '切回單品', url: '/beans/b9/edit', act: async (p) => { await pickType(p, '配方'); await p.waitForTimeout(400); await pickType(p, '單品') } },
+  { page: '新增豆子', state: '配方', url: '/beans/new', act: async (p) => { await pickType(p, '配方'); await click(p, 'button:has-text("新增產地")') } },
+  { page: '新增豆子', state: '辨識完成 配方', url: '/beans/new', act: p => readFlow(p, ok(READ_BLEND), { crop: 'confirm', wait: 2500 }) },
+  // 切換類型時沿用最近一次辨識的產地（Roger 2026-12-11 審 PR #4）：切過去那個類型的空白欄位用辨識的產地填
+  { page: '新增豆子', state: '辨識完成 配方 切回單品', url: '/beans/new', act: async (p) => { await readFlow(p, ok(READ_BLEND), { crop: 'confirm', wait: 2500 }); await pickType(p, '單品'); await p.waitForTimeout(2000) } },
+  { page: '新增豆子', state: '辨識完成 單品 切到配方', url: '/beans/new', act: async (p) => { await readFlow(p, ok(), { crop: 'confirm', wait: 2500 }); await pickType(p, '配方'); await p.waitForTimeout(2000) } },
   // 頁面層級的提示（分享）
   { page: '紀錄詳情', state: '提示 已複製連結', url: '/brews/r2', act: async (p) => { await openShare(p); await click(p, 'dialog[open] button:has-text("複製連結")') } },
   { page: '紀錄詳情', state: '提示 無法複製', url: '/brews/r2', act: async (p) => {

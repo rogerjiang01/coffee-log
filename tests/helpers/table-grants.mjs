@@ -44,4 +44,6 @@ export const TABLE_GRANTS = {
   brew_share_events:  { service_role: ALL },
   // 每週記錄目標：修改歷程，只讀與新增自己的列，不改不刪（《01》§15）
   weekly_goals:       { authenticated: ['select', 'insert'] },
+  // 配方豆的組成：編輯是整份刪掉再新增，不用 update（《01》§3.4.1）
+  bean_components:    { authenticated: ['select', 'insert', 'delete'] },
 }

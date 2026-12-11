@@ -53,7 +53,7 @@ const SYSTEM = {
     { id: 'm2', name: '五段式 Rao Spin', user_id: null, default_ratio: 16, step_template: [] },
   ],
   flavor_tags: [{ id: 'f1', name: '柑橘', aliases: [], user_id: null, category: 'fruity' }, { id: 'f2', name: '莓果', aliases: [], user_id: null, category: 'fruity' }],
-  countries: [{ id: 'c1', name_zh: '衣索比亞', name_en: 'Ethiopia', iso_code: 'ET', continent: 'africa' }, { id: 'c2', name_zh: '肯亞', name_en: 'Kenya', iso_code: 'KE', continent: 'africa' }],
+  countries: [{ id: 'c1', name_zh: '衣索比亞', name_en: 'Ethiopia', iso_code: 'ET', continent: 'africa' }, { id: 'c2', name_zh: '肯亞', name_en: 'Kenya', iso_code: 'KE', continent: 'africa' }, { id: 'c3', name_zh: '巴西', name_en: 'Brazil', iso_code: 'BR', continent: 'south_america' }],
   processing_methods: [{ id: 'p1', name: '水洗', user_id: null }, { id: 'p2', name: '日曬', user_id: null }],
   varieties: [{ id: 'v1', name: '藝伎', user_id: null }],
 }
@@ -77,6 +77,19 @@ function mainData() {
   // 比較列很多的兩筆：同一支豆子、都是 5 段、能比的欄位都不同
   const B9 = bean('b9', '巴拿馬 翡翠莊園 藝伎', 'light', 'u/b9.webp', {
     roaster: '山鳥咖啡', region: '博克特', official_notes: '茉莉花、佛手柑、蜂蜜', countries: { name_zh: '衣索比亞' }, processing_methods: { name: '水洗' }, varieties: { name: '藝伎' },
+    // 編輯頁讀的是 id（切換類型前後的截圖用這一支：四欄都有填）
+    bean_type: 'single_origin', country_id: 'c1', processing_method_id: 'p1', variety_id: 'v1', bean_components: [],
+  })
+  // 2026-12-11 配方豆：有組成（SPECIAL BLEND，和 Figma 3740:2337 同一組內容）、沒有組成
+  const B10 = bean('b10', 'SPECIAL BLEND', 'medium', 'u/b10.webp', {
+    roaster: '山鳥咖啡', region: null, official_notes: null, countries: null, processing_methods: null, varieties: null, bean_type: 'blend',
+    bean_components: [
+      { component_index: 1, country_id: 'c1', note: '日曬', countries: { name_zh: '衣索比亞' } },
+      { component_index: 2, country_id: 'c3', note: 'Fazenda Um Mundo Novo', countries: { name_zh: '巴西' } },
+    ],
+  })
+  const B11 = bean('b11', '老虎配方', 'medium', null, {
+    roaster: '山鳥咖啡', region: null, official_notes: null, countries: null, processing_methods: null, varieties: null, bean_type: 'blend', bean_components: [],
   })
   const EQUIP = [
     { id: 'e1', user_id: uid, catalog_id: 'k1', type: 'grinder', custom_name: null, is_default: true, is_sample: false, note: null, equipment_catalog: CATALOG[0] },
@@ -99,6 +112,8 @@ function mainData() {
     brew('2026-11-20T23:59:00Z', B3, { rating: null, dose: 20.5, grind_setting: 8.5, is_favorite: true }),
     brew('2026-11-18T02:00:00Z', B4, { rating: 2, water_temp: null, grind_setting: null, total_time: null }),
     brew('2026-11-15T04:00:00Z', null, { rating: 5 }),
+    // 配方豆的第一杯（結算頁的「這支豆子」）：去年的紀錄，不影響本週、本月與上一杯
+    brew('2025-06-01T01:00:00Z', B10, { id: 'r9', rating: 4, copied_from_brew_id: null }),
   ]
   const water = { r1: 288, r2: 288, r3: 225, r4: 320, r6: 300 }
   const STEPS = Object.entries(water).flatMap(([id, w]) => [[1, 40], [2, Math.round(w * 0.6)], [3, w]].map(([i, c]) => ({ brew_id: id, step_index: i, cumulative_water: c, hold_seconds: null, step_type: i === 1 ? 'bloom' : 'pour', note: null })))
@@ -116,7 +131,7 @@ function mainData() {
     p.water.forEach((w, i) => STEPS.push({ brew_id: id, step_index: i + 1, cumulative_water: w, hold_seconds: p.hold[i] ?? null, step_type: i === 0 ? 'bloom' : 'pour', note: null }))
   }
   return {
-    beans: [B1, B2, B3, B4, B5, B6, B7, B8, B9], brews: BREWS, brew_steps: STEPS, user_equipment: EQUIP,
+    beans: [B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11], brews: BREWS, brew_steps: STEPS, user_equipment: EQUIP,
     weekly_goals: [{ id: 'g1', user_id: uid, cups: 5, created_at: '2026-11-01T00:00:00Z' }], profiles: [{ id: uid }],
   }
 }

@@ -76,8 +76,8 @@ for (const group of groups) {
   console.log(`${head}
   豆名　${f.name ?? '—'}｜咖啡店名　${f.roaster ?? '—'}
   烘焙日期　${f.roast_date ?? '—'}${f.roast_date_options.length > 1 ? `（選項：${f.roast_date_options.join('、')}）` : ''}｜烘焙度　${f.roast_level ?? '—'}
-  產國　${names.country[f.country_id] ?? '—'}｜產區　${f.region ?? '—'}
-  處理法　${pick(f.processing_method)}｜品種　${pick(f.variety)}
+  類型　${f.bean_type === 'blend' ? '配方' : '單品'}｜產地 ${f.origins.length} 組
+${f.origins.map((o, i) => `  產地 ${i + 1}　產國 ${names.country[o.country_id] ?? '—'}｜產區 ${o.region ?? '—'}｜處理法 ${pick(o.processing_method)}｜品種 ${pick(o.variety)}｜莊園 ${o.estate ?? '—'}`).join('\n') || '  產地　—'}
   官方風味描述　${f.official_notes ?? '—'}
   提示　${result.body.warning ?? '—'}
 `)

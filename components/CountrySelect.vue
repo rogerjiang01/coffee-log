@@ -23,6 +23,8 @@ const props = defineProps<{
   modelValue: string | null
   /** 拍豆袋辨識的佔位橫條與結果浮現（AiFillValue 的 props，《03》§4.26）。沒給就是平常的樣子 */
   fill?: Record<string, unknown>
+  /** 觸發按鈕的 id（標籤對應用）。配方的組成一頁有好幾個產國，各給一個（2026-12-11） */
+  id?: string
 }>()
 const emit = defineEmits<{ 'update:modelValue': [string | null] }>()
 
@@ -126,10 +128,10 @@ const optionStyle = { minHeight: 'var(--touch-min)' }
          下拉開著的時候膠囊的文字換成強調色（Figma 的 dropdown_input） -->
     <!-- 裡面有膠囊：65px 的列（《03》§4.1） -->
     <div class="sheet-row sheet-row--tall">
-      <label class="sheet-label" for="bean-country">產國</label>
+      <label class="sheet-label" :for="id ?? 'bean-country'">產國</label>
       <AiFillValue v-bind="fill">
         <button
-          id="bean-country"
+          :id="id ?? 'bean-country'"
           ref="trigger"
           type="button"
           role="combobox"

@@ -9,7 +9,20 @@
 
 import { restDayLabel, restDays } from './roast.ts'
 
+/**
+ * 豆子的類型（2026-12-11，《01》§3.4.1）：單品或配方，預設單品。
+ * 單品有產國、產區、處理法、品種四欄；配方沒有這四欄，改成組成（BeanComponentValue），0 到多組
+ */
+export type BeanType = 'single_origin' | 'blend'
+
+/** 配方的一組：產國（查 countries）＋補充（自由文字）。不記比例 */
+export interface BeanComponentValue {
+  country_id: string | null
+  note: string
+}
+
 export interface BeanFormValues {
+  bean_type: BeanType
   name: string
   roaster: string
   roast_date: string
@@ -19,6 +32,80 @@ export interface BeanFormValues {
   processing_method_id: string | null
   variety_id: string | null
   official_notes: string
+  /**
+   * 配方的組成。**切換類型時不清空**：單品的四欄與組成同時留在表單裡，
+   * 切回單品就是切換前的內容；按下儲存時才只存當下選的類型（beanTypeColumns、componentInsertRows）
+   */
+  components: BeanComponentValue[]
+}
+
+export const emptyComponent = (): BeanComponentValue => ({ country_id: null, note: '' })
+
+/** 產國和補充只要有一個有填，那一組就存；兩個都空就不存（《01》§3.4.1） */
+export const hasComponentContent = (c: BeanComponentValue) => c.country_id !== null || !!c.note.trim()
+
+/**
+ * 從單品切到配方時的組成 1（Roger 2026-12-11）：產國放進產國，產區、處理法、品種用空格合併成補充。
+ * 處理法、品種是名稱（表單裡存的是 id，名稱由呼叫端查好）。全部都空時是一組空的
+ */
+export function singleToComponent(
+  values: Pick<BeanFormValues, 'country_id' | 'region'>,
+  names: { processing: string | null, variety: string | null },
+): BeanComponentValue {
+  const note = [values.region, names.processing, names.variety]
+    .map(part => part?.trim() ?? '')
+    .filter(Boolean)
+    .join(' ')
+  return { country_id: values.country_id, note }
+}
+
+/**
+ * 儲存時 beans 上和類型有關的欄位：存成配方時單品的四欄一律是空值（資料庫有 check 擋住）。
+ * 空字串一律轉 null，和其他欄位一樣
+ */
+export function beanTypeColumns(values: BeanFormValues) {
+  const blend = values.bean_type === 'blend'
+  return {
+    bean_type: values.bean_type,
+    country_id: blend ? null : values.country_id,
+    region: blend ? null : (values.region.trim() || null),
+    processing_method_id: blend ? null : values.processing_method_id,
+    variety_id: blend ? null : values.variety_id,
+  }
+}
+
+/**
+ * 要寫進 bean_components 的列。單品沒有組成（回空陣列：存成單品時刪掉這支豆子的組成）；
+ * 配方只存有內容的組，第幾組照畫面上剩下的順序重新從 1 編
+ */
+export function componentInsertRows(beanId: string, userId: string, values: BeanFormValues) {
+  if (values.bean_type !== 'blend') return []
+  return values.components.filter(hasComponentContent).map((c, i) => ({
+    bean_id: beanId,
+    user_id: userId,
+    component_index: i + 1,
+    country_id: c.country_id,
+    note: c.note.trim() || null,
+  }))
+}
+
+/** 讀回來的組成（bean_components 加上產國名稱） */
+export interface BeanComponentRow {
+  component_index: number
+  note: string | null
+  countries: { name_zh: string } | null
+}
+
+/**
+ * 豆子詳情、結算頁的唯讀列（2026-12-11）：每組一列，標籤「產地 1」「產地 2」（2026-12-11 第二版，原本是「組成 N」），值是「產國 補充」（例如「衣索比亞 日曬」）。
+ * 沒有內容的組不列；編號照列出來的順序
+ */
+export function componentReadonlyRows(rows: readonly BeanComponentRow[] | null | undefined): { label: string, value: string }[] {
+  return [...(rows ?? [])]
+    .sort((a, b) => a.component_index - b.component_index)
+    .map(row => [row.countries?.name_zh, row.note].map(part => part?.trim() ?? '').filter(Boolean).join(' '))
+    .filter(Boolean)
+    .map((value, i) => ({ label: `產地 ${i + 1}`, value }))
 }
 
 /**
