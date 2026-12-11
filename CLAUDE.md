@@ -120,6 +120,7 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 開發伺服器在記憶體不足時會卡住，畫面上還有開發工具的膠囊。資料是假 Supabase（`fake-supabase.mjs`，**不連正式庫**），
 四組資料用登入的使用者切換：`main`（一般）、`hero`（主圖的對比量測）、`sample`（新使用者，只有範例）、`empty`（完全沒有資料）。
 瀏覽器往本機以外的請求一律擋下；Google Fonts 由本機的快取供應（`tmp-screenshots/.cache/fonts/`，第一次下載，之後離線也跑得動、字型每次一樣）。一次只起一個 preview、一個瀏覽器，這幾支工具**不要同時跑**（同一個 port）。
+**跑的期間也不要 `nuxt build`**：建置會換掉 preview 正在用的 `.output/`，頁面的 JS 一律 500（2026-12-10 雲端 shots 有 26 個狀態因此沒過）。`startEnv` 開始前會拿鎖（`scripts/verify/lock.mjs`，`tmp-screenshots/.verify.lock`），另一支還在跑就停下；手動 build 不經過鎖，shots 會把那之後的狀態標成「建置被換掉」。preview 的輸出（SSR 的錯誤堆疊）在 `tmp-screenshots/verify-preview.log`。
 
 | 指令 | 量什麼 | 什麼時候跑 | 一輪多久 |
 |---|---|---|---|

@@ -21,6 +21,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startFakeSupabase } from './fake-supabase.mjs'
+import { acquireLock, buildStamp } from './lock.mjs'
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 export const SB_PORT = 54332
@@ -28,6 +29,11 @@ export const APP_PORT = 3114
 export const APP = `http://localhost:${APP_PORT}`
 export const SB = `http://127.0.0.1:${SB_PORT}`
 const COOKIE = 'sb-127-auth-token'
+/** preview 的 stdout 與 stderr。每次起 preview 時清空 */
+export const PREVIEW_LOG = path.join(ROOT, 'tmp-screenshots/verify-preview.log')
+/** 驗證工具的鎖：一次只能有一支在跑（lock.mjs） */
+export const LOCK = path.join(ROOT, 'tmp-screenshots/.verify.lock')
+const NITRO_JSON = path.join(ROOT, '.output/nitro.json')
 export const ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com']
 const FONT_CACHE = path.join(ROOT, 'tmp-screenshots/.cache/fonts')
@@ -116,18 +122,29 @@ async function waitFor(url, ms, alive) {
  * now：假資料從這個時間起算（shots 傳固定的時間）
  */
 export async function startEnv({ argv = process.argv, now } = {}) {
-  build(parseArgs(argv))
+  // 先拿鎖再建置：建置本身就會換掉另一支正在用的 .output/（見 lock.mjs）
+  fs.mkdirSync(path.dirname(LOCK), { recursive: true })
+  const release = acquireLock(LOCK)
+  process.on('exit', release)
+  try { build(parseArgs(argv)) }
+  catch (e) { release(); throw e }
+  const stamp = buildStamp(NITRO_JSON)
   const fake = await startFakeSupabase(SB_PORT, { now })
+  // 伺服器的輸出（SSR 出錯時的堆疊）寫進檔案：頁面上只看得到 500，原因只在這裡
+  fs.mkdirSync(path.dirname(PREVIEW_LOG), { recursive: true })
+  const log = fs.openSync(PREVIEW_LOG, 'w')
   const preview = spawn('pnpm', ['exec', 'nuxt', 'preview', '--port', String(APP_PORT)], {
-    cwd: ROOT, stdio: 'ignore', detached: true,
+    cwd: ROOT, stdio: ['ignore', log, log], detached: true,
     env: { ...process.env, NUXT_PUBLIC_SUPABASE_URL: SB, NUXT_PUBLIC_SUPABASE_KEY: 'fake', NUXT_PUBLIC_SUPABASE_COOKIE_PREFIX: COOKIE },
   })
   let running = true
   preview.on('exit', () => { running = false })
-  const stop = () => { try { process.kill(-preview.pid) } catch {} fake.server.close() }
+  const stop = () => { try { process.kill(-preview.pid) } catch {} fake.server.close(); release() }
   process.on('SIGINT', () => { stop(); process.exit(130) })
   try { await waitFor(`${APP}/login`, 60_000, () => running) }
   catch (e) { stop(); throw e }
+  /** preview 起來之後 .output/ 被換掉了（手動的 nuxt build 不經過鎖）：之後的 500 不是頁面的問題 */
+  const outputChanged = () => buildStamp(NITRO_JSON) !== stamp
 
   /**
    * 一個瀏覽器 context：登入成 user（false 是沒有登入）、時區台北、擋掉往外的請求。
@@ -149,7 +166,7 @@ export async function startEnv({ argv = process.argv, now } = {}) {
   /** 登入成 user 的 cookie（不經過 Playwright 的工具用，例如 ios-scroll 的 WKWebView） */
   const cookie = (user = 'main') => ({ name: COOKIE, value: fake.cookieFor(user), domain: 'localhost', path: '/' })
 
-  return { data: fake.data, context, cookie, stop, setShareMode: mode => fetch(`${SB}/__mode?share=${mode}`) }
+  return { data: fake.data, context, cookie, stop, outputChanged, setShareMode: mode => fetch(`${SB}/__mode?share=${mode}`) }
 }
 
 /**

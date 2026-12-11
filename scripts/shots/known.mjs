@@ -12,5 +12,9 @@ export const KNOWN = [
     check: 'console 錯誤', match: /^登入 帳密錯誤 (390|320)：Failed to load resource: the server responded with a status of 400/, count: 2,
     date: '2026-12-02', spec: '《03》§5.3 錯誤訊息', reason: '這個狀態讓登入回 400（帳號或密碼錯誤），截的就是那一則錯誤',
   },
+  {
+    check: 'console 錯誤', match: /^(?:新增|編輯)豆子 辨識錯誤 (?:未偵測到豆袋|服務暫時無法使用|無法辨識文字) (390|320)：Failed to load resource: the server responded with a status of (422|503)/, count: 6,
+    date: '2026-12-10', spec: '《03》§4.26 拍豆袋辨識的錯誤', reason: '這三個狀態讓假的辨識 API 回 422／503，截的就是那一則錯誤與按鈕',
+  },
 ]
 

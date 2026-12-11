@@ -47,6 +47,9 @@ const values = reactive<BeanFormValues>(initialValues())
 
 const photo = ref<CompressedImage | null>(null)
 const photoCleared = ref(false)
+/** 拍豆袋辨識讀到、對不上現有選項的處理法與品種：儲存時才建立（下面「拍豆袋辨識」） */
+const pendingLookups = reactive<PendingLookups>({ processing: null, variety: null })
+const resolving = ref(false)
 const nameError = ref('')
 // 欄位層級的錯誤留在該欄位下方，但按鈕正下方也要有一則總結：
 // 長表單上使用者的視線在按鈕附近，只在上方顯示會讓人以為沒反應。
@@ -91,7 +94,7 @@ const roastOptions: { value: RoastLevel; label: string }[] = (
 // 膠囊上的文字（SelectField）：沒選時是 null，膠囊寫「選填」
 const roastLabel = computed(() => values.roast_level ? roastLabels[values.roast_level] : null)
 
-function submit() {
+async function submit() {
   // 錯誤訊息只在送出時顯示，不在輸入過程中即時跳出（《03》§4.1）
   nameError.value = values.name.trim() ? '' : '豆名尚未填寫'
   if (nameError.value) {
@@ -99,6 +102,11 @@ function submit() {
     return
   }
   summaryError.value = ''
+  if (resolving.value) return
+  resolving.value = true
+  const resolved = await resolvePendingLookups()
+  resolving.value = false
+  if (!resolved) return
   emit('submit', {
     values: { ...values, name: values.name.trim() },
     photo: photo.value,
@@ -120,7 +128,13 @@ function submit() {
 // 不另外記的話，重新載入後舊照片會回來、儲存時也不會刪——
 // 使用者以為移除了，實際上沒有。
 
-type BeanDraft = BeanFormValues & { photo?: boolean, photoRemoved?: boolean }
+type BeanDraft = BeanFormValues & {
+  photo?: boolean
+  photoRemoved?: boolean
+  /** 拍豆袋辨識讀到、還沒建立的處理法與品種（儲存時才建立） */
+  pendingProcessing?: string | null
+  pendingVariety?: string | null
+}
 
 const BEAN_REFERENCE_FIELDS = ['country_id', 'processing_method_id', 'variety_id']
 const draftNote = ref('')
@@ -192,9 +206,17 @@ async function sanitizeDraft(incoming: BeanDraft): Promise<BeanDraft> {
 const storageKey = useScopedDraftKey(props.draftKey)
 const draft = storageKey
   ? useFormDraft<BeanDraft>(storageKey, {
-      read: () => ({ ...values, photo: photo.value !== null, photoRemoved: photoCleared.value }),
-      restore: ({ photo: hadPhoto, photoRemoved, ...data }) => {
+      read: () => ({
+        ...values,
+        photo: photo.value !== null,
+        photoRemoved: photoCleared.value,
+        pendingProcessing: pendingLookups.processing,
+        pendingVariety: pendingLookups.variety,
+      }),
+      restore: ({ photo: hadPhoto, photoRemoved, pendingProcessing, pendingVariety, ...data }) => {
         Object.assign(values, data)
+        pendingLookups.processing = pendingProcessing ?? null
+        pendingLookups.variety = pendingVariety ?? null
         // 兩者互斥：移除後再選一張，photoCleared 就回到 false
         if (photoRemoved) photoCleared.value = true
         else if (hadPhoto) void restorePhoto(storageKey)
@@ -203,6 +225,7 @@ const draft = storageKey
         Object.assign(values, initialValues())
         draftNote.value = ''
         resetPhoto()
+        resetRead()
       },
       // 儲存成功、重新開始、全部清除都走這裡：照片與文字一起刪
       onClear: () => {
@@ -227,11 +250,250 @@ if (storageKey) {
 // 儲存成功後由頁面呼叫
 defineExpose({ clearDraft: () => draft?.clear() })
 
+// ── 拍豆袋辨識（V2，2026-12-10；《02》§9.1、《03》§4.26）──────────────────
+// 狀態依「有沒有封面」決定，不分新增或編輯：
+//   沒有封面：照片框裡只有一顆「拍攝照片並進行影像辨識」。選好照片後，裁切封面和辨識同時開始（辨識用原圖）
+//   已有封面：照片下方另一顆「拍攝照片以填寫空白欄位」：照片只拿來辨識，不保存、不裁切。
+//             沒有空白欄位、或累計 4 張之後不顯示
+// 結果只填空白的欄位（utils/beanPhotoFill.ts）；辨識進行中使用者自己填了的欄位不覆蓋。
+
+const supabaseUserId = useCurrentUserId()
+const cache = useQueryCache()
+
+const photoField = ref<{ crop: (file: File) => void } | null>(null)
+const formEl = ref<HTMLElement | null>(null)
+// 浮動列的 teleport 目標（tests/unit/portal.test.mjs）
+const portalTarget = usePortalTarget(formEl)
+const readInput = ref<HTMLInputElement | null>(null)
+/** 這一次選的照片要不要同時當封面 */
+const readMode = ref<'cover' | 'fill'>('fill')
+const reading = ref(false)
+/** 超過 10 秒：浮動列問要不要取消 */
+const readSlow = ref(false)
+const readFailure = ref<BeanReadFailure | null>(null)
+/** 手寫提示。不擋操作，存檔後消失（離開這一頁） */
+const readWarning = ref('')
+/** 這張表單累計送去辨識的照片數 */
+const readCount = ref(0)
+/** 這一次開始辨識時是空白的欄位：只有它們顯示佔位橫條 */
+const readTargets = ref<ReadonlySet<BeanReadField>>(new Set())
+/** 結果浮現的順序（由上而下）與第幾次 */
+const revealOrder = ref<Partial<Record<BeanReadField, number>>>({})
+const revealRun = ref(0)
+/** 讀到兩個以上的烘焙日期：烘焙日期的選單 */
+const roastDateOptions = ref<string[]>([])
+
+/** 上一次送出的照片（壓縮過的）：「重試」用同一張 */
+let lastReadPhoto: Blob | null = null
+let readController: AbortController | null = null
+let slowTimer: ReturnType<typeof setTimeout> | undefined
+
+const hasCover = computed(() => photo.value !== null || (!photoCleared.value && !!(restoredPhotoUrl.value ?? props.photoUrl)))
+const blankCount = computed(() => beanBlankFields(values, pendingLookups).length)
+const canReadMore = computed(() => readCount.value < MAX_READ_PHOTOS && blankCount.value > 0)
+/** 照片框裡的辨識按鈕（沒有封面） */
+const showCoverRead = computed(() => !hasCover.value && (reading.value || canReadMore.value))
+/** 照片下方的辨識按鈕（已有封面） */
+const showFillRead = computed(() => hasCover.value && (reading.value || canReadMore.value))
+
+function openReadPicker(mode: 'cover' | 'fill') {
+  readMode.value = mode
+  readInput.value?.click()
+}
+
+async function onReadPick(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  // 同一張再選一次時 change 才會再觸發
+  input.value = ''
+  if (!file) return
+  if (readMode.value === 'cover') photoField.value?.crop(file)
+  readFailure.value = null
+  let image: Blob
+  try {
+    // 和封面同一套壓縮（長邊 1600、0.8、WebP，Safari 是 JPEG）：壓得更小的話手寫會讀錯（/bean-photo-api.md）
+    image = (await compressBeanPhoto(file)).blob
+  }
+  catch {
+    // 瀏覽器解不開的格式（例如不是 Safari 的 HEIC）
+    readFailure.value = beanReadFailure('unsupported_photo')
+    return
+  }
+  readCount.value++
+  lastReadPhoto = image
+  void runRead(image)
+}
+
+function stopReading() {
+  clearTimeout(slowTimer)
+  reading.value = false
+  readSlow.value = false
+  readTargets.value = new Set()
+  readController = null
+}
+
+async function runRead(image: Blob) {
+  readFailure.value = null
+  // 送出前就判斷離線，不等逾時（Roger 2026-12-10）
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    readFailure.value = beanReadFailure('offline')
+    return
+  }
+  readController?.abort()
+  const mine = new AbortController()
+  readController = mine
+  reading.value = true
+  readSlow.value = false
+  readTargets.value = new Set(beanBlankFields(values, pendingLookups))
+  clearTimeout(slowTimer)
+  slowTimer = setTimeout(() => { if (readController === mine) readSlow.value = true }, READ_SLOW_MS)
+  try {
+    const body = new FormData()
+    body.append('photos', image, image.type === 'image/webp' ? 'photo.webp' : 'photo.jpg')
+    const response = await fetch('/api/bean-photo/read', { method: 'POST', body, signal: mine.signal, credentials: 'same-origin' })
+    const json: unknown = await response.json().catch(() => null)
+    if (mine.signal.aborted) return
+    if (!response.ok) {
+      readFailure.value = beanReadFailureFromResponse(response.status, json)
+      return
+    }
+    const parsed = parseReadSuccess(json)
+    if (!parsed) {
+      readFailure.value = beanReadFailure('service_unavailable')
+      return
+    }
+    showReadResult(parsed.fields, parsed.warning)
+  }
+  catch {
+    if (mine.signal.aborted) return
+    readFailure.value = beanReadFailure(navigator.onLine === false ? 'offline' : 'service_unavailable')
+  }
+  finally {
+    if (readController === mine) stopReading()
+  }
+}
+
+function showReadResult(fields: BeanReadFields, warning: string | null) {
+  const filled = applyReadFields(values, pendingLookups, fields)
+  if (filled.includes('roast_date') && fields.roast_date_options.length >= 2) roastDateOptions.value = fields.roast_date_options
+  revealOrder.value = Object.fromEntries(filled.map((field, i) => [field, i]))
+  revealRun.value++
+  if (warning) readWarning.value = warning
+}
+
+/** 取消辨識：欄位回到空白（結果不會再填進來），照片保留 */
+function cancelRead() {
+  readController?.abort()
+  stopReading()
+}
+
+function onReadAction() {
+  const action = readFailure.value?.action
+  if (action === 'retry' && lastReadPhoto) void runRead(lastReadPhoto)
+  else if (action === 'retake') openReadPicker(hasCover.value ? 'fill' : 'cover')
+}
+/** 「重新拍攝」也是再送一張照片：累計 4 張之後不配 */
+const readActionLabel = computed(() => {
+  const failure = readFailure.value
+  if (!failure?.actionLabel) return null
+  if (failure.action === 'retry' && !lastReadPhoto) return null
+  if (failure.action === 'retake' && readCount.value >= MAX_READ_PHOTOS) return null
+  return failure.actionLabel
+})
+
+function resetRead() {
+  cancelRead()
+  readFailure.value = null
+  readWarning.value = ''
+  revealOrder.value = {}
+  roastDateOptions.value = []
+  pendingLookups.processing = null
+  pendingLookups.variety = null
+}
+
+onBeforeUnmount(() => {
+  readController?.abort()
+  clearTimeout(slowTimer)
+})
+
+/** AiFillValue 的 props：這一欄的佔位橫條與結果浮現 */
+function fill(field: BeanReadField, barWidth: string, barHeight?: string) {
+  return {
+    loading: reading.value && readTargets.value.has(field) && isBeanFieldBlank(field, values, pendingLookups),
+    reveal: revealOrder.value[field] ?? null,
+    run: revealRun.value,
+    barWidth,
+    barHeight,
+  }
+}
+
+// ── 烘焙日期的選單：讀到兩個以上的日期時 ──
+const OTHER_DATE = '__other'
+const roastDateChoiceList = computed(() => roastDateChoices(roastDateOptions.value, values.roast_date))
+const otherDateInput = ref<HTMLInputElement | null>(null)
+
+function onRoastDateChoice(event: Event) {
+  const select = event.target as HTMLSelectElement
+  if (select.value !== OTHER_DATE) {
+    values.roast_date = select.value
+    return
+  }
+  // 「選擇其他日期…」：選單回到目前的值，開原生的日期選擇器
+  select.value = values.roast_date
+  const input = otherDateInput.value
+  if (!input) return
+  input.value = values.roast_date
+  try {
+    input.showPicker()
+  }
+  catch {
+    input.focus()
+    input.click()
+  }
+}
+
+// ── 儲存時才建立對不上現有選項的處理法、品種 ──
+const LOOKUPS = [
+  { key: 'processing', table: 'processing_methods', idField: 'processing_method_id' },
+  { key: 'variety', table: 'varieties', idField: 'variety_id' },
+] as const
+
+async function resolvePendingLookups(): Promise<boolean> {
+  for (const { key, table, idField } of LOOKUPS) {
+    const name = pendingLookups[key]?.trim()
+    if (!name || values[idField]) continue
+    if (!supabaseUserId.value) {
+      summaryError.value = SESSION_EXPIRED
+      return false
+    }
+    // 已經有同名的（系統內建或自己建過的）就用那一筆，不建第二筆
+    const found = await supabase.from(table).select('id').eq('name', name).limit(1)
+    let id = ((found.data ?? []) as unknown as { id: string }[])[0]?.id
+    if (!id) {
+      const { data: created, error: createError } = await supabase
+        .from(table)
+        .insert({ name, user_id: supabaseUserId.value } as never)
+        .select('id')
+        .single()
+      const createdId = (created as unknown as { id: string } | null)?.id
+      if (createError || !createdId) {
+        summaryError.value = `沒有儲存：新增「${name}」失敗：${errorText(createError)}`
+        return false
+      }
+      id = createdId
+      cache.invalidateAfter({ kind: 'lookup', table })
+    }
+    values[idField] = id
+    pendingLookups[key] = null
+  }
+  return true
+}
+
 
 </script>
 
 <template>
-  <form novalidate @submit.prevent="submit">
+  <form ref="formEl" novalidate @submit.prevent="submit">
     <DraftBanner
       v-if="draft?.recovered.value"
       :note="draftNote"
@@ -257,11 +519,51 @@ defineExpose({ clearDraft: () => draft?.clear() })
          塞進卡片會變成框中框。 -->
     <!-- 按了「移除」就不再退回已上傳的那張：儲存時它會被刪掉，預覽要與之一致 -->
     <PhotoField
+      ref="photoField"
       :key="photoFieldKey"
       :preview-url="photoCleared ? null : (restoredPhotoUrl ?? photoUrl ?? null)"
       :notice="photoNotice"
       @picked="onPhotoPicked"
-    />
+    >
+      <!-- 沒有封面：照片框裡只有辨識按鈕（Figma D）。選好照片後裁切封面和辨識同時開始 -->
+      <template v-if="showCoverRead" #empty>
+        <PhotoReadButton inset :busy="reading" @click="openReadPicker('cover')">
+          {{ reading ? '辨識中' : '拍攝照片並進行影像辨識' }}
+        </PhotoReadButton>
+      </template>
+    </PhotoField>
+
+    <!-- 辨識用的檔案輸入（封面有自己的，在 PhotoField 裡）。tabindex -1 的理由同 PhotoField -->
+    <input
+      ref="readInput"
+      type="file"
+      accept="image/*"
+      class="sr-only"
+      tabindex="-1"
+      aria-hidden="true"
+      @change="onReadPick"
+    >
+
+    <!-- 已有封面：另一顆按鈕，照片只拿來辨識、不保存（Figma A、B、C）。
+         錯誤與手寫提示都在辨識按鈕下方（沒有封面時在照片框下方） -->
+    <div
+      v-if="showFillRead || readFailure || readWarning"
+      class="flex flex-col gap-3"
+      :style="{ marginTop: 'var(--gap-group)' }"
+    >
+      <PhotoReadButton v-if="showFillRead" :busy="reading" @click="openReadPicker('fill')">
+        {{ reading ? '辨識中' : '拍攝照片以填寫空白欄位' }}
+      </PhotoReadButton>
+      <!-- 錯誤：文字加右側一個按鈕（重試／重新拍攝）。圖示和第一行對齊，訊息換行時不會被擠到圖示下面 -->
+      <div v-if="readFailure" class="flex items-center gap-3">
+        <p role="alert" class="flex min-w-0 flex-1 items-start gap-2 text-sm" :style="{ color: 'var(--danger)' }">
+          <AlertIcon :size="14" class="mt-1" :style="{ color: 'var(--danger-icon)' }" />
+          <span class="min-w-0">{{ readFailure.message }}</span>
+        </p>
+        <AppButton v-if="readActionLabel" variant="outline" @click="onReadAction">{{ readActionLabel }}</AppButton>
+      </div>
+      <FormNote v-if="readWarning" tone="notice">{{ readWarning }}</FormNote>
+    </div>
 
     <!-- 卡片的分組（Figma 沒有畫這張表單，照記錄表單的做法與 iOS inset grouped 列表的慣例分）：
          這支豆子是誰／烘焙／產地與處理／官方風味描述。卡片之間 --gap-group。
@@ -274,14 +576,18 @@ defineExpose({ clearDraft: () => draft?.clear() })
         <div class="sheet-row">
           <label class="sheet-label" for="bean-name">豆名<span :style="{ color: 'var(--danger)' }" aria-hidden="true">*</span><span class="sr-only">必填</span><AlertIcon v-if="nameError" class="sheet-label-alert" /></label>
           <div class="sheet-value">
-            <SheetText id="bean-name" v-model="values.name" placeholder="輸入豆名" />
+            <AiFillValue v-bind="fill('name', '8rem')">
+              <SheetText id="bean-name" v-model="values.name" placeholder="輸入豆名" />
+            </AiFillValue>
           </div>
         </div>
       </FormRow>
       <FormNote v-if="nameError" tone="error">{{ nameError }}</FormNote>
 
       <FormRow label="咖啡店名" for="bean-roaster">
-        <SheetText id="bean-roaster" v-model="values.roaster" />
+        <AiFillValue v-bind="fill('roaster', '7rem')">
+          <SheetText id="bean-roaster" v-model="values.roaster" />
+        </AiFillValue>
       </FormRow>
 
     </FormCard>
@@ -290,36 +596,59 @@ defineExpose({ clearDraft: () => draft?.clear() })
       <FormRow label="烘焙日期" for="bean-roast-date" tall>
         <!-- 膠囊上的字自己寫（utils/formDate.ts）：沒填是「選填」（iOS 的空日期什麼都不畫），
              填了是 YYYY/MM/DD，寬度貼合文字。原生的日期透明蓋在上面，點了照樣開系統的選擇器 -->
-        <SelectField class="select-field--nowrap" :text="pillDate(values.roast_date) ?? '選填'" :empty="!pillDate(values.roast_date)">
-          <input
-            id="bean-roast-date"
-            v-model="values.roast_date"
-            type="date"
-          >
-        </SelectField>
+        <AiFillValue v-bind="fill('roast_date', '7rem')">
+          <!-- 拍豆袋辨識讀到兩個以上的日期：原生的選單列出讀到的日期，最後一項「選擇其他日期…」開原生的日期選擇器（《02》§9.1） -->
+          <SelectField class="select-field--nowrap" :text="pillDate(values.roast_date) ?? '選填'" :empty="!pillDate(values.roast_date)" v-if="roastDateChoiceList.length">
+            <select id="bean-roast-date" :value="values.roast_date" @change="onRoastDateChoice">
+              <option v-if="!values.roast_date" value="" disabled>選填</option>
+              <option v-for="date in roastDateChoiceList" :key="date" :value="date">{{ pillDate(date) }}</option>
+              <option :value="OTHER_DATE">選擇其他日期…</option>
+            </select>
+          </SelectField>
+          <SelectField class="select-field--nowrap" :text="pillDate(values.roast_date) ?? '選填'" :empty="!pillDate(values.roast_date)" v-else>
+            <input
+              id="bean-roast-date"
+              v-model="values.roast_date"
+              type="date"
+            >
+          </SelectField>
+        </AiFillValue>
+        <input
+          v-if="roastDateChoiceList.length"
+          ref="otherDateInput"
+          type="date"
+          class="sr-only"
+          tabindex="-1"
+          aria-hidden="true"
+          @change="values.roast_date = ($event.target as HTMLInputElement).value"
+        >
       </FormRow>
       <FormNote field="烘焙日期">填寫後顯示養豆天數</FormNote>
 
       <FormRow label="烘焙度" for="bean-roast-level" tall>
-        <SelectField :text="roastLabel ?? '選填'" :empty="!roastLabel">
-          <select id="bean-roast-level" v-model="values.roast_level">
-            <option :value="null">選填</option>
-            <option v-for="option in roastOptions" :key="option.value" :value="option.value">
-              {{ option.label }}
-            </option>
-          </select>
-        </SelectField>
+        <AiFillValue v-bind="fill('roast_level', '4rem')">
+          <SelectField :text="roastLabel ?? '選填'" :empty="!roastLabel">
+            <select id="bean-roast-level" v-model="values.roast_level">
+              <option :value="null">選填</option>
+              <option v-for="option in roastOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </SelectField>
+        </AiFillValue>
       </FormRow>
 
     </FormCard>
 
     <FormCard>
       <FormRow>
-        <CountrySelect v-model="values.country_id" />
+        <CountrySelect v-model="values.country_id" :fill="fill('country_id', '4.5rem')" />
       </FormRow>
 
       <FormRow label="產區" for="bean-region">
-        <SheetText id="bean-region" v-model="values.region" list="bean-region-options" />
+        <AiFillValue v-bind="fill('region', '8rem')">
+          <SheetText id="bean-region" v-model="values.region" list="bean-region-options" />
+        </AiFillValue>
         <!-- 建議來自使用者填過的值，沒有歷史就沒有建議，不擋任何輸入 -->
         <datalist id="bean-region-options">
           <option v-for="suggestion in regionSuggestions" :key="suggestion" :value="suggestion" />
@@ -327,11 +656,23 @@ defineExpose({ clearDraft: () => draft?.clear() })
       </FormRow>
 
       <FormRow>
-        <LookupSelect v-model="values.processing_method_id" label="處理法" table="processing_methods" />
+        <LookupSelect
+          v-model="values.processing_method_id"
+          v-model:pending-name="pendingLookups.processing"
+          label="處理法"
+          table="processing_methods"
+          :fill="fill('processing', '4rem')"
+        />
       </FormRow>
 
       <FormRow>
-        <LookupSelect v-model="values.variety_id" label="品種" table="varieties" />
+        <LookupSelect
+          v-model="values.variety_id"
+          v-model:pending-name="pendingLookups.variety"
+          label="品種"
+          table="varieties"
+          :fill="fill('variety', '6rem')"
+        />
       </FormRow>
 
     </FormCard>
@@ -339,13 +680,15 @@ defineExpose({ clearDraft: () => draft?.clear() })
     <!-- 只有一列：膠囊形（FormCard 的 pill）。打成好幾行時圓角不變 -->
     <FormCard pill>
       <FormRow label="官方風味描述" for="bean-notes">
-        <textarea
-          id="bean-notes"
-          v-model="values.official_notes"
-          rows="3"
-          placeholder="選填"
-          class="sheet-input"
-        />
+        <AiFillValue v-bind="fill('official_notes', '9rem')">
+          <textarea
+            id="bean-notes"
+            v-model="values.official_notes"
+            rows="3"
+            placeholder="選填"
+            class="sheet-input"
+          />
+        </AiFillValue>
       </FormRow>
     </FormCard>
     </div>
@@ -353,10 +696,10 @@ defineExpose({ clearDraft: () => draft?.clear() })
     <!-- 表單最下方的儲存：滿寬，所以是膠囊形（AppButton 的 block，《03》§4.18） -->
     <AppButton block
       type="submit"
-      :busy="busy"
+      :busy="busy || resolving"
       :style="{ marginTop: 'var(--gap-section)' }"
     >
-      {{ busy ? '儲存中' : submitLabel }}
+      {{ busy || resolving ? '儲存中' : submitLabel }}
     </AppButton>
 
     <!-- 暫存狀態：使用者在按儲存之前擔心東西安不安全，視線在這裡（《03》§4.11） -->
@@ -373,5 +716,25 @@ defineExpose({ clearDraft: () => draft?.clear() })
       <AlertIcon class="mt-0.5" />
       <span>{{ error || summaryError || lookupError }}</span>
     </p>
+
+    <!-- 辨識超過 10 秒：下方的浮動列（Figma B）。樣式和頁面層級的提示一樣（BrewShare 的頁底提示）：
+         表單頁沒有分頁列，貼著螢幕底、避開 iPhone 底部的橫線 -->
+    <Teleport :to="portalTarget">
+      <div
+        v-if="reading && readSlow"
+        role="status"
+        class="fixed z-40 flex items-center justify-between gap-1 rounded-md py-2 pl-5 pr-1"
+        :style="{
+          bottom: 'calc(max(12px, env(safe-area-inset-bottom)) + 12px)',
+          left: 'var(--fixed-left)',
+          right: 'var(--fixed-right)',
+          background: 'var(--surface)',
+          boxShadow: 'var(--overlay-shadow)',
+        }"
+      >
+        <p class="min-w-0 text-body-l">辨識時間稍長，是否取消辨識？</p>
+        <AppButton variant="text" @click="cancelRead">取消辨識</AppButton>
+      </div>
+    </Teleport>
   </form>
 </template>
