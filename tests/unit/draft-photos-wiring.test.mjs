@@ -26,8 +26,16 @@ export default function run() {
   {
     // 類型與辨識（utils/beanTypeSwitch.ts，規則的測試在 bean-type-switch.test.ts）
     const setType = form.slice(form.indexOf('function setType('), form.indexOf('async function completeDerivedNote'))
-    r.check(/revealOrder\.value = revealOrderOf\(filled\)\n\s*if \(filled\.length\) revealRun\.value\+\+/.test(setType),
-      '切換類型時一律重設浮現順序（沒填就清空），組成卡片重新顯示時才不會重播（Roger 2026-12-11 實測）')
+    r.check(/applyReadOrigins\(values, pendingLookups, origins\)\n\s*startReveal\(filled\)/.test(setType),
+      '切換類型時一律重設浮現（沒填就清空），產地卡片重新顯示時才不會重播（Roger 2026-12-11 實測）')
+    const start = form.slice(form.indexOf('function startReveal('), form.indexOf('function startReveal(') + 900)
+    r.check(/revealOrder\.value = revealOrderOf\(filled\)/.test(start) && /setTimeout\(\(\) => \{\s*revealOrder\.value = \{\}/.test(start),
+      '浮現播完就清掉標記：之後新增、刪除產地、卡片重新顯示都沒有東西可以播')
+    r.check(/v-for="\(component, index\) in values\.components" :key="componentKey\(toRaw\(component\)\)"/.test(form),
+      '產地的 key 是那一組本身，不是位置：刪掉產地 1，原本的產地 2 不重新建立、不重播')
+    r.check(/fillComponent\(component, component\.country_id,/.test(form) && /fillComponent\(component, component\.note,/.test(form) && !/fill\('components'/.test(form.slice(form.indexOf('<template>'))),
+      '產地的每一格都經過 fillComponent（這一次填進來的組、有值才播），不直接用欄位名稱 components')
+    r.check(/reveal: fieldReveal\(revealOrder\.value, field, isBeanFieldBlank\(/.test(form), '一般欄位：空白的不播')
     r.check(/function onTypePick[\s\S]*?pickBeanType\(typeState\)/.test(form) && /if \(readBeanTypeResult\(typeState\)\) setType\(fields\.bean_type\)/.test(form),
       '切換與辨識結果都經過 beanTypeSwitch 的規則')
   }

@@ -139,8 +139,7 @@ function setType(next: BeanType, origins: BeanReadOrigin[] = []) {
   values.bean_type = next
   // 浮現只播這次填了的欄位；其他的清掉，組成卡片（v-if）重新顯示時才不會重播上一次的
   const filled = applyReadOrigins(values, pendingLookups, origins)
-  revealOrder.value = revealOrderOf(filled)
-  if (filled.length) revealRun.value++
+  startReveal(filled)
   if (next !== 'blend' || values.components.some(hasComponentContent)) return
   const derived = singleToComponent(values, {
     processing: values.processing_method_id ? null : pendingLookups.processing,
@@ -377,6 +376,25 @@ const readTargets = ref<ReadonlySet<BeanReadField>>(new Set())
 /** 結果浮現的順序（由上而下）與第幾次 */
 const revealOrder = ref<Partial<Record<BeanReadField, number>>>({})
 const revealRun = ref(0)
+/** 這一次填進來的那幾組產地（物件本身）。之後新增的組不在裡面，不播（utils/beanTypeSwitch.ts） */
+const revealedComponents = shallowRef<Set<object>>(new Set())
+let revealClearTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * 開始一次浮現：只播 filled 這幾欄（沒填就是清空，例如切換類型時沒有用辨識結果填任何欄位）。
+ * 播完就清掉標記，之後卡片重新顯示、新增或刪除產地都沒有東西可以播
+ */
+function startReveal(filled: BeanReadField[]) {
+  clearTimeout(revealClearTimer)
+  revealOrder.value = revealOrderOf(filled)
+  revealedComponents.value = new Set(filled.includes('components') ? values.components.map(c => toRaw(c)) : [])
+  if (!filled.length) return
+  revealRun.value++
+  revealClearTimer = setTimeout(() => {
+    revealOrder.value = {}
+    revealedComponents.value = new Set()
+  }, revealDuration(filled.length, REVEAL_STAGGER_MS, REVEAL_MS, GLOW_FADE_MS))
+}
 /** 讀到兩個以上的烘焙日期：烘焙日期的選單 */
 const roastDateOptions = ref<string[]>([])
 
@@ -477,8 +495,7 @@ function showReadResult(fields: BeanReadFields, warning: string | null) {
   const filled = applyReadFields(values, pendingLookups, fields)
   lastReadOrigins = fields.origins
   if (filled.includes('roast_date') && fields.roast_date_options.length >= 2) roastDateOptions.value = fields.roast_date_options
-  revealOrder.value = revealOrderOf(filled)
-  revealRun.value++
+  startReveal(filled)
   if (warning) readWarning.value = warning
 }
 
@@ -506,7 +523,9 @@ function resetRead() {
   cancelRead()
   readFailure.value = null
   readWarning.value = ''
+  clearTimeout(revealClearTimer)
   revealOrder.value = {}
+  revealedComponents.value = new Set()
   roastDateOptions.value = []
   lastReadOrigins = []
   pendingLookups.processing = null
@@ -522,11 +541,17 @@ onBeforeUnmount(() => {
 function fill(field: BeanReadField, barWidth: string, barHeight?: string) {
   return {
     loading: reading.value && readTargets.value.has(field) && isBeanFieldBlank(field, values, pendingLookups),
-    reveal: revealOrder.value[field] ?? null,
+    // 空白的欄位（顯示「選填」）一律不播
+    reveal: fieldReveal(revealOrder.value, field, isBeanFieldBlank(field, values, pendingLookups)),
     run: revealRun.value,
     barWidth,
     barHeight,
   }
+}
+
+/** 產地的一格：這一組是這一次填進來的、而且這一格有值才播；佔位橫條和其他欄位一樣看整個「產地」是不是空白 */
+function fillComponent(component: BeanComponentValue, value: string | null, barWidth: string) {
+  return { ...fill('components', barWidth), reveal: componentReveal(revealOrder.value, revealedComponents.value, toRaw(component), value) }
 }
 
 // ── 烘焙日期的選單：讀到兩個以上的日期時 ──
@@ -793,7 +818,8 @@ async function resolvePendingLookups(): Promise<boolean> {
            每一組一張卡片，上面一行在卡片外：「產地 N」＋垃圾桶（只剩一組時沒有），和分段子頁的每一段同一種做法（PourStepsSheet）。
            卡片裡是產國（選單）和補充（輸入），最下面是「新增產地」的膠囊列。一組都沒有時也顯示一組空的 -->
       <template v-else>
-        <div v-for="(component, index) in values.components" :key="index">
+        <!-- key 是那一組本身，不是位置：刪掉前面的，後面的不重新建立、不重播浮現 -->
+        <div v-for="(component, index) in values.components" :key="componentKey(toRaw(component))">
           <div class="card-pad-x mb-2 flex min-h-11 items-center gap-3">
             <p class="flex-1 text-heading-m font-medium text-muted">產地 {{ index + 1 }}</p>
             <!-- 刪除這一組：垃圾桶（Lucide 的 trash-2，《03》§3），和分段子頁同一個 -->
@@ -819,10 +845,10 @@ async function resolvePendingLookups(): Promise<boolean> {
           </div>
           <FormCard>
             <FormRow>
-              <CountrySelect :id="`bean-component-country-${index}`" v-model="component.country_id" :fill="fill('components', '4.5rem')" />
+              <CountrySelect :id="`bean-component-country-${index}`" v-model="component.country_id" :fill="fillComponent(component, component.country_id, '4.5rem')" />
             </FormRow>
             <FormRow label="補充" :for="`bean-component-note-${index}`">
-              <AiFillValue v-bind="fill('components', '8rem')">
+              <AiFillValue v-bind="fillComponent(component, component.note, '8rem')">
                 <SheetText :id="`bean-component-note-${index}`" v-model="component.note" />
               </AiFillValue>
             </FormRow>

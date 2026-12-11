@@ -9,7 +9,7 @@ import { createReport } from '../helpers/report.mjs'
 import { emptyComponent, type BeanFormValues, type BeanType } from '../../utils/bean.ts'
 import { applyReadFields, applyReadOrigins, type BeanReadFields, type PendingLookups } from '../../utils/beanPhotoFill.ts'
 import {
-  initialTypeState, pickBeanType, readBeanTypeResult, revealOrderOf, type BeanTypeState, type RevealOrder,
+  componentKey, componentReveal, fieldReveal, initialTypeState, revealDuration, pickBeanType, readBeanTypeResult, revealOrderOf, type BeanTypeState, type RevealOrder,
 } from '../../utils/beanTypeSwitch.ts'
 
 const BLEND: BeanReadFields = {
@@ -118,6 +118,39 @@ export default function run() {
     r.check(f.reveal.country_id === 0 && f.reveal.processing === 1, '切回單品、用第一個產地填了空白的單品欄位：那幾欄播一次')
     f.pick('blend')
     r.check(Object.keys(f.reveal).length === 0, '再切到配方：不重播組成')
+  }
+
+  r.section('浮現只播在這一次被 AI 填了值的欄位上（Roger 2026-12-11 第二次實測）')
+  {
+    // 辨識填入兩組 → 新增產地 3 → 刪除產地 1
+    const f = form('blend')
+    f.read(BLEND)
+    const filled = new Set<object>(f.values.components)
+    const [p1, p2] = f.values.components as [BeanFormValues['components'][number], BeanFormValues['components'][number]]
+    const shown = (c: BeanFormValues['components'][number]) => [componentReveal(f.reveal, filled, c, c.country_id), componentReveal(f.reveal, filled, c, c.note)]
+    r.check(shown(p1).every(v => v !== null) && shown(p2).every(v => v !== null), '辨識填入兩組：兩組有值的格子都播')
+    const before = [...shown(p1), ...shown(p2)].join()
+    const keyBefore = [componentKey(p1), componentKey(p2)]
+    f.values.components.push(emptyComponent())
+    const p3 = f.values.components[2]!
+    r.check(shown(p3).every(v => v === null), '新增產地 3：空白的那一組不播')
+    r.check([...shown(p1), ...shown(p2)].join() === before && [componentKey(p1), componentKey(p2)].join() === keyBefore.join(),
+      '新增產地 3：產地 1、2 的浮現與 key 都沒變（不重新建立、不重播）')
+    f.values.components.splice(0, 1)
+    r.check(componentKey(f.values.components[0]!) === keyBefore[1] && shown(f.values.components[0]!).join() === shown(p2).join(),
+      '刪除產地 1：原本的產地 2 變成產地 1，key 不變、浮現的值不變（不重播）')
+    r.check(shown(f.values.components[1]!).every(v => v === null), '刪除產地 1：新加的那一組照樣不播')
+    // 反例：要是 key 用位置，刪掉產地 1 之後產地 2 會換到另一個位置的 key
+    r.check(f.values.components.indexOf(p2) !== 1, '反例：位置會變（所以 key 不能用位置）')
+  }
+  {
+    const p = { country_id: 'c-et', note: '' }
+    const filled = new Set<object>([p])
+    r.check(componentReveal({ components: 0 }, filled, p, p.note) === null && componentReveal({ components: 0 }, filled, p, '   ') === null,
+      '這一組是辨識填的，但補充是空的：補充那一格不播')
+    r.check(componentReveal({}, filled, p, p.country_id) === null, '播完清掉之後（浮現順序是空的）：卡片重新顯示也不播')
+    r.check(fieldReveal({ region: 1 }, 'region', true) === null && fieldReveal({ region: 1 }, 'region', false) === 1, '一般欄位：空白的不播，有值才播')
+    r.check(revealDuration(3, 120, 400, 800) === 2 * 120 + 400 + 800 + 100, '播完的時間：最後一欄開始＋浮現＋光暈淡出')
   }
 
   // 表單接線（setType 一律重設浮現順序、切換與辨識經過這裡的規則）在 draft-photos-wiring.test.mjs
