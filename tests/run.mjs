@@ -79,6 +79,7 @@ const suites = [
   ['unit/shared-photo-wiring.test.mjs', '分享頁豆袋照片的接線'],
   ['unit/bean-photo-read.test.ts', '拍豆袋自動填欄位（伺服器端）'],
   ['unit/bean-photo-fill.test.ts', '拍豆袋辨識：填進表單'],
+  ['unit/photo-compress.test.ts', '豆袋照片的壓縮：失敗時依原因顯示'],
   ['unit/bean-thumbnail.test.mjs', '豆袋照片的縮圖檔'],
   ['unit/required-placeholder.test.mjs', '必填欄位不顯示「選填」'],
   ['unit/glossary.test.mjs', '介面用詞'],

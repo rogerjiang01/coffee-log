@@ -256,6 +256,9 @@ async function confirm() {
   try {
     const canvas = await sel.$toCanvas({ width: OUTPUT_EDGE, height: OUTPUT_EDGE })
     const blob = await toBlob(canvas)
+    // 釋放畫布的記憶體：iOS Safari 的畫布記憶體有上限，沒釋放的畫布累積起來，之後的壓縮會失敗（utils/image.ts）
+    canvas.width = 0
+    canvas.height = 0
     if (!blob) throw new Error('這台裝置無法把裁切結果轉成圖片')
     emit('confirm', blob)
   }

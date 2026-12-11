@@ -429,9 +429,10 @@ async function onReadPick(event: Event) {
     // 和封面同一套壓縮（長邊 1600、0.8、WebP，Safari 是 JPEG）：壓得更小的話手寫會讀錯（/bean-photo-api.md）
     image = (await compressBeanPhoto(file)).blob
   }
-  catch {
-    // 瀏覽器解不開的格式（例如不是 Safari 的 HEIC）
-    readFailure.value = beanReadFailure('unsupported_photo')
+  catch (e) {
+    // 依原因分開：超過 2MB、裝置暫時無法處理（畫布、轉檔）、瀏覽器解不開的格式（例如不是 Safari 的 HEIC）
+    console.warn('[bean-photo-read] 照片壓縮沒有成功', e)
+    readFailure.value = beanReadFailureFromPhoto(e)
     return
   }
   readCount.value++

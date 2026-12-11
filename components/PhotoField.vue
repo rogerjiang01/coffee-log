@@ -62,6 +62,7 @@ async function onCropped(cropped: Blob) {
     emit('picked', compressed)
   }
   catch (e) {
+    console.warn('[photo-field] 照片壓縮沒有成功', e)
     error.value = errorText(e)
   }
   working.value = false

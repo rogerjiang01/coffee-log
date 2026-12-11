@@ -13,6 +13,7 @@
 
 import { hasComponentContent, type BeanComponentValue, type BeanFormValues, type BeanType } from './bean.ts'
 import { BEAN_PHOTO_ERRORS, BEAN_PHOTO_ACTION_LABELS, type BeanPhotoAction, type BeanPhotoErrorReason } from './beanPhotoMessages.ts'
+import { PHOTO_PROCESS_MESSAGES, photoProcessReason } from './image.ts'
 
 /** 表單上由上而下的順序：結果浮現時照這個順序錯開 */
 export const BEAN_READ_FIELDS = [
@@ -163,7 +164,8 @@ export function roastDateChoices(options: string[], current: string): string[] {
 // ── 錯誤 ─────────────────────────────────────────────
 
 export interface BeanReadFailure {
-  reason: BeanPhotoErrorReason
+  /** 伺服器的原因，或送出前壓縮照片就失敗（photo_too_large_local、photo_unprocessable，只有前端） */
+  reason: BeanPhotoErrorReason | 'photo_too_large_local' | 'photo_unprocessable'
   message: string
   action: BeanPhotoAction | null
   /** 按鈕上的字（「重試」「重新拍攝」），沒有按鈕是 null */
@@ -173,6 +175,23 @@ export interface BeanReadFailure {
 export function beanReadFailure(reason: BeanPhotoErrorReason): BeanReadFailure {
   const { message, action } = BEAN_PHOTO_ERRORS[reason]
   return { reason, message, action, actionLabel: action ? BEAN_PHOTO_ACTION_LABELS[action] : null }
+}
+
+/**
+ * 送出前壓縮照片就失敗（utils/image.ts）。依原因分開，訊息和封面那邊同一句（2026-12-11）：
+ * 瀏覽器解不開的格式才是「不支援此照片格式」；畫布、轉檔失敗是裝置暫時無法處理，不是格式的問題。
+ * 三種都配「重新拍攝」：沒有壓縮好的照片可以重送
+ */
+export function beanReadFailureFromPhoto(error: unknown): BeanReadFailure {
+  const reason = photoProcessReason(error)
+  if (reason === 'unsupported') return beanReadFailure('unsupported_photo')
+  const action: BeanPhotoAction = 'retake'
+  return {
+    reason: reason === 'too_large' ? 'photo_too_large_local' : 'photo_unprocessable',
+    message: PHOTO_PROCESS_MESSAGES[reason],
+    action,
+    actionLabel: BEAN_PHOTO_ACTION_LABELS[action],
+  }
 }
 
 /** 伺服器回的錯誤：認得的 reason 用前後端共用的訊息；認不得的（Vercel 的 413、HTML 錯誤頁）當成服務暫時無法使用 */

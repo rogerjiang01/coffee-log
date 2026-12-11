@@ -29,6 +29,7 @@ export const BEAN_PHOTO_ERRORS = {
   // 以下是伺服器的防護，正常使用時不會出現：app 送出前已經轉成 WebP 或 JPEG、壓縮過，
   // 第 4 張之後介面也不再顯示辨識按鈕（Roger 2026-12-10）
   /** 格式不是 JPEG、PNG、WebP、GIF。訊息只寫使用者認得的兩種（Roger 2026-12-10） */
+  // 前端壓縮時瀏覽器解不開照片（例如不是 Safari 的 HEIC）也用這一句（utils/image.ts，2026-12-11）
   unsupported_photo: { status: 415, message: '不支援此照片格式，請上傳 JPEG 或 PNG 檔案。', action: 'retake' },
   photo_too_large: { status: 413, message: '照片檔案過大，總大小上限為 4 MB。', action: 'retake' },
   too_many_photos: { status: 400, message: '照片數量超過上限，一次最多 4 張。', action: 'retake' },
