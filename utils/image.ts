@@ -22,8 +22,9 @@ export interface CompressedImage {
 /**
  * 壓縮失敗的原因。畫面上的字依原因分開（《03》§5.5 的系統口吻）：
  *   too_large：轉檔成功，但壓縮後仍超過 2MB
- *   unprocessable：裝置暫時無法處理（畫布建不起來、轉檔沒有成功、拿到的不是要求的格式）
- *   unsupported：瀏覽器解不開這張照片（例如不是 Safari 的 HEIC）
+ *   unprocessable：裝置暫時無法處理（畫布建不起來、轉檔沒有成功、拿到的不是要求的格式，
+ *                  以及瀏覽器本來就能解的格式卻解碼失敗，例如記憶體不足時的 JPEG）
+ *   unsupported：瀏覽器本來就解不開的格式（例如不是 Safari 的 HEIC）
  */
 export type PhotoProcessReason = 'too_large' | 'unprocessable' | 'unsupported'
 
@@ -90,13 +91,37 @@ function drawScaled(bitmap: ImageBitmap, width: number, height: number) {
   return canvas
 }
 
-/** 瀏覽器解不開的照片（格式不支援）才算 unsupported */
+/** 每一個瀏覽器都解得開的格式 */
+const DECODABLE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+/** 只有 Safari（iPhone、iPad 上所有瀏覽器都是 Safari 的核心）解得開的格式 */
+const DECODABLE_ON_SAFARI = new Set(['image/heic', 'image/heif'])
+
+/**
+ * Safari 的核心（WebKit）。iPhone 上的 Chrome（CriOS）、Firefox（FxiOS）也是；
+ * 桌面與 Android 的 Chrome、Edge 的 UA 也帶 AppleWebKit，但另外有 Chrome/、Edg/、Android，排除
+ */
+export function isSafariEngine(userAgent: string) {
+  return /AppleWebKit/.test(userAgent) && !/Chrome\/|Chromium\/|Edg\/|Android/.test(userAgent)
+}
+
+/** 這個格式瀏覽器本來就解得開嗎（2026-12-11）。解得開卻失敗的，是裝置暫時的問題，不是格式 */
+export function isBrowserDecodable(type: string, userAgent: string) {
+  const t = type.toLowerCase()
+  return DECODABLE.has(t) || (DECODABLE_ON_SAFARI.has(t) && isSafariEngine(userAgent))
+}
+
+/**
+ * 解碼失敗時依格式分：瀏覽器本來就能解的（JPEG、PNG、WebP、GIF，Safari 上另加 HEIC、HEIF）
+ * 卻失敗，多半是記憶體不足，算 unprocessable；其他格式才是 unsupported
+ */
 async function decode(source: Blob) {
   try {
     return await createImageBitmap(source)
   }
   catch (e) {
-    throw new PhotoProcessError('unsupported', `解不開這張照片（${source.type}）：${String(e)}`)
+    const userAgent = globalThis.navigator?.userAgent ?? ''
+    const reason = isBrowserDecodable(source.type, userAgent) ? 'unprocessable' : 'unsupported'
+    throw new PhotoProcessError(reason, `解不開這張照片（${source.type || '沒有格式'}）：${String(e)}`)
   }
 }
 

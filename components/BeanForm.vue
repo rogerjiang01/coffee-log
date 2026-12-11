@@ -430,7 +430,7 @@ async function onReadPick(event: Event) {
     image = (await compressBeanPhoto(file)).blob
   }
   catch (e) {
-    // 依原因分開：超過 2MB、裝置暫時無法處理（畫布、轉檔）、瀏覽器解不開的格式（例如不是 Safari 的 HEIC）
+    // 依原因分開：超過 2MB、裝置暫時無法處理（畫布、轉檔、能解的格式卻解碼失敗）、瀏覽器解不開的格式（例如不是 Safari 的 HEIC）
     console.warn('[bean-photo-read] 照片壓縮沒有成功', e)
     readFailure.value = beanReadFailureFromPhoto(e)
     return
