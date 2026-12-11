@@ -30,8 +30,9 @@
 
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import path from 'node:path'
 import { webkit } from 'playwright'
-import { ROOT, SB, parseArgs, startEnv } from '../verify/env.mjs'
+import { PREVIEW_LOG, ROOT, SB, parseArgs, startEnv } from '../verify/env.mjs'
 import { STATES, labelOf, openState } from '../verify/states.mjs'
 import { applyExceptions } from '../../tests/helpers/rule.mjs'
 import { inspect } from './inspect.mjs'
@@ -114,6 +115,8 @@ try {
         issues.push(['沒有截到', String(e).split('\n')[0].slice(0, 200)])
       }
       for (const origin of blocked) issues.push(['往外的請求', origin])
+      // 跑到一半 .output/ 被別的建置換掉：頁面要的 /_nuxt/*.js 會 500，從這裡起的結果都不能信
+      if (env.outputChanged()) issues.push(['建置被換掉', `.output/ 在 preview 起來之後被重新建置過（伺服器的紀錄：${path.relative(ROOT, PREVIEW_LOG)}）。不要在 shots 跑的時候 build，重跑一次`])
       results[key] = { page: s.page, state: s.state, width: viewport.width, files, issues }
       console.log(`${key}${issues.length ? `：${issues.map(([k, v]) => `${k} ${v}`).join('；')}` : ''}`)
       await ctx.close()
