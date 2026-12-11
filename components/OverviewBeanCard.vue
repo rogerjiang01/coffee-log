@@ -1,24 +1,25 @@
 <script setup lang="ts">
 // 總覽上「某一杯或某支豆子」的卡片：最近沖煮、本週最高分（《02》§4.1，Figma 的 Card / 最近沖煮、Card / 本週最高分）。
 //
-// 由上到下：標題列（AppCard，右端 ›）、豆名（最多兩行）、評分（只有最高分）、置中的縮圖、最下面一行小字。
-// **高度固定**（--overview-card-h，Figma 的 169px），全寬時也一樣：縮圖吃掉剩下的高度，
-// 所以豆名一行時縮圖大、兩行加評分時縮圖小（Figma 的四個例子是 81、65、59、43px）。
-// 縮圖：有豆袋照片就用照片，沒有才是烘焙度底色加咖啡豆插畫（BeanThumb）。Figma 畫的是佔位圖。
+// 半寬（一排兩張）：由上到下是標題列（AppCard，右端 ›）、豆名（最多兩行）、咖啡店名、評分（只有最高分），
+// 最下面一行小字貼齊卡片底部。**半寬沒有縮圖**（2026-12-11，Roger 決定）：卡片高度固定（--overview-card-h，Figma 的 169px），
+// 縮圖只能用剩下的空間，加了店名之後並排的兩張縮圖一大一小（約 70px 和 30px），看起來像錯誤；
+// 豆名加店名已經認得出是哪一包，下面那排的累計、本月也是純文字。
 //
-// wide：同一排只剩這一張、改成全寬時，內容橫向展開——縮圖在左、文字在右。
+// wide：同一排只剩這一張、改成全寬時，內容橫向展開——縮圖在左（吃滿卡片內容的高度）、文字在右。
+// 縮圖：有豆袋照片就用照片，沒有才是烘焙度底色加咖啡豆插畫（BeanThumb）。
 // 星等用 StarDisplay 的預設（20px、間距 4，共 116px）。半寬卡片在 320px 寬時內容只有 108px，
 // 放不下時先縮間距、最小 2px（.overview-stars），星星維持 20px——比照目標卡片數字放不下時先縮長條間距的前例（2026-11-23）。
 //
 // 最下面一行小字（footer）**不換行**，放不下時以省略號截斷。上週最高分把說明併進這一行：
-// 「上週六，本週未評分」（2026-11-23；原本是兩行「本週還沒有評分」＋「星期六」，把縮圖壓到 33px）。
+// 「上週六，本週未評分」（2026-11-23；原本是兩行「本週還沒有評分」＋「星期六」，當時把縮圖壓到 33px）。
 // 13px 時 9 個字約 117px，360px 以上的半寬卡片放得下，320px 會被截斷（已同意）。
 // nameLines：豆名最多幾行，預設兩行。上週最高分維持一行。
 //
 // 咖啡店名（2026-12-11，《03》§4.5.3）：
 //   兩行的（最近沖煮、本週最高分）是寫法 B：豆名下面一行，Body S、--text-muted，一行放不下加刪節號
 //   一行的（上週最高分）是寫法 C：豆名後面隔一段間距接店名（BeanNameLine），先截店名
-// 沒有店名時只有豆名，不留空行。多一行店名時縮圖跟著變小（卡片高度固定）。
+// 沒有店名時只有豆名，不留空行。
 
 import { NuxtLink } from '#components'
 
@@ -72,12 +73,8 @@ withDefaults(defineProps<{
         </template>
       </span>
       <StarDisplay v-if="rating !== null" :rating="rating" class="overview-stars shrink-0" />
-      <span class="flex min-h-0 flex-1 items-center justify-center">
-        <span class="block aspect-square h-full overflow-hidden rounded-sm">
-          <BeanThumb :photo-url="photoUrl" :roast-level="roastLevel" :alt="name" />
-        </span>
-      </span>
-      <span class="shrink-0 truncate text-body-s tabular-nums text-muted">{{ footer }}</span>
+      <!-- 半寬沒有縮圖（見開頭）：最下面一行貼齊卡片底部 -->
+      <span class="mt-auto shrink-0 truncate text-body-s tabular-nums text-muted">{{ footer }}</span>
     </span>
   </AppCard>
 </template>
