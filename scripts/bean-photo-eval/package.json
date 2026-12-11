@@ -1,0 +1,10 @@
+{
+  "name": "bean-photo-eval",
+  "private": true,
+  "type": "module",
+  "description": "拍豆袋自動填欄位的準確度驗證（只在本機跑，不進 app）",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.19.0",
+    "@google/genai": "3.9.0"
+  }
+}
