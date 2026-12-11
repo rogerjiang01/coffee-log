@@ -110,10 +110,52 @@ export interface Country { id: string, name_zh: string, name_en: string }
 /** 處理法、品種：系統內建（user_id 是 null）＋使用者自己建的，RLS 只讀得到這兩種 */
 export interface LookupOption { id: string, name: string, aliases: string[] | null, user_id: string | null }
 
+/** 風味標籤：系統內建＋使用者自己建的（flavor_tags），翻譯官方風味描述時用這些詞 */
+export interface FlavorTag { name: string, category: string | null, user_id: string | null }
+
+/** 這位使用者填過的產區與咖啡店名（已去掉重複，新的在前）。比對到同一個地點、同一家店時用他的寫法 */
+export interface ReadHistory {
+  regions: { region: string, country: string | null }[]
+  roasters: string[]
+}
+
 export interface ReadOptions {
   countries: Country[]
   processing: LookupOption[]
   varieties: LookupOption[]
+  flavorTags: FlavorTag[]
+  history: ReadHistory
+}
+
+/**
+ * 最多看這位使用者最近幾支豆子（範例資料不算）。2026-12-11 Roger：只取不重複的值、設上限。
+ * 200 支豆子的產區與店名去重之後大約幾十個詞，加在指示裡是幾百個 token（Haiku 每張多約 NT$0.001）
+ */
+export const HISTORY_LIMIT = 200
+
+/** 豆子（最近的在前）→ 不重複的產區與店名。比對不分大小寫、前後空白 */
+export function buildHistory(
+  beans: { region: string | null, roaster: string | null, country_id: string | null }[],
+  countries: Country[],
+): ReadHistory {
+  const key = (s: string) => s.normalize('NFKC').trim().toLowerCase()
+  const regions: ReadHistory['regions'] = []
+  const roasters: string[] = []
+  const seenRegion = new Set<string>()
+  const seenRoaster = new Set<string>()
+  for (const bean of beans.slice(0, HISTORY_LIMIT)) {
+    const region = bean.region?.trim()
+    if (region && !seenRegion.has(key(region))) {
+      seenRegion.add(key(region))
+      regions.push({ region, country: countries.find(c => c.id === bean.country_id)?.name_zh ?? null })
+    }
+    const roaster = bean.roaster?.trim()
+    if (roaster && !seenRoaster.has(key(roaster))) {
+      seenRoaster.add(key(roaster))
+      roasters.push(roaster)
+    }
+  }
+  return { regions, roasters }
 }
 
 /** 系統內建的排前面：同名時對應到系統的那一筆 */
@@ -126,9 +168,12 @@ const uniqueNames = (items: LookupOption[]) => [...new Set(systemFirst(items).ma
 
 /**
  * 改了指示就加一。v1、v2 是驗證腳本用的（scripts/bean-photo-eval/prompt.mjs），
- * v3 是第一版 API：豆名只寫識別詞、多張照片、兩個日期都回傳、判斷手寫與是不是豆袋
+ * v3 是第一版 API：豆名只寫識別詞、多張照片、兩個日期都回傳、判斷手寫與是不是豆袋。
+ * v4（2026-12-11）：外文豆袋的語言處理（Roger 12-10 的 7 條與 12-11 的補充）——
+ * 選項對應到中文、產區與店名先比對使用者填過的、官方風味描述翻成正體中文並用風味標籤的詞、
+ * 片假名拼的外國名稱還原成拉丁字母、簡體轉正體與台灣用語、不確定的保留原文
  */
-export const PROMPT_VERSION = 3
+export const PROMPT_VERSION = 4
 
 const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] })
 
@@ -176,6 +221,26 @@ const list = (items: LookupOption[]) => {
     .join('\n')
 }
 
+const flavorList = (tags: FlavorTag[]) => {
+  const seen = new Set<string>()
+  const groups = new Map<string, string[]>()
+  for (const tag of [...tags].sort((a, b) => Number(a.user_id !== null) - Number(b.user_id !== null))) {
+    if (seen.has(tag.name)) continue
+    seen.add(tag.name)
+    const group = tag.category ?? '其他'
+    groups.set(group, [...(groups.get(group) ?? []), tag.name])
+  }
+  return [...groups].map(([group, names]) => `${group}：${names.join('、')}`).join('\n')
+}
+
+const historyRegions = (history: ReadHistory) => history.regions.length
+  ? history.regions.map(r => (r.country ? `${r.region}（${r.country}）` : r.region)).join('\n')
+  : '（沒有）'
+
+const historyRoasters = (history: ReadHistory) => history.roasters.length
+  ? history.roasters.join('\n')
+  : '（沒有）'
+
 export function buildPrompt(options: ReadOptions, photoCount: number) {
   const photos = photoCount > 1
     ? `這 ${photoCount} 張照片是同一包咖啡豆的不同面（例如正面和背面的標籤）。把所有照片上的資訊合起來`
@@ -188,26 +253,35 @@ export function buildPrompt(options: ReadOptions, photoCount: number) {
 - is_coffee_package：照片上是不是咖啡豆的包裝（豆袋、罐子、盒子，或貼在上面的標籤）。不是的話填 false，其他欄位都填 null。
 - handwritten：豆名、日期、產區這些主要資訊是不是手寫的（例如手寫的標籤、貼紙上的手寫字）。印刷的填 false。
 
+語言（包裝可能是中文、英文、日文、簡體中文或其他語言；這個表單給台灣的使用者用）：
+- 簡體字一律轉成正體字，用詞改成台灣用語（例如 日晒 → 日曬、埃塞俄比亚 → 衣索比亞、哥伦比亚 → 哥倫比亞）。
+- 用片假名等非拉丁字母拼寫的外國名稱（人名、莊園、處理廠、批次、聯名名、產區），還原成原本的拉丁字母寫法（例如 エル・ディビソ → El Diviso、ウイラ → Huila、ゲシャ・ビレッジ → Gesha Village）。日文漢字照原樣寫（例如 焙煎所 不改）。
+- 不確定原本的拼法、不確定怎麼翻的，一律照包裝上印的保留原文，不要猜、不要自己創造譯名。
+
 欄位：
 - name（豆名）：只寫這包豆子的「識別詞」，也就是讓人一眼認出是哪一包的那個名字。依照下面的順序，挑第一個包裝上有的：
   1. 聯名或企劃名：特別的聯名款、季節企劃、用引號框起來或特別大字印的名字（例如「酒釀圓子」）
   2. 批次名（Lot 的名字，例如 Rasta）
   3. 莊園、處理廠或生產者（例如 El Diviso、Hermides）
   4. 產區（例如 艾爾宮山）；和 region 欄位重複沒關係
-  只寫一個名字，挑最小、最具體的那一層（例如「西達摩 班莎」只寫「班莎」）。不要放咖啡店名、產國、處理法、品種、等級（G1、AA）、烘焙度或編號——這些有自己的欄位。照包裝上印的寫，不要翻譯；同一個名字包裝上同時有中文和外文時用中文；簡體字轉成繁體字。四種都沒有就填 null。
-- roaster（咖啡店名）：烘這包豆子的店或品牌名稱，照包裝上印的寫，簡體字轉成繁體字。
+  只寫一個名字，挑最小、最具體的那一層（例如「西達摩 班莎」只寫「班莎」）。不要放咖啡店名、產國、處理法、品種、等級（G1、AA）、烘焙度或編號——這些有自己的欄位。照包裝上印的寫，不要翻譯；同一個名字包裝上同時有中文和外文時用中文；片假名拼的外國名稱照上面的規則還原成拉丁字母；簡體字轉成正體字。四種都沒有就填 null。
+- roaster（咖啡店名）：烘這包豆子的店或品牌名稱。先看下面「這位使用者填過的咖啡店名」：包裝上的店和清單裡的某一家**確定是同一家店**（例如清單寫中文店名、包裝印的是同一家店的英文或日文名稱），就一字不差照清單的寫法填。對不到、或不確定是不是同一家，照包裝上印的原文寫（不翻譯、片假名不還原；簡體字轉成正體字）。
 - roast_dates（烘焙日期，可能有幾個）：陣列，每個日期分成 year、month、day 三個數字，**照照片上寫的數字抄，不要換算**（民國 115 年就寫 115，西元 2026 年就寫 2026，只寫 26 就寫 26）。
-  - 標示是烘焙日（「烘焙日」「Roasted on」「Roast date」「焙煎日」）：只放那一個。
+  - 標示是烘焙日（「烘焙日」「Roasted on」「Roast date」「焙煎日」「烘焙日期」）：只放那一個。
   - 只有一個日期，標示是「Date」「日期」或沒有標示：放那一個（台灣的烘豆店常把烘焙日寫在標籤上，手寫的也是）。
   - 有兩個以上沒有標示的日期：全部都放，照包裝上的順序。
-  - 標示是賞味期限、有效期限、到期日、包裝日的日期：不要放。
+  - 標示是賞味期限、有效期限、到期日、包裝日、生產日期、保質期的日期：不要放（日文「賞味期限」、簡體「保质期」也一樣）。
   - 台灣常用民國年（例如 115.08.13、115.9/28 是 year 115、month 8 或 9、day 13 或 28）。年份沒寫、或字看不清楚的日期不要放。
-- roast_level（烘焙度）：只能是 ${Object.keys(ROAST_LEVELS).join('、')} 其中一個。包裝上有寫烘焙度（文字或刻度標記）才填。Light＝淺焙、Medium Light＝中淺焙、Medium＝中焙、Medium Dark＝中深焙、Dark＝深焙；中文「淺烘焙」「淺度烘焙」＝淺焙，其他級數同理；日文「浅煎り」＝淺焙、「中煎り」＝中焙、「深煎り」＝深焙；介於兩級之間選比較接近的那一個。
-- country（產國）：包裝上寫的國名，只能從產國清單裡選，用清單上的中文名稱。手寫字跡潦草時，選清單裡字形最接近的國名；不要從產區或風味去推產國。
-- region（產區）：產國以下的地區、莊園、合作社、處理廠等，照包裝上印的寫（不要翻譯），多個用空格分開。
-- processing_method（處理法）：只能從處理法清單裡選。包裝上的處理法不在清單裡（也不是清單裡某一項的別名），processing_method 填 null，把包裝上的原文填進 processing_unlisted；在清單裡的話 processing_unlisted 填 null。
-- variety（品種）：只能從品種清單裡選。包裝上有好幾個品種、或品種不在清單裡，variety 填 null，把包裝上的原文填進 variety_unlisted（多個品種用「、」分開）；只有一個而且在清單裡的話 variety_unlisted 填 null。
-- official_notes（官方風味描述）：包裝上印的風味描述，原文照抄（中文、英文、日文都照原文，簡體字轉成繁體字）；有好幾種語言時，優先抄中文，沒有中文再抄英文。
+- roast_level（烘焙度）：只能是 ${Object.keys(ROAST_LEVELS).join('、')} 其中一個。包裝上有寫烘焙度（文字或刻度標記）才填。Light＝淺焙、Medium Light＝中淺焙、Medium＝中焙、Medium Dark＝中深焙、Dark＝深焙；中文「淺烘焙」「淺度烘焙」「浅烘」＝淺焙，其他級數同理；日文「浅煎り」「浅焙煎」＝淺焙、「中浅煎り」＝中淺焙、「中煎り」＝中焙、「中深煎り」＝中深焙、「深煎り」＝深焙；介於兩級之間選比較接近的那一個。
+- country（產國）：包裝上寫的國名（任何語言，例如 エチオピア、Ethiopia、埃塞俄比亚 都是衣索比亞），只能從產國清單裡選，用清單上的中文名稱。手寫字跡潦草時，選清單裡字形最接近的國名；不要從產區或風味去推產國。
+- region（產區）：產國以下的地區、莊園、合作社、處理廠等，多個用空格分開。照這個順序決定寫法：
+  1. 先看下面「這位使用者填過的產區」：包裝上的地點和清單裡的某一個**確定是同一個地點**（不同語言、不同拼法也算），就一字不差照清單的寫法填。
+  2. 對不到的話，包裝印的是中文就照寫（簡體轉正體）；印的是外文，這個地名在台灣有通用的中文譯名（咖啡店和豆單上普遍使用的那一個，例如 Yirgacheffe → 耶加雪菲、Huila → 薇拉）才翻成中文。
+  3. 沒有通用中文譯名的，用該地原本的拉丁字母名稱（片假名照上面的規則還原，例如 ウイラ → Huila），不要自己創造中文譯名。
+  4. 還原不出來、不確定的，照包裝上印的保留。
+- processing_method（處理法）：只能從處理法清單裡選（任何語言都對應到清單的中文名稱，例如 ウォッシュト、Washed、水洗 都是水洗；ナチュラル、Natural、日晒 都是日曬）。包裝上的處理法不在清單裡（也不是清單裡某一項的別名），processing_method 填 null，把包裝上的寫法填進 processing_unlisted（簡體轉正體、片假名拼的外文還原成拉丁字母，不確定就照原文）；在清單裡的話 processing_unlisted 填 null。
+- variety（品種）：只能從品種清單裡選（任何語言都對應到清單的中文名稱，例如 ゲイシャ、Geisha、瑰夏 都是清單裡的 Gesha 藝伎）。包裝上有好幾個品種、或品種不在清單裡，variety 填 null，把包裝上的寫法填進 variety_unlisted（多個品種用「、」分開；簡體轉正體、片假名拼的外文還原成拉丁字母，不確定就照原文）；只有一個而且在清單裡的話 variety_unlisted 填 null。
+- official_notes（官方風味描述）：包裝上印的風味描述，翻成正體中文（台灣用語）。有好幾種語言時，以中文那一段為準。翻譯時盡量用下面「風味標籤的詞」（例如 citrus → 柑橘、berry → 莓果、floral → 花香、tea-like → 茶感）；清單裡沒有對應的詞，用一般的正體中文說法（例如 jasmine → 茉莉花、bergamot → 佛手柑）；不確定怎麼翻的詞保留原文。照包裝上的順序，用「、」分開；包裝上是一句話的就翻成一句話。
 
 產國清單：
 ${options.countries.map(c => `${c.name_zh}（${c.name_en}）`).join('、')}
@@ -216,7 +290,16 @@ ${options.countries.map(c => `${c.name_zh}（${c.name_en}）`).join('、')}
 ${list(options.processing)}
 
 品種清單：
-${list(options.varieties)}`
+${list(options.varieties)}
+
+風味標籤的詞（依類別）：
+${flavorList(options.flavorTags)}
+
+這位使用者填過的產區（括號裡是他填的產國）：
+${historyRegions(options.history)}
+
+這位使用者填過的咖啡店名：
+${historyRoasters(options.history)}`
 }
 
 // ── 模型的回答 → 表單的欄位 ─────────────────────────────────

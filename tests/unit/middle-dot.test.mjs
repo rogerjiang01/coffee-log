@@ -15,6 +15,9 @@ const EXCEPTIONS = [
   { file: 'utils/equipment.ts', match: /^ · $/, count: 1, date: '2026-12-01', spec: '《03》§4.8 刪除確認的表格', reason: CATALOG },
   // get_shared_brew 的磨豆機、濾杯、手沖壺各一處，組法與 catalogDisplayName 相同（《01》§14.2，db 測試比對兩邊）
   { file: 'supabase/migrations/20260923110000_brew_shares.sql', match: /^ · $/, count: 3, date: '2026-12-01', spec: '《03》§4.8 刪除確認的表格', reason: `${CATALOG}（分享頁）` },
+  // 給模型的指示，不顯示在介面上。「・」是日文片假名名字原文的一部分（エル・ディビソ），不是用來串接資訊；
+  // 例子要照豆袋上的原樣寫，模型才認得出要還原的是哪一種寫法（2026-12-11 Roger 的語言處理規則第 4 條）
+  { file: 'server/utils/beanPhotoRead.ts', match: /エル・ディビソ → El Diviso/, count: 1, date: '2026-12-11', spec: '《03》§1', reason: '拍豆袋辨識給模型的指示：片假名名字原文裡的「・」' },
   { file: 'supabase/migrations/20260930100000_shared_brew_has_photo.sql', match: /^ · $/, count: 3, date: '2026-12-01', spec: '《03》§4.8 刪除確認的表格', reason: `${CATALOG}（分享頁，之後的版本）` },
 ]
 

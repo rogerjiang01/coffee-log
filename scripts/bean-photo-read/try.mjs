@@ -6,6 +6,8 @@
 //   node --experimental-strip-types scripts/bean-photo-read/try.mjs <照片或資料夾>… [--together]
 //
 // --together：所有照片當成同一包豆子的不同面，一次送出（正面＋背面）。沒有的話一張一張送。
+// --history <json>：假裝這位使用者填過的豆子（最近的在前），[{ "region": "…", "roaster": "…", "country": "哥倫比亞" }]。
+//   用來試產區與店名的比對；沒給就是沒填過。風味標籤用系統內建的。
 // 照片要先縮小（長邊 1568px 以內、加起來 4 MB 以內），和前端送出去的一樣；這支不幫你縮。
 // 金鑰只從環境變數 LAETA_ANTHROPIC_KEY 讀，不寫進任何輸出。
 // 輸出在 tmp-screenshots/bean-photo-read/<時間>/results.json（已經在 .gitignore），照片不複製過去。
@@ -13,11 +15,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { createDatabase } from '../../tests/helpers/pg.mjs'
-import { checkPhotos, readBeanPhotos } from '../../server/utils/beanPhotoRead.ts'
+import { buildHistory, checkPhotos, readBeanPhotos } from '../../server/utils/beanPhotoRead.ts'
 import { claudeModelCall, KEY_ENV, MODEL_PRICE, readApiKey } from '../../server/utils/beanPhotoReadClaude.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
-const { values: args, positionals } = parseArgs({ allowPositionals: true, options: { together: { type: 'boolean', default: false } } })
+const { values: args, positionals } = parseArgs({ allowPositionals: true, options: { together: { type: 'boolean', default: false }, history: { type: 'string' } } })
 
 const apiKey = readApiKey()
 if (!apiKey) throw new Error(`沒有設定 ${KEY_ENV}`)
@@ -36,7 +38,14 @@ const options = {
   countries: await rows('select id, name_zh, name_en from countries order by sort_order, name_zh'),
   processing: await rows('select id, name, aliases, user_id from processing_methods order by sort_order'),
   varieties: await rows('select id, name, aliases, user_id from varieties order by sort_order'),
+  flavorTags: await rows('select name, category, user_id from flavor_tags order by sort_order'),
 }
+const pastBeans = args.history ? JSON.parse(fs.readFileSync(path.resolve(args.history), 'utf8')) : []
+options.history = buildHistory(
+  pastBeans.map(b => ({ region: b.region ?? null, roaster: b.roaster ?? null, country_id: options.countries.find(c => c.name_zh === b.country)?.id ?? null })),
+  options.countries,
+)
+console.log(`填過的豆子 ${pastBeans.length} 支 → 產區 ${options.history.regions.length}、店名 ${options.history.roasters.length}；風味標籤 ${options.flavorTags.length}`)
 const names = {
   country: Object.fromEntries(options.countries.map(c => [c.id, c.name_zh])),
 }
