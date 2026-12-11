@@ -138,6 +138,19 @@ export function applyReadFields(values: BeanFormValues, pending: PendingLookups,
 }
 
 /**
+ * 切換類型時沿用最近一次辨識的產地（Roger 2026-12-11 審 PR #4）：切到單品用第一筆，切到配方每一筆一組組成。
+ * 規則和 applyReadFields 一樣——只填新類型**現在還是空白**的欄位，已經有內容的一律不覆蓋。
+ * 先切換 values.bean_type 再呼叫（不屬於當下類型的欄位不算空白）
+ */
+export function applyReadOrigins(values: BeanFormValues, pending: PendingLookups, origins: BeanReadOrigin[]): BeanReadField[] {
+  if (!origins.length) return []
+  return applyReadFields(values, pending, {
+    name: null, roaster: null, roast_date: null, roast_date_options: [], roast_level: null,
+    bean_type: values.bean_type, origins, official_notes: null,
+  })
+}
+
+/**
  * 烘焙日期的選單（原生 select）：辨識讀到兩個以上的日期時才有。
  * 列出讀到的日期；目前的值不在裡面（使用者自己選了別天）時也列出來，選單才顯示得出目前的值。
  * 最後一項「選擇其他日期…」由畫面加上

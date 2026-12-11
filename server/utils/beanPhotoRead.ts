@@ -173,13 +173,14 @@ const uniqueNames = (items: LookupOption[]) => [...new Set(systemFirst(items).ma
  * 選項對應到中文、產區與店名先比對使用者填過的、官方風味描述翻成正體中文並用風味標籤的詞、
  * 片假名拼的外國名稱還原成拉丁字母、簡體轉正體與台灣用語、不確定的保留原文
  */
-export const PROMPT_VERSION = 5
+export const PROMPT_VERSION = 6
 // v5（2026-12-11）：配方豆——回答類型（single／blend）與一份產地清單（每一筆：產國、產區、處理法、品種、莊園）；
 // 配方的豆名保留 Blend／配方這類字，沒有配方名時由程式用產國組成
+// v6（2026-12-11，Roger 審 PR #4）：類型改由程式判斷（beanTypeOf）。模型只抄包裝上的配方字樣（blend_word），
+// 拿掉「同一個產國的兩個以上的產區」：單品的產區常寫兩層（西達摩 班莎、Guji Gelena），會被誤判成配方
 
-/** 類型：模型回答的字 → beans.bean_type */
-export const BEAN_TYPES = { single: 'single_origin', blend: 'blend' } as const
-export type BeanType = typeof BEAN_TYPES[keyof typeof BEAN_TYPES]
+/** beans.bean_type。由程式判斷（beanTypeOf），模型不回答類型 */
+export type BeanType = 'single_origin' | 'blend'
 
 const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] })
 
@@ -188,7 +189,7 @@ export function buildSchema(options: ReadOptions) {
     type: 'object',
     additionalProperties: false,
     required: [
-      'is_coffee_package', 'handwritten', 'bean_type',
+      'is_coffee_package', 'handwritten', 'blend_word',
       'name', 'roaster', 'roast_dates', 'roast_level', 'origins', 'official_notes',
     ],
     properties: {
@@ -207,7 +208,7 @@ export function buildSchema(options: ReadOptions) {
         },
       },
       roast_level: nullable({ type: 'string', enum: Object.keys(ROAST_LEVELS) }),
-      bean_type: { type: 'string', enum: Object.keys(BEAN_TYPES) },
+      blend_word: nullable({ type: 'string' }),
       // 包裝上的每一個產地一筆，照包裝上的順序（單品通常一筆，配方好幾筆，包裝上沒寫就是空陣列）
       origins: {
         type: 'array',
@@ -270,7 +271,7 @@ export function buildPrompt(options: ReadOptions, photoCount: number) {
 先判斷兩件事：
 - is_coffee_package：照片上是不是咖啡豆的包裝（豆袋、罐子、盒子，或貼在上面的標籤）。不是的話填 false，其他欄位都填 null。
 - handwritten：豆名、日期、產區這些主要資訊是不是手寫的（例如手寫的標籤、貼紙上的手寫字）。印刷的填 false。
-- bean_type：包裝上出現「Blend」「配方」「ブレンド」「综合」「綜合」「拼配」（大小寫不拘），或列出兩個以上的產地（兩個以上的產國，或同一個產國的兩個以上的產區），填 blend（配方豆）；其他情況一律填 single（單品）。
+- blend_word（配方字樣）：包裝上出現「Blend」「配方」「ブレンド」「综合」「綜合」「拼配」其中一個（大小寫不拘）時，照包裝上的原文抄那個字；都沒有就填 null。不要因為產地很多、或產區寫了兩層就填。
 
 語言（包裝可能是中文、英文、日文、簡體中文或其他語言；這個表單給台灣的使用者用）：
 - 簡體字一律轉成正體字，用詞改成台灣用語（例如 日晒 → 日曬、埃塞俄比亚 → 衣索比亞、哥伦比亚 → 哥倫比亞、拼配 → 配方）。
@@ -283,7 +284,7 @@ export function buildPrompt(options: ReadOptions, photoCount: number) {
   2. 批次名（Lot 的名字，例如 Rasta）
   3. 莊園、處理廠或生產者（例如 El Diviso、Hermides）
   4. 產區（例如 艾爾宮山）；和 region 欄位重複沒關係
-  配方豆（bean_type 是 blend）只看第 1 種：包裝上沒有配方名就填 null，不要用批次、莊園或產區當豆名（程式會用產國組成豆名）。
+  配方豆（有配方字樣，或列出兩個以上不同的產國）只看第 1 種：包裝上沒有配方名就填 null，不要用批次、莊園或產區當豆名（程式會用產國組成豆名）。
   只寫一個名字，挑最小、最具體的那一層（例如「西達摩 班莎」只寫「班莎」）。不要放咖啡店名、產國、處理法、品種、等級（G1、AA）、烘焙度或編號——這些有自己的欄位。照包裝上印的寫，不要翻譯；同一個名字包裝上同時有中文和外文時用中文；片假名拼的外國名稱照上面的規則還原成拉丁字母；簡體字轉成正體字。四種都沒有就填 null。
 - roaster（咖啡店名）：烘這包豆子的店或品牌名稱，只寫店名本身，不加標語、副標或成立年份（例如 FLAVOR MUSEUM、自家焙煎、ESTD 2013）。先看下面「這位使用者填過的咖啡店名」：包裝上的店和清單裡的某一家**確定是同一家店**（例如清單寫中文店名、包裝印的是同一家店的英文或日文名稱），就一字不差照清單的寫法填。對不到、或不確定是不是同一家，照包裝上印的原文寫（不翻譯、片假名不還原；簡體字轉成正體字）。
 - roast_dates（烘焙日期，可能有幾個）：陣列，每個日期分成 year、month、day 三個數字，**照照片上寫的數字抄，不要換算**（民國 115 年就寫 115，西元 2026 年就寫 2026，只寫 26 就寫 26）。
@@ -293,7 +294,7 @@ export function buildPrompt(options: ReadOptions, photoCount: number) {
   - 標示是賞味期限、有效期限、到期日、包裝日、生產日期、保質期的日期：不要放（日文「賞味期限」、簡體「保质期」也一樣）。
   - 台灣常用民國年（例如 115.08.13、115.9/28 是 year 115、month 8 或 9、day 13 或 28）。年份沒寫、或字看不清楚的日期不要放。
 - roast_level（烘焙度）：只能是 ${Object.keys(ROAST_LEVELS).join('、')} 其中一個。包裝上有寫烘焙度（文字或刻度標記）才填。Light＝淺焙、Medium Light＝中淺焙、Medium＝中焙、Medium Dark＝中深焙、Dark＝深焙；中文「淺烘焙」「淺度烘焙」「浅烘」＝淺焙，其他級數同理；日文「浅煎り」「浅焙煎」＝淺焙、「中浅煎り」＝中淺焙、「中煎り」＝中焙、「中深煎り」＝中深焙、「深煎り」＝深焙；介於兩級之間選比較接近的那一個。
-- origins（產地）：包裝上的每一個產地一筆，**照包裝上的順序**。單品通常只有一筆；配方豆每個產地一筆（例如「衣索比亞 日曬＋巴西 Fazenda Um Mundo Novo」是兩筆）。**只放包裝上有寫的產地**：包裝上一個產地都沒寫（例如只有配方名），填空陣列，不要從豆名、風味或常識推產地。每一筆的欄位：
+- origins（產地）：包裝上的每一個產地一筆，**照包裝上的順序**。單品通常只有一筆；配方豆每個產地一筆（例如「衣索比亞 日曬＋巴西 Fazenda Um Mundo Novo」是兩筆）。同一個產國寫了兩層產區（例如 Ethiopia Sidama Bensa、Guji Gelena）是**一筆**，兩層都放進 region。**只放包裝上有寫的產地**：包裝上一個產地都沒寫（例如只有配方名），填空陣列，不要從豆名、風味或常識推產地。每一筆的欄位：
   - country（產國）：包裝上寫的國名（任何語言，例如 エチオピア、Ethiopia、埃塞俄比亚 都是衣索比亞），只能從產國清單裡選，用清單上的中文名稱。包裝上沒寫這個產地的國名就填 null（不要從產區或風味去推）。手寫字跡潦草時，選清單裡字形最接近的國名。
   - region（產區）：產國以下的地區（例如 耶加雪菲、薇拉），多個用空格分開。不要放國名，也不要放莊園、處理廠、合作社、生產者（放 estate）。照這個順序決定寫法：
     1. 先看下面「這位使用者填過的產區」：包裝上的地點和清單裡的某一個**確定是同一個地點**（不同語言、不同拼法也算），就一字不差照清單的寫法填。
@@ -334,7 +335,8 @@ export interface ModelOutput {
   roaster: string | null
   roast_dates: { year: number, month: number, day: number }[]
   roast_level: string | null
-  bean_type: keyof typeof BEAN_TYPES
+  /** 包裝上的配方字樣（原文），沒有是 null。類型由程式判斷：beanTypeOf */
+  blend_word: string | null
   origins: ModelOrigin[]
   official_notes: string | null
 }
@@ -429,8 +431,7 @@ export function parseModelOutput(value: unknown): ModelOutput | null {
           !!d && typeof d === 'object' && ['year', 'month', 'day'].every(k => Number.isInteger((d as Record<string, unknown>)[k])))
       : [],
     roast_level: text(v.roast_level),
-    // 認不得的類型一律當單品（判斷配方的依據沒出現，就是單品）
-    bean_type: v.bean_type === 'blend' ? 'blend' : 'single',
+    blend_word: text(v.blend_word),
     origins: Array.isArray(v.origins)
       ? v.origins.filter((o): o is Record<string, unknown> => !!o && typeof o === 'object').map(o => ({
           country: text(o.country),
@@ -468,14 +469,15 @@ export function toFields(output: ModelOutput, options: ReadOptions): ReadFields 
   const level = output.roast_level && output.roast_level in ROAST_LEVELS
     ? ROAST_LEVELS[output.roast_level as keyof typeof ROAST_LEVELS]
     : null
-  const beanType = BEAN_TYPES[output.bean_type]
-  const origins = output.origins.map(o => ({
+  const read = output.origins.map(o => ({
     country_id: options.countries.find(c => c.name_zh === o.country)?.id ?? null,
     region: o.region,
     processing_method: pickLookup(o.processing_method, o.processing_unlisted, options.processing),
     variety: pickLookup(o.variety, o.variety_unlisted, options.varieties),
     estate: o.estate,
   })).filter(o => o.country_id || o.region || o.processing_method || o.variety || o.estate)
+  const beanType = beanTypeOf(output.blend_word, read)
+  const origins = beanType === 'single_origin' ? mergeSingleOrigin(read) : read
   return {
     name: output.name ?? fallbackName(beanType, origins, options.countries),
     roaster: output.roaster,
@@ -486,6 +488,36 @@ export function toFields(output: ModelOutput, options: ReadOptions): ReadFields 
     origins,
     official_notes: output.official_notes,
   }
+}
+
+/** 配方字樣（大小寫不拘）。模型抄了清單外的字（例如 Mix）不算 */
+export const BLEND_WORDS = ['blend', '配方', 'ブレンド', '综合', '綜合', '拼配'] as const
+
+/**
+ * 配方的依據只有兩個（Roger 2026-12-11 審 PR #4）：包裝上有配方字樣，或列出兩個以上不同的產國。
+ * 同一個產國的好幾個產區不算：單品的產區常寫兩層（西達摩 班莎、Guji Gelena），會被誤判成配方
+ */
+export function beanTypeOf(blendWord: string | null, origins: ReadOrigin[]): BeanType {
+  const word = blendWord?.toLowerCase() ?? ''
+  if (BLEND_WORDS.some(w => word.includes(w))) return 'blend'
+  const countries = new Set(origins.map(o => o.country_id).filter(Boolean))
+  return countries.size >= 2 ? 'blend' : 'single_origin'
+}
+
+/**
+ * 判成單品、模型卻把產地拆成好幾筆（例如 Sidama、Bensa 各一筆）時併成一筆，不然第二筆的產區會不見：
+ * 產區、莊園照順序用空格接起來（重複的不寫兩次），產國、處理法、品種用第一個有值的
+ */
+export function mergeSingleOrigin(origins: ReadOrigin[]): ReadOrigin[] {
+  if (origins.length <= 1) return origins
+  const join = (values: (string | null)[]) => joinParts(...new Set(values.map(v => v?.trim()).filter(Boolean)))
+  return [{
+    country_id: origins.find(o => o.country_id)?.country_id ?? null,
+    region: join(origins.map(o => o.region)),
+    processing_method: origins.find(o => o.processing_method)?.processing_method ?? null,
+    variety: origins.find(o => o.variety)?.variety ?? null,
+    estate: join(origins.map(o => o.estate)),
+  }]
 }
 
 /**

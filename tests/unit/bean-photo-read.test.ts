@@ -7,8 +7,8 @@
 import { createReport } from '../helpers/report.mjs'
 import {
   HISTORY_LIMIT, MAX_PHOTOS, MAX_TOTAL_BYTES, READ_ERRORS, buildHistory, buildPrompt, buildSchema, checkPhotos, fallbackName, isEmpty, parseModelOutput, pickLookup,
-  readBeanPhotos, sniffPhotoType, toFields, toRoastDate, validDate,
-  type ModelCall, type ModelOrigin, type ModelOutput, type Photo, type ReadOptions,
+  beanTypeOf, readBeanPhotos, sniffPhotoType, toFields, toRoastDate, validDate,
+  type ModelCall, type ModelOrigin, type ModelOutput, type Photo, type ReadOptions, type ReadOrigin,
 } from '../../server/utils/beanPhotoRead.ts'
 import { BEAN_PHOTO_ACTION_LABELS, BEAN_PHOTO_ERRORS, BEAN_PHOTO_HANDWRITING_NOTICE } from '../../utils/beanPhotoMessages.ts'
 
@@ -48,7 +48,7 @@ const OPTIONS: ReadOptions = {
 
 const EMPTY: ModelOutput = {
   is_coffee_package: true, handwritten: false,
-  name: null, roaster: null, roast_dates: [], roast_level: null, bean_type: 'single', origins: [], official_notes: null,
+  name: null, roaster: null, roast_dates: [], roast_level: null, blend_word: null, origins: [], official_notes: null,
 }
 
 const out = (fields: Partial<ModelOutput>): ModelOutput => ({ ...EMPTY, ...fields })
@@ -57,6 +57,7 @@ const NO_ORIGIN: ModelOrigin = {
   country: null, region: null, processing_method: null, processing_unlisted: null, variety: null, variety_unlisted: null, estate: null,
 }
 const origin = (fields: Partial<ModelOrigin>): ModelOrigin => ({ ...NO_ORIGIN, ...fields })
+const NO_READ_ORIGIN: ReadOrigin = { country_id: null, region: null, processing_method: null, variety: null, estate: null }
 
 /** 照劇本回答的假模型，記下被呼叫的次數 */
 function script(answer: Awaited<ReturnType<ModelCall>>) {
@@ -134,7 +135,8 @@ export default async function run() {
     const originProps = (schema.properties.origins as unknown as { items: { properties: Record<string, { anyOf?: { enum?: string[] }[] }> } }).items.properties
     r.check(JSON.stringify(originProps.processing_method!.anyOf![0]!.enum) === '["水洗","日曬","全水洗"]', '處理法的選項不重複（結構化輸出的 enum 不能重複）')
   }
-  r.check(schema.required.includes('bean_type') && schema.required.includes('origins'), '回答類型與一份產地清單（指示 v5）')
+  r.check(schema.required.includes('blend_word') && schema.required.includes('origins') && !('bean_type' in schema.properties),
+    '回答配方字樣與一份產地清單；類型由程式判斷，模型不回答（指示 v6）')
   r.check(schema.required.includes('handwritten') && schema.required.includes('is_coffee_package'), '同一次回答裡判斷手寫與是不是豆袋')
 
   r.section('語言處理與使用者填過的產區、店名（指示 v4）')
@@ -144,9 +146,10 @@ export default async function run() {
   r.check(prompt1.includes('不確定原本的拼法、不確定怎麼翻的，一律照包裝上印的保留原文'), '不確定的保留原文')
   r.check(prompt1.includes('SPECIAL BLEND 就寫 SPECIAL BLEND') && prompt1.includes('西海岸拼配 → 西海岸配方') && !prompt1.includes('去掉「配方」'),
     '配方豆的豆名保留 Blend／配方（2026-12-11 改：畫面上沒有配方標籤，名字裡的 Blend 是唯一的線索）；簡體「拼配」改成「配方」')
-  r.check(/bean_type[\s\S]*Blend[\s\S]*配方[\s\S]*ブレンド[\s\S]*综合[\s\S]*拼配[\s\S]*兩個以上的產地[\s\S]*其他情況一律填 single/.test(prompt1),
-    '判斷配方的依據：Blend、配方、ブレンド、综合、拼配，或兩個以上的產地；其他一律單品')
-  r.check(/配方豆（bean_type 是 blend）只看第 1 種：包裝上沒有配方名就填 null/.test(prompt1), '配方沒有配方名：豆名留給程式用產國組成')
+  r.check(/blend_word[\s\S]*Blend[\s\S]*配方[\s\S]*ブレンド[\s\S]*综合[\s\S]*綜合[\s\S]*拼配[\s\S]*產區寫了兩層就填/.test(prompt1) && !prompt1.includes('兩個以上的產區'),
+    '模型只抄配方字樣；不再有「同一個產國的兩個以上的產區」（Roger 2026-12-11 審 PR #4）')
+  r.check(prompt1.includes('同一個產國寫了兩層產區（例如 Ethiopia Sidama Bensa、Guji Gelena）是**一筆**'), '兩層產區是一個產地')
+  r.check(/配方豆（有配方字樣，或列出兩個以上不同的產國）只看第 1 種：包裝上沒有配方名就填 null/.test(prompt1), '配方沒有配方名：豆名留給程式用產國組成')
   r.check(/只放包裝上有寫的產地[\s\S]*填空陣列，不要從豆名、風味或常識推產地/.test(prompt1), '產地只放包裝上有寫的（只有名字的配方豆，產國留空）')
   r.check(prompt1.includes('Guji Gelena → 古吉 Gelena') && prompt1.includes('不要放國名'), '產區：好幾個地名逐一判斷，不放國名')
   r.check(/有好幾種時，processing_method 填 null[\s\S]*同時有中文和外文時用中文/.test(prompt1), '一個產地有好幾種處理法：當成自訂選項，用中文那一段')
@@ -192,7 +195,7 @@ export default async function run() {
   }), OPTIONS)
   const first = fields.origins[0]!
   r.check(fields.roast_level === 'medium_light', '烘焙度：中淺焙 → medium_light')
-  r.check(fields.bean_type === 'single_origin', '類型：single → single_origin')
+  r.check(fields.bean_type === 'single_origin', '沒有配方字樣、一個產國：單品')
   r.check(first.country_id === 'c-co', '產國：中文名稱 → id')
   r.check(JSON.stringify(first.processing_method) === '{"id":"p-natural","name":"日曬"}', '處理法：同名時對應到系統內建的那一筆')
   r.check(JSON.stringify(first.variety) === '{"id":null,"name":"Pink Bourbon、Caturra"}', '品種不在選項裡：id 是 null（要新增的自訂選項），名稱照原文')
@@ -238,26 +241,51 @@ export default async function run() {
   {
     // Roger 的測試照片 (1) SPECIAL BLEND：衣索比亞（日曬）＋巴西（Fazenda Um Mundo Novo）
     const blend = toFields(out({
-      bean_type: 'blend', name: 'SPECIAL BLEND',
+      blend_word: 'BLEND', name: 'SPECIAL BLEND',
       origins: [origin({ country: '衣索比亞', processing_method: '日曬' }), origin({ country: '巴西', estate: 'Fazenda Um Mundo Novo' })],
     }), { ...OPTIONS, countries: [...OPTIONS.countries, { id: 'c-br', name_zh: '巴西', name_en: 'Brazil' }] })
     r.check(blend.bean_type === 'blend' && blend.name === 'SPECIAL BLEND', '類型 blend、豆名照包裝（保留 BLEND）')
     r.check(blend.origins.length === 2 && blend.origins[0]!.country_id === 'c-et' && blend.origins[1]!.estate === 'Fazenda Um Mundo Novo', '兩個產地照包裝上的順序')
-    const noName = toFields(out({ bean_type: 'blend', origins: blend.origins.map(() => NO_ORIGIN).map((o, i) => ({ ...o, country: i ? '哥倫比亞' : '衣索比亞' })) }), OPTIONS)
-    r.check(noName.name === '衣索比亞＋哥倫比亞', '沒有配方名：用產國組成豆名')
-    r.check(toFields(out({ bean_type: 'blend', origins: [origin({ region: '某產區' })] }), OPTIONS).name === null,
+    const noName = toFields(out({ origins: blend.origins.map(() => NO_ORIGIN).map((o, i) => ({ ...o, country: i ? '哥倫比亞' : '衣索比亞' })) }), OPTIONS)
+    r.check(noName.bean_type === 'blend' && noName.name === '衣索比亞＋哥倫比亞', '沒有配方字樣、兩個不同的產國：配方；沒有配方名：用產國組成豆名')
+    r.check(toFields(out({ blend_word: 'Blend', origins: [origin({ region: '某產區' })] }), OPTIONS).name === null,
       '配方沒有配方名、也沒有產國：豆名留空（不用產區，不猜）')
     r.check(fallbackName('blend', [], OPTIONS.countries) === null && fallbackName('single_origin', [], OPTIONS.countries) === null, '沒有產地：留空')
     // (2) 只有名字的配方豆：產國必須留空
-    const onlyName = toFields(out({ bean_type: 'blend', name: '老虎配方', origins: [] }), OPTIONS)
+    const onlyName = toFields(out({ blend_word: '配方', name: '老虎配方', origins: [] }), OPTIONS)
     r.check(onlyName.name === '老虎配方' && onlyName.origins.length === 0, '只有名字：沒有產地、產國留空')
-    r.check(parseModelOutput({ ...EMPTY, bean_type: '???' })!.bean_type === 'single', '認不得的類型當成單品')
+    r.check(onlyName.bean_type === 'blend', '只有配方字樣、沒有產地：配方')
     r.check(parseModelOutput({ ...EMPTY, origins: '不是陣列' })!.origins.length === 0, '產地不是陣列：當成沒有')
+  }
+
+  r.section('判斷配方：只看配方字樣與不同產國的數量（Roger 2026-12-11 審 PR #4）')
+  {
+    // Ethiopia Sidama Bensa：模型寫成一筆
+    const bensa = toFields(out({ name: 'Sidama Bensa', origins: [origin({ country: '衣索比亞', region: 'Sidama Bensa' })] }), OPTIONS)
+    r.check(bensa.bean_type === 'single_origin', '「Ethiopia Sidama Bensa」：單品')
+    // 同一個產國寫了兩個產區、沒有配方字樣：模型就算拆成兩筆，也是單品，兩個產區併進同一筆
+    const split = toFields(out({
+      origins: [origin({ country: '衣索比亞', region: 'Sidama', processing_method: '水洗' }), origin({ country: '衣索比亞', region: 'Bensa', estate: 'Daye Bensa' })],
+    }), OPTIONS)
+    r.check(split.bean_type === 'single_origin', '同一個產國兩個產區、沒有配方字樣：單品')
+    r.check(split.origins.length === 1 && split.origins[0]!.region === 'Sidama Bensa' && split.origins[0]!.estate === 'Daye Bensa'
+      && split.origins[0]!.country_id === 'c-et' && split.origins[0]!.processing_method?.name === '水洗',
+      '單品拆成兩筆時併成一筆：產區、莊園接起來，產國、處理法用第一個有值的')
+    r.check(toFields(out({ origins: [origin({ region: 'Guji' }), origin({ region: 'Gelena' })] }), OPTIONS).bean_type === 'single_origin',
+      '兩個產區、沒有產國：單品')
+    r.check(beanTypeOf('綜合', []) === 'blend' && beanTypeOf('ブレンド', []) === 'blend' && beanTypeOf('拼配', []) === 'blend' && beanTypeOf('WEST COAST BLEND', []) === 'blend',
+      '配方字樣（大小寫不拘）：配方')
+    r.check(beanTypeOf('Mix', []) === 'single_origin' && beanTypeOf(null, []) === 'single_origin', '清單外的字、沒有字樣：單品')
+    const twoCountries = [{ ...NO_READ_ORIGIN, country_id: 'c-et' }, { ...NO_READ_ORIGIN, country_id: 'c-co' }]
+    r.check(beanTypeOf(null, twoCountries) === 'blend', '兩個不同的產國：配方')
+    r.check(beanTypeOf(null, [twoCountries[0]!, twoCountries[0]!]) === 'single_origin', '反例：同一個產國兩筆不算')
+    r.check(toFields(out({ blend_word: 'Blend', origins: [origin({ country: '衣索比亞', region: 'Sidama' }), origin({ country: '衣索比亞', region: 'Guji' })] }), OPTIONS).origins.length === 2,
+      '配方不併：同一個產國的兩筆照樣是兩組組成')
   }
 
   r.section('讀不出來的欄位留空')
   r.check(isEmpty(toFields(EMPTY, OPTIONS)), '全部是 null：算讀不出來')
-  r.check(isEmpty(toFields(out({ bean_type: 'blend' }), OPTIONS)), '只有類型（一定有值）：算讀不出來')
+  r.check(isEmpty(toFields(out({ blend_word: 'Blend' }), OPTIONS)), '只有配方字樣（類型一定有值）：算讀不出來')
   r.check(!isEmpty(toFields(out({ roaster: 'KURASU' }), OPTIONS)), '只讀到店名：不算讀不出來')
 
   r.section('流程：只用 Haiku，一次呼叫')

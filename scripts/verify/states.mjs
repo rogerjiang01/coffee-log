@@ -148,6 +148,9 @@ export const STATES = [
   { page: '編輯豆子', state: '切回單品', url: '/beans/b9/edit', act: async (p) => { await pickType(p, '配方'); await p.waitForTimeout(400); await pickType(p, '單品') } },
   { page: '新增豆子', state: '配方', url: '/beans/new', act: async (p) => { await pickType(p, '配方'); await click(p, 'button:has-text("新增組成")') } },
   { page: '新增豆子', state: '辨識完成 配方', url: '/beans/new', act: p => readFlow(p, ok(READ_BLEND), { crop: 'confirm', wait: 2500 }) },
+  // 切換類型時沿用最近一次辨識的產地（Roger 2026-12-11 審 PR #4）：切過去那個類型的空白欄位用辨識的產地填
+  { page: '新增豆子', state: '辨識完成 配方 切回單品', url: '/beans/new', act: async (p) => { await readFlow(p, ok(READ_BLEND), { crop: 'confirm', wait: 2500 }); await pickType(p, '單品'); await p.waitForTimeout(2000) } },
+  { page: '新增豆子', state: '辨識完成 單品 切到配方', url: '/beans/new', act: async (p) => { await readFlow(p, ok(), { crop: 'confirm', wait: 2500 }); await pickType(p, '配方'); await p.waitForTimeout(2000) } },
   // 頁面層級的提示（分享）
   { page: '紀錄詳情', state: '提示 已複製連結', url: '/brews/r2', act: async (p) => { await openShare(p); await click(p, 'dialog[open] button:has-text("複製連結")') } },
   { page: '紀錄詳情', state: '提示 無法複製', url: '/brews/r2', act: async (p) => {

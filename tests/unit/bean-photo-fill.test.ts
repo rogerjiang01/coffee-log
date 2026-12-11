@@ -6,7 +6,7 @@
 import { createReport } from '../helpers/report.mjs'
 import {
   BEAN_READ_FIELDS, MAX_READ_PHOTOS, READ_SLOW_MS, REVEAL_MS, REVEAL_STAGGER_MS, GLOW_FADE_MS,
-  applyReadFields, beanBlankFields, beanReadFailure, beanReadFailureFromResponse, parseReadSuccess, roastDateChoices,
+  applyReadFields, applyReadOrigins, beanBlankFields, beanReadFailure, beanReadFailureFromResponse, parseReadSuccess, roastDateChoices,
   type BeanReadFields, type PendingLookups,
 } from '../../utils/beanPhotoFill.ts'
 import type { BeanFormValues } from '../../utils/bean.ts'
@@ -148,6 +148,52 @@ export default function run() {
     const values = { ...empty(), bean_type: 'blend' as const }
     const filled = applyReadFields(values, noPending(), { ...BLEND, name: '老虎配方', origins: [] })
     r.check(!filled.includes('components') && values.components[0]!.country_id === null, '沒有產地：組成留空（產國不猜）')
+  }
+
+  r.section('切換類型時沿用最近一次辨識的產地（Roger 2026-12-11 審 PR #4）')
+  {
+    // AI 判成配方 → 切回單品 → 單品欄位有值（表單上的做法：先改類型，再用記著的產地填）
+    const values: BeanFormValues = { ...empty(), bean_type: 'blend' }
+    const pending = noPending()
+    applyReadFields(values, pending, BLEND)
+    values.bean_type = 'single_origin'
+    const filled = applyReadOrigins(values, pending, BLEND.origins)
+    r.check(values.country_id === 'c-et' && values.processing_method_id === 'p-natural', '配方切回單品：用第一筆填產國、處理法')
+    r.check(filled.join() === 'country_id,processing', '只填了有讀到的欄位（第一筆沒有產區、品種）')
+    r.check(values.components.length === 2, '組成保留（切回配方時還在）')
+  }
+  {
+    // 第一筆的產區＋莊園、品種（自訂）也帶得過去
+    const values: BeanFormValues = { ...empty(), bean_type: 'blend' }
+    values.bean_type = 'single_origin'
+    const pending = noPending()
+    applyReadOrigins(values, pending, [{ country_id: 'c-co', region: '薇拉', processing_method: null, variety: { id: null, name: 'Pink Bourbon' }, estate: 'El Diviso' }])
+    r.check(values.region === '薇拉 El Diviso' && pending.variety === 'Pink Bourbon', '產區加莊園、清單外的品種先顯示名稱')
+  }
+  {
+    // 反方向：AI 判成單品 → 切到配方 → 每一筆一組組成
+    const values = empty()
+    const pending = noPending()
+    applyReadFields(values, pending, { ...BLEND, bean_type: 'single_origin' })
+    values.bean_type = 'blend'
+    const filled = applyReadOrigins(values, pending, BLEND.origins)
+    r.check(filled.join() === 'components' && JSON.stringify(values.components) === '[{"country_id":"c-et","note":"日曬"},{"country_id":"c-br","note":"Fazenda Um Mundo Novo"}]',
+      '單品切到配方：每一筆一組組成')
+  }
+  {
+    // 已經有內容的欄位一律不覆蓋
+    const values = { ...empty(), bean_type: 'single_origin' as const, country_id: 'c-gt', region: '我寫的' }
+    const filled = applyReadOrigins(values, noPending(), BLEND.origins)
+    r.check(values.country_id === 'c-gt' && values.region === '我寫的' && values.processing_method_id === 'p-natural' && filled.join() === 'processing',
+      '單品欄位已經有值的不動，空的才填')
+    const blend = { ...empty(), bean_type: 'blend' as const, components: [{ country_id: null, note: '我寫的' }] }
+    r.check(applyReadOrigins(blend, noPending(), BLEND.origins).length === 0 && blend.components[0]!.note === '我寫的', '組成已經有內容：不動')
+  }
+  {
+    const values = empty()
+    r.check(applyReadOrigins(values, noPending(), []).length === 0 && values.country_id === null, '沒有辨識過（清單是空的）：什麼都不填')
+    applyReadOrigins(values, noPending(), BLEND.origins)
+    r.check(values.name === '' && values.roaster === '' && values.official_notes === '', '只填產地相關的欄位，豆名、店名、風味不碰')
   }
 
   r.section('烘焙日期的選單')

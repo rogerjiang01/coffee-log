@@ -121,12 +121,27 @@ const typeTouched = ref(props.initial?.bean_type === 'blend')
 
 function onTypePick(next: BeanType) {
   typeTouched.value = true
-  setType(next)
+  setType(next, lastReadOrigins)
 }
 
-function setType(next: BeanType) {
+/**
+ * 最近一次辨識的產地清單（Roger 2026-12-11 審 PR #4）。表單打開期間記著，切換類型時用來填新類型的空白欄位：
+ * AI 判成配方、使用者切回單品，單品的欄位用第一筆填；反方向每一筆一組組成。不進暫存（重新整理之後就沒有了）
+ */
+let lastReadOrigins: BeanReadOrigin[] = []
+
+/**
+ * 切換類型。先用辨識的產地填新類型的空白欄位（applyReadOrigins）；
+ * 切到配方、組成仍是空的，再把單品的欄位帶進組成 1（手動切換的規則）
+ */
+function setType(next: BeanType, origins: BeanReadOrigin[] = []) {
   if (next === values.bean_type) return
   values.bean_type = next
+  const filled = applyReadOrigins(values, pendingLookups, origins)
+  if (filled.length) {
+    revealOrder.value = Object.fromEntries(filled.map((field, i) => [field, i]))
+    revealRun.value++
+  }
   if (next !== 'blend' || values.components.some(hasComponentContent)) return
   const derived = singleToComponent(values, {
     processing: values.processing_method_id ? null : pendingLookups.processing,
@@ -463,6 +478,7 @@ function showReadResult(fields: BeanReadFields, warning: string | null) {
   // 從單品切到配方、組成還是空的時候，單品的欄位帶進組成 1
   if (!typeTouched.value) setType(fields.bean_type)
   const filled = applyReadFields(values, pendingLookups, fields)
+  lastReadOrigins = fields.origins
   if (filled.includes('roast_date') && fields.roast_date_options.length >= 2) roastDateOptions.value = fields.roast_date_options
   revealOrder.value = Object.fromEntries(filled.map((field, i) => [field, i]))
   revealRun.value++
@@ -495,6 +511,7 @@ function resetRead() {
   readWarning.value = ''
   revealOrder.value = {}
   roastDateOptions.value = []
+  lastReadOrigins = []
   pendingLookups.processing = null
   pendingLookups.variety = null
 }
@@ -620,31 +637,6 @@ async function resolvePendingLookups(): Promise<boolean> {
         </PhotoReadButton>
       </template>
 
-<style scoped>
-/* 組成 N 那一行（Figma 3742:2527）：上 16、下 2，Body M 次要色。「移除」是文字按鈕，
-   字是 22px 高，可點範圍用負邊距撐到 44px（《03》§7），不改這一行的高度 */
-.component-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 16px;
-  padding-bottom: 2px;
-}
-.component-action {
-  min-height: var(--touch-min);
-  margin: -11px -12px -11px 0;
-  padding: 0 12px;
-  color: var(--accent-text);
-}
-/* ＋ 新增組成（Figma 3742:2555）：上下 16，整行 54px 都可以點 */
-.component-add {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: 16px 0;
-  color: var(--accent-text);
-}
-</style>
     </PhotoField>
 
     <!-- 辨識用的檔案輸入（封面有自己的，在 PhotoField 裡）。tabindex -1 的理由同 PhotoField -->
@@ -826,31 +818,6 @@ async function resolvePendingLookups(): Promise<boolean> {
           </FormRow>
         </template>
 
-<style scoped>
-/* 組成 N 那一行（Figma 3742:2527）：上 16、下 2，Body M 次要色。「移除」是文字按鈕，
-   字是 22px 高，可點範圍用負邊距撐到 44px（《03》§7），不改這一行的高度 */
-.component-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 16px;
-  padding-bottom: 2px;
-}
-.component-action {
-  min-height: var(--touch-min);
-  margin: -11px -12px -11px 0;
-  padding: 0 12px;
-  color: var(--accent-text);
-}
-/* ＋ 新增組成（Figma 3742:2555）：上下 16，整行 54px 都可以點 */
-.component-add {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: 16px 0;
-  color: var(--accent-text);
-}
-</style>
         <div class="card-pad-x">
           <button type="button" class="component-add text-body-m font-medium" @click="addComponent">＋ 新增組成</button>
         </div>
