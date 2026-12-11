@@ -114,13 +114,13 @@ const typeOptions = [
 ] as const
 
 /**
- * 使用者自己切換過類型：之後再拍照辨識也不改類型（《02》§9.1）。
- * 編輯一支已經存成配方的豆子時一開始就算切換過：那是使用者存過的選擇
+ * 類型和辨識結果的規則（utils/beanTypeSwitch.ts，《02》§9.1）：辨識結果出來之後自己切換過，之後再辨識才不改類型；
+ * 辨識之前點的不算。編輯一支已經存成配方的豆子時一開始就算切換過。不進暫存
  */
-const typeTouched = ref(props.initial?.bean_type === 'blend')
+const typeState = initialTypeState(props.initial?.bean_type)
 
 function onTypePick(next: BeanType) {
-  typeTouched.value = true
+  pickBeanType(typeState)
   setType(next, lastReadOrigins)
 }
 
@@ -137,11 +137,10 @@ let lastReadOrigins: BeanReadOrigin[] = []
 function setType(next: BeanType, origins: BeanReadOrigin[] = []) {
   if (next === values.bean_type) return
   values.bean_type = next
+  // 浮現只播這次填了的欄位；其他的清掉，組成卡片（v-if）重新顯示時才不會重播上一次的
   const filled = applyReadOrigins(values, pendingLookups, origins)
-  if (filled.length) {
-    revealOrder.value = Object.fromEntries(filled.map((field, i) => [field, i]))
-    revealRun.value++
-  }
+  revealOrder.value = revealOrderOf(filled)
+  if (filled.length) revealRun.value++
   if (next !== 'blend' || values.components.some(hasComponentContent)) return
   const derived = singleToComponent(values, {
     processing: values.processing_method_id ? null : pendingLookups.processing,
@@ -214,7 +213,7 @@ async function submit() {
 // 使用者以為移除了，實際上沒有。
 
 type BeanDraft = BeanFormValues & {
-  /** 使用者自己切換過類型（之後辨識不改類型） */
+  /** 2026-12-11 以前的暫存有這一欄（自己切換過類型）。現在不存、還原時也不用：辨識之前的切換不算 */
   typeTouched?: boolean
   photo?: boolean
   photoRemoved?: boolean
@@ -304,16 +303,14 @@ const draft = storageKey
   ? useFormDraft<BeanDraft>(storageKey, {
       read: () => ({
         ...values,
-        typeTouched: typeTouched.value,
         photo: photo.value !== null,
         photoRemoved: photoCleared.value,
         pendingProcessing: pendingLookups.processing,
         pendingVariety: pendingLookups.variety,
       }),
-      restore: ({ photo: hadPhoto, photoRemoved, pendingProcessing, pendingVariety, typeTouched: touched, ...data }) => {
+      restore: ({ photo: hadPhoto, photoRemoved, pendingProcessing, pendingVariety, typeTouched: _oldTouched, ...data }) => {
         Object.assign(values, data)
         if (!values.components?.length) values.components = [emptyComponent()]
-        typeTouched.value = touched ?? typeTouched.value
         pendingLookups.processing = pendingProcessing ?? null
         pendingLookups.variety = pendingVariety ?? null
         // 兩者互斥：移除後再選一張，photoCleared 就回到 false
@@ -322,7 +319,7 @@ const draft = storageKey
       },
       reset: () => {
         Object.assign(values, initialValues())
-        typeTouched.value = props.initial?.bean_type === 'blend'
+        Object.assign(typeState, initialTypeState(props.initial?.bean_type))
         draftNote.value = ''
         resetPhoto()
         resetRead()
@@ -474,13 +471,13 @@ async function runRead(image: Blob) {
 }
 
 function showReadResult(fields: BeanReadFields, warning: string | null) {
-  // 類型跟著辨識的結果走，除非使用者自己切換過（《02》§9.1）。切換的規則和手動切換一樣（setType）：
-  // 從單品切到配方、組成還是空的時候，單品的欄位帶進組成 1
-  if (!typeTouched.value) setType(fields.bean_type)
+  // 類型跟著辨識的結果走，除非辨識結果出來之後使用者自己切換過（utils/beanTypeSwitch.ts）。
+  // 這張表單第一次辨識一律照結果。切換的規則和手動切換一樣（setType）：從單品切到配方、組成還是空的時候，單品的欄位帶進組成 1
+  if (readBeanTypeResult(typeState)) setType(fields.bean_type)
   const filled = applyReadFields(values, pendingLookups, fields)
   lastReadOrigins = fields.origins
   if (filled.includes('roast_date') && fields.roast_date_options.length >= 2) roastDateOptions.value = fields.roast_date_options
-  revealOrder.value = Object.fromEntries(filled.map((field, i) => [field, i]))
+  revealOrder.value = revealOrderOf(filled)
   revealRun.value++
   if (warning) readWarning.value = warning
 }

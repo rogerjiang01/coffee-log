@@ -19,6 +19,7 @@ const suites = [
   ['unit/weekly-goal.test.ts', '每週記錄目標與總覽卡片'],
   ['unit/summary.test.ts', '結算頁的第一筆紀錄與第一杯'],
   ['unit/bean-blend.test.ts', '配方豆'],
+  ['unit/bean-type-switch.test.ts', '豆子表單：類型與辨識'],
   ['unit/rest-day.test.ts', '養豆天數的寫法'],
   ['unit/brew-card.test.ts', '紀錄卡片'],
   ['unit/form-date.test.ts', '表單膠囊上的日期與時刻'],
