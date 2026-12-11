@@ -87,6 +87,7 @@ const suites = [
   ['unit/chevron.test.mjs', '› 只出現在允許的地方'],
   ['unit/color-literal.test.mjs', '色碼只能出現在 tokens.css'],
   ['unit/date-format.test.mjs', '畫面上的日期一律經過 utils/formDate.ts'],
+  ['unit/vue-template-dev.test.mjs', '開發模式下的 Vue 範本編譯'],
   ['unit/before-release.test.mjs', '上線前要拿掉的標記'],
   ['unit/ios-scroll-verdict.test.mjs', 'iOS 捲動測試的判讀'],
   ['unit/verify-lock.test.mjs', '驗證工具的鎖（shots 跑到一半被重新建置）'],

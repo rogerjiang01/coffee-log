@@ -112,6 +112,10 @@ pnpm test
 | `tests/helpers/ui-source.mjs`、`rule.mjs` | 結構檢查共用：用語法樹抽出介面文字；例外清單的比對 |
 | `tests/run.mjs` | 執行器 |
 
+**開發模式的範本編譯**（2026-12-11，`tests/unit/vue-template-dev.test.mjs`）：每一個 .vue 檔用 `vue/compiler-sfc` 照 `nuxt dev` 的方式（`isProd: false`）編譯，
+SFC 解析、範本編譯的錯誤與警告一律失敗，訊息寫檔名與整個 .vue 檔的行號。起因是 PR #4 把 `<style scoped>` 貼進 `<template>`：正式建置不報錯、只有開發模式報，
+typecheck、`pnpm test`、`pnpm shots`（正式建置）都沒抓到（bb95d98 修掉；用修之前的檔案驗過會抓到）。`NODE_ENV=production` 時編譯器載入正式版，這項檢查不會跑。
+
 Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡驗證與截圖**（Chromium 與 WebKit），沒有進 `pnpm test`。
 
 ### 瀏覽器裡的驗證工具（不在 `pnpm test` 裡）
