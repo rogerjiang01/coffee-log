@@ -12,6 +12,8 @@ import type { RoastLevel } from './roast.ts'
 
 export interface StatBean {
   name: string
+  /** 咖啡店名：總覽的最近沖煮與最高分顯示在豆名旁（《03》§4.5.3）。舊的快取裡沒有這一欄 */
+  roaster?: string | null
   photo_path: string | null
   roast_level: RoastLevel | null
   is_finished: boolean

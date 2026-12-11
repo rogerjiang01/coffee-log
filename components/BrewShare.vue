@@ -12,6 +12,8 @@
 const props = defineProps<{
   brewId: string
   beanName: string
+  /** 咖啡店名：預覽裡豆名的上一行（《03》§4.5.3 寫法 A）。沒填是 null */
+  roaster?: string | null
   brewedAt: string
   /** 這筆紀錄有心得筆記。沒有時「選項」整組不出現 */
   hasNotes: boolean
@@ -236,6 +238,8 @@ async function retry() {
            沒有照片就不放縮圖、不留空框，文字佔滿整個寬度 -->
       <div class="mt-4 flex items-start gap-3">
         <div class="min-w-0 flex-1">
+          <!-- 咖啡店名在豆名上一行，小字、--text-muted（寫法 A）；沒有店名不留空行 -->
+          <p v-if="roaster?.trim()" class="text-sm break-words text-muted">{{ roaster.trim() }}</p>
           <p class="break-words text-pretty">{{ beanName }}</p>
           <p class="text-sm tabular-nums text-muted">沖煮日期：{{ brewDate }}</p>
         </div>

@@ -8,6 +8,8 @@
 interface BeanOption {
   id: string
   name: string
+  /** 咖啡店名：清單每一列的第二行，搜尋也比對它（2026-12-11）。舊的快取裡沒有這一欄 */
+  roaster?: string | null
   is_finished: boolean
   roast_date: string | null
 }
@@ -91,7 +93,8 @@ const selected = computed(() => beans.value.find(bean => bean.id === props.model
 const matches = computed(() =>
   filterLookup(
     query.value,
-    beans.value.map(bean => ({ id: bean.id, name: bean.name, aliases: [], user_id: null })),
+    // 咖啡店名當成別名比對：打店名也找得到這支豆子
+    beans.value.map(bean => ({ id: bean.id, name: bean.name, aliases: bean.roaster?.trim() ? [bean.roaster.trim()] : [], user_id: null })),
   ).map(match => beans.value.find(bean => bean.id === match.id)!).filter(Boolean),
 )
 const active = computed(() => matches.value.filter(bean => !bean.is_finished))
@@ -100,7 +103,7 @@ const finished = computed(() => matches.value.filter(bean => bean.is_finished))
 async function fetchBeans() {
   const { data, error } = await supabase
     .from('beans')
-    .select('id, name, is_finished, roast_date')
+    .select('id, name, roaster, is_finished, roast_date')
     .order('is_finished', { ascending: true })
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
@@ -213,7 +216,7 @@ async function create() {
   const { data, error } = await supabase
     .from('beans')
     .insert({ user_id: userId.value, name } as never)
-    .select('id, name, is_finished, roast_date')
+    .select('id, name, roaster, is_finished, roast_date')
     .single()
 
   if (error || !data) {
@@ -292,15 +295,18 @@ async function create() {
             >
           </div>
 
+          <!-- 每一列是寫法 B（《03》§4.5.3，2026-12-11）：豆名一行，咖啡店名在下一行（小字、--text-muted），各自放不下加刪節號。
+               沒有店名的只有一行。按鈕的文字依序是豆名、店名，螢幕閱讀器的唸法和豆子列表一樣 -->
           <ul class="min-h-0 flex-1 overflow-y-auto">
             <li v-for="bean in active" :key="bean.id">
               <button
                 type="button"
-                class="block w-full truncate px-3 sheet-option text-left"
+                class="flex w-full flex-col justify-center px-3 sheet-option text-left"
                 :style="{ minHeight: 'var(--touch-min)', background: bean.id === modelValue ? 'var(--accent-wash)' : undefined }"
                 @click="pick(bean.id)"
               >
-                {{ bean.name }}
+                <span class="truncate">{{ bean.name }}</span>
+                <span v-if="bean.roaster?.trim()" class="truncate text-sm text-muted">{{ bean.roaster.trim() }}</span>
               </button>
             </li>
             <template v-if="finished.length">
@@ -308,11 +314,12 @@ async function create() {
               <li v-for="bean in finished" :key="bean.id">
                 <button
                   type="button"
-                  class="block w-full truncate px-3 sheet-option text-left"
+                  class="flex w-full flex-col justify-center px-3 sheet-option text-left"
                   :style="{ minHeight: 'var(--touch-min)', background: bean.id === modelValue ? 'var(--accent-wash)' : undefined }"
                   @click="pick(bean.id)"
                 >
-                  {{ bean.name }}
+                  <span class="truncate">{{ bean.name }}</span>
+                  <span v-if="bean.roaster?.trim()" class="truncate text-sm text-muted">{{ bean.roaster.trim() }}</span>
                 </button>
               </li>
             </template>

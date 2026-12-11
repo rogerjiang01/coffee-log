@@ -17,6 +17,8 @@ interface TimelineEntry {
   id: string
   brewedAt: string
   beanName: string | null
+  /** 咖啡店名（紀錄卡片的豆名後面，《03》§4.5.3） */
+  roaster: string | null
   photoPath: string | null
   roastLevel: RoastLevel | null
   rating: number | null
@@ -40,11 +42,11 @@ const loadError = ref('')
 // 差異只在紀錄詳情頁與結算頁
 const BREW_SELECT = `
   id, brewed_at, dose, water_temp, grind_setting, total_time, rating, is_favorite,
-  beans ( name, photo_path, roast_level )
+  beans ( name, roaster, photo_path, roast_level )
 `
 
 type BrewRow = Record<string, unknown>
-type BeanRow = { name: string, photo_path: string | null, roast_level: RoastLevel | null } | null
+type BeanRow = { name: string, roaster?: string | null, photo_path: string | null, roast_level: RoastLevel | null } | null
 
 /**
  * 先把一頁紀錄變成卡片。總水量（粉水比要用）需要分段，那是另一趟來回：
@@ -57,6 +59,7 @@ function toEntries(rows: BrewRow[]): TimelineEntry[] {
       id: row.id as string,
       brewedAt: row.brewed_at as string,
       beanName: bean?.name ?? null,
+      roaster: bean?.roaster ?? null,
       photoPath: bean?.photo_path ?? null,
       roastLevel: bean?.roast_level ?? null,
       rating: (row.rating as number | null) ?? null,
@@ -202,6 +205,7 @@ const newBrewLink = computed(() => newBrewEntry(activeBeans.value))
           <BrewCard
             :id="entry.id"
             :bean-name="entry.beanName"
+            :roaster="entry.roaster"
             :photo-url="entry.photoPath ? (photoUrls.get(entry.photoPath) ?? null) : null"
             :roast-level="entry.roastLevel"
             :rating="entry.rating"

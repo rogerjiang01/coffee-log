@@ -14,6 +14,11 @@
 // 「上週六，本週未評分」（2026-11-23；原本是兩行「本週還沒有評分」＋「星期六」，把縮圖壓到 33px）。
 // 13px 時 9 個字約 117px，360px 以上的半寬卡片放得下，320px 會被截斷（已同意）。
 // nameLines：豆名最多幾行，預設兩行。上週最高分維持一行。
+//
+// 咖啡店名（2026-12-11，《03》§4.5.3）：
+//   兩行的（最近沖煮、本週最高分）是寫法 B：豆名下面一行，Body S、--text-muted，一行放不下加刪節號
+//   一行的（上週最高分）是寫法 C：豆名後面隔一段間距接店名（BeanNameLine），先截店名
+// 沒有店名時只有豆名，不留空行。多一行店名時縮圖跟著變小（卡片高度固定）。
 
 import { NuxtLink } from '#components'
 
@@ -21,6 +26,8 @@ withDefaults(defineProps<{
   title: string
   to: string
   name: string
+  /** 咖啡店名，沒填是 null */
+  roaster?: string | null
   photoUrl: string | null
   roastLevel: RoastLevel | null
   rating?: number | null
@@ -29,7 +36,7 @@ withDefaults(defineProps<{
   /** 豆名最多幾行（上週最高分是 1） */
   nameLines?: 1 | 2
   wide?: boolean
-}>(), { rating: null, nameLines: 2, wide: false })
+}>(), { roaster: null, rating: null, nameLines: 2, wide: false })
 </script>
 
 <template>
@@ -43,8 +50,12 @@ withDefaults(defineProps<{
         <BeanThumb :photo-url="photoUrl" :roast-level="roastLevel" :alt="name" />
       </span>
       <span class="flex min-w-0 flex-1 flex-col gap-1">
-        <span class="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
-          <span class="line-clamp-2 text-sm leading-4 break-keep wrap-anywhere">{{ name }}</span>
+        <span class="flex min-w-0 flex-col">
+          <BeanNameLine v-if="nameLines === 1" :name="name" :roaster="roaster" class="text-sm leading-4" />
+          <template v-else>
+            <span class="line-clamp-2 text-sm leading-4 break-keep wrap-anywhere">{{ name }}</span>
+            <span v-if="roaster?.trim()" class="mt-0.5 truncate text-body-s leading-4 text-muted">{{ roaster.trim() }}</span>
+          </template>
         </span>
         <StarDisplay v-if="rating !== null" :rating="rating" class="overview-stars" />
         <span class="mt-auto flex flex-col">
@@ -53,8 +64,12 @@ withDefaults(defineProps<{
       </span>
     </span>
     <span v-else class="flex min-h-0 flex-1 flex-col gap-1 px-3 pt-0.5 pb-2">
-      <span class="flex shrink-0 flex-wrap items-baseline gap-x-1.5 gap-y-1">
-        <span class="text-sm leading-4 break-keep wrap-anywhere" :class="nameLines === 1 ? 'line-clamp-1' : 'line-clamp-2'">{{ name }}</span>
+      <span class="flex min-w-0 shrink-0 flex-col">
+        <BeanNameLine v-if="nameLines === 1" :name="name" :roaster="roaster" class="text-sm leading-4" />
+        <template v-else>
+          <span class="line-clamp-2 text-sm leading-4 break-keep wrap-anywhere">{{ name }}</span>
+          <span v-if="roaster?.trim()" class="mt-0.5 truncate text-body-s leading-4 text-muted">{{ roaster.trim() }}</span>
+        </template>
       </span>
       <StarDisplay v-if="rating !== null" :rating="rating" class="overview-stars shrink-0" />
       <span class="flex min-h-0 flex-1 items-center justify-center">
