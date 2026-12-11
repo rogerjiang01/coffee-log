@@ -9,10 +9,14 @@
 //
 // **只有登入的人能呼叫**：每呼叫一次都要付模型的錢。
 // 這支 API 不寫資料庫：照片的上傳與儲存、新增自訂的處理法與品種，都由前端在使用者按儲存時做。
-// 讀選項（產國、處理法、品種）用使用者自己的身分，RLS 只給系統內建＋他自己建的。
+// 讀選項（產國、處理法、品種、風味標籤）用使用者自己的身分，RLS 只給系統內建＋他自己建的。
+// 產區與咖啡店名先比對這位使用者填過的（2026-12-11 Roger）：伺服器讀他最近 HISTORY_LIMIT 支豆子
+// （範例資料不算），去掉重複後放進指示，前端不用另外傳。用了幾筆寫在記錄裡（只記數量，不記內容）。
 
 import { serverSupabaseClient, serverSupabaseUser } from '#supabase/server'
-import { checkPhotos, readBeanPhotos, readError, MAX_TOTAL_BYTES, type ReadOptions } from '../../utils/beanPhotoRead'
+import {
+  buildHistory, checkPhotos, readBeanPhotos, readError, HISTORY_LIMIT, MAX_TOTAL_BYTES, type Country, type ReadOptions,
+} from '../../utils/beanPhotoRead'
 import { claudeModelCall, KEY_ENV, readApiKey } from '../../utils/beanPhotoReadClaude'
 
 export default defineEventHandler(async (event) => {
@@ -41,23 +45,31 @@ export default defineEventHandler(async (event) => {
     return fail('service_unavailable')
   }
 
-  // 4. 選項
+  // 4. 選項與這位使用者填過的產區、店名
   const client = await serverSupabaseClient(event)
-  const [countries, processing, varieties] = await Promise.all([
+  const [countries, processing, varieties, flavorTags, beans] = await Promise.all([
     client.from('countries').select('id, name_zh, name_en').order('sort_order').order('name_zh'),
     client.from('processing_methods').select('id, name, aliases, user_id').order('sort_order'),
     client.from('varieties').select('id, name, aliases, user_id').order('sort_order'),
+    client.from('flavor_tags').select('name, category, user_id').order('sort_order'),
+    client.from('beans').select('region, roaster, country_id')
+      .eq('is_sample', false).order('created_at', { ascending: false }).limit(HISTORY_LIMIT),
   ])
-  const queryError = countries.error ?? processing.error ?? varieties.error
+  const queryError = countries.error ?? processing.error ?? varieties.error ?? flavorTags.error ?? beans.error
   if (queryError) {
     console.error(`[bean-photo-read] 讀選項失敗：${queryError.code ?? ''}`)
     return fail('service_unavailable')
   }
+  const countryList = (countries.data ?? []) as unknown as Country[]
+  const history = buildHistory((beans.data ?? []) as never, countryList)
   const options = {
-    countries: countries.data ?? [],
+    countries: countryList,
     processing: processing.data ?? [],
     varieties: varieties.data ?? [],
+    flavorTags: flavorTags.data ?? [],
+    history,
   } as unknown as ReadOptions
+  console.info(`[bean-photo-read] 豆子 ${beans.data?.length ?? 0} 支 → 產區 ${history.regions.length}、店名 ${history.roasters.length}；風味標籤 ${options.flavorTags.length}`)
 
   // 5. 讀
   const result = await readBeanPhotos(checked.photos, options, claudeModelCall(apiKey))

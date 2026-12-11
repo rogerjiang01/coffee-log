@@ -6,7 +6,7 @@
 
 import { createReport } from '../helpers/report.mjs'
 import {
-  MAX_PHOTOS, MAX_TOTAL_BYTES, READ_ERRORS, buildPrompt, buildSchema, checkPhotos, isEmpty, pickLookup,
+  HISTORY_LIMIT, MAX_PHOTOS, MAX_TOTAL_BYTES, READ_ERRORS, buildHistory, buildPrompt, buildSchema, checkPhotos, isEmpty, pickLookup,
   readBeanPhotos, sniffPhotoType, toFields, toRoastDate, validDate,
   type ModelCall, type ModelOutput, type Photo, type ReadOptions,
 } from '../../server/utils/beanPhotoRead.ts'
@@ -34,6 +34,16 @@ const OPTIONS: ReadOptions = {
   varieties: [
     { id: 'v-gesha', name: '藝伎', aliases: ['Gesha', 'Geisha'], user_id: null },
   ],
+  flavorTags: [
+    { name: '柑橘', category: '酸質', user_id: null },
+    { name: '花香', category: '風味', user_id: null },
+    { name: '烏龍茶', category: '風味', user_id: 'u1' },
+    { name: '柑橘', category: '酸質', user_id: 'u1' },
+  ],
+  history: {
+    regions: [{ region: '薇拉', country: '哥倫比亞' }, { region: 'Guji', country: null }],
+    roasters: ['山鳥咖啡'],
+  },
 }
 
 const EMPTY: ModelOutput = {
@@ -111,10 +121,52 @@ export default async function run() {
   r.check(/聯名或企劃名[\s\S]*批次名[\s\S]*莊園、處理廠或生產者[\s\S]*產區/.test(prompt1), '豆名：識別詞的優先順序 聯名 → 批次 → 莊園 → 產區')
   r.check(prompt1.includes('照照片上寫的數字抄，不要換算'), '日期：模型只抄數字，民國年由程式換算')
   r.check(prompt1.includes('有兩個以上沒有標示的日期：全部都放'), '兩個日期都回傳')
-  r.check(prompt1.includes('全水洗') && prompt1.indexOf('日曬') === prompt1.lastIndexOf('日曬（'), '使用者自建的處理法也在清單裡，同名的只列一次')
+  {
+    const processingSection = prompt1.slice(prompt1.indexOf('處理法清單：'), prompt1.indexOf('品種清單：'))
+    r.check(processingSection.includes('全水洗') && processingSection.split('日曬').length === 2, '使用者自建的處理法也在清單裡，同名的只列一次')
+  }
   const schema = buildSchema(OPTIONS) as { properties: Record<string, { anyOf?: { enum?: string[] }[] }>, required: string[] }
   r.check(JSON.stringify(schema.properties.processing_method!.anyOf![0]!.enum) === '["水洗","日曬","全水洗"]', '處理法的選項不重複（結構化輸出的 enum 不能重複）')
   r.check(schema.required.includes('handwritten') && schema.required.includes('is_coffee_package'), '同一次回答裡判斷手寫與是不是豆袋')
+
+  r.section('語言處理與使用者填過的產區、店名（指示 v4）')
+  r.check(/簡體字一律轉成正體字，用詞改成台灣用語/.test(prompt1) && prompt1.includes('埃塞俄比亚 → 衣索比亞'), '簡體轉正體與台灣用語')
+  r.check(prompt1.includes('エル・ディビソ → El Diviso') && prompt1.includes('ウイラ → Huila'), '片假名拼的外國名稱還原成拉丁字母')
+  r.check(/豆名[\s\S]*片假名拼的外國名稱照上面的規則還原成拉丁字母/.test(prompt1), '豆名的識別詞也套用片假名還原')
+  r.check(prompt1.includes('不確定原本的拼法、不確定怎麼翻的，一律照包裝上印的保留原文'), '不確定的保留原文')
+  r.check(prompt1.includes('ウォッシュト、Washed、水洗 都是水洗') && prompt1.includes('「浅煎り」「浅焙煎」＝淺焙'), '處理法與烘焙度：外文對應到中文選項')
+  r.check(/region[\s\S]*先看下面「這位使用者填過的產區」[\s\S]*通用的中文譯名[\s\S]*不要自己創造中文譯名[\s\S]*照包裝上印的保留/.test(prompt1),
+    '產區：使用者的寫法 → 台灣通用譯名 → 拉丁字母 → 原文')
+  r.check(/roaster[\s\S]*確定是同一家店[\s\S]*照清單的寫法填[\s\S]*照包裝上印的原文寫/.test(prompt1), '店名：同一家店用使用者的寫法，對不到照包裝')
+  r.check(/official_notes[\s\S]*翻成正體中文[\s\S]*風味標籤的詞/.test(prompt1), '官方風味描述翻成正體中文、用風味標籤的詞')
+  {
+    const flavorSection = prompt1.slice(prompt1.indexOf('風味標籤的詞（依類別）：'), prompt1.lastIndexOf('這位使用者填過的產區'))
+    r.check(flavorSection.includes('酸質：柑橘\n') && flavorSection.includes('烏龍茶') && flavorSection.split('柑橘').length === 2,
+      '風味標籤：系統＋使用者自建，同名只列一次')
+  }
+  r.check(prompt1.includes('薇拉（哥倫比亞）') && prompt1.includes('\nGuji\n') && prompt1.includes('這位使用者填過的咖啡店名：\n山鳥咖啡'),
+    '使用者填過的產區（附產國）與店名放進指示')
+  {
+    const empty = buildPrompt({ ...OPTIONS, history: { regions: [], roasters: [] } }, 1)
+    r.check(empty.includes('這位使用者填過的產區（括號裡是他填的產國）：\n（沒有）'), '沒填過時寫「沒有」')
+  }
+  {
+    const countries = OPTIONS.countries
+    const beans = [
+      { region: ' Huila ', roaster: 'Simple Kaffa', country_id: 'c-co' },
+      { region: 'huila', roaster: '山鳥咖啡', country_id: 'c-co' },
+      { region: null, roaster: 'simple kaffa', country_id: null },
+      { region: '耶加雪菲', roaster: '  ', country_id: 'c-et' },
+      { region: '', roaster: null, country_id: null },
+    ]
+    const history = buildHistory(beans, countries)
+    r.check(JSON.stringify(history.regions) === '[{"region":"Huila","country":"哥倫比亞"},{"region":"耶加雪菲","country":"衣索比亞"}]',
+      '產區：去掉重複（不分大小寫、前後空白），新的在前，附產國')
+    r.check(JSON.stringify(history.roasters) === '["Simple Kaffa","山鳥咖啡"]', '店名：去掉重複與空白')
+    const many = Array.from({ length: HISTORY_LIMIT + 50 }, (_, i) => ({ region: `R${i}`, roaster: null, country_id: null }))
+    r.check(buildHistory(many, countries).regions.length === HISTORY_LIMIT, `最多看最近 ${HISTORY_LIMIT} 支豆子`)
+    r.check(buildHistory(many, countries).regions.length !== many.length, '反例：超過上限的豆子確實被切掉')
+  }
 
   r.section('對應到表單的選項')
   const fields = toFields(out({
