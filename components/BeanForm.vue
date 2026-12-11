@@ -789,36 +789,51 @@ async function resolvePendingLookups(): Promise<boolean> {
 
       </FormCard>
 
-      <!-- 配方：沒有產國、產區、處理法、品種，改成組成。每組上面一行「組成 N」＋「移除」（只剩一組時沒有移除），
-           下面是產國（選單）和補充（輸入），最下面是「＋ 新增組成」。一組都沒有時也顯示一組空的 -->
-      <FormCard v-else>
-        <template v-for="(component, index) in values.components" :key="index">
-          <div class="component-head card-pad-x">
-            <span class="text-body-m text-muted">組成 {{ index + 1 }}</span>
+      <!-- 配方：沒有產國、產區、處理法、品種，改成產地（2026-12-11 第二版，Figma 3740:2337、3740:2373）。
+           每一組一張卡片，上面一行在卡片外：「產地 N」＋垃圾桶（只剩一組時沒有），和分段子頁的每一段同一種做法（PourStepsSheet）。
+           卡片裡是產國（選單）和補充（輸入），最下面是「新增產地」的膠囊列。一組都沒有時也顯示一組空的 -->
+      <template v-else>
+        <div v-for="(component, index) in values.components" :key="index">
+          <div class="card-pad-x mb-2 flex min-h-11 items-center gap-3">
+            <p class="flex-1 text-heading-m font-medium text-muted">產地 {{ index + 1 }}</p>
+            <!-- 刪除這一組：垃圾桶（Lucide 的 trash-2，《03》§3），和分段子頁同一個 -->
             <button
               v-if="values.components.length > 1"
               type="button"
-              class="component-action text-body-m font-medium"
-              :aria-label="`移除組成 ${index + 1}`"
+              class="-mr-3 shrink-0"
+              :style="{ color: 'var(--icon-muted)', minHeight: 'var(--touch-min)', minWidth: 'var(--touch-min)' }"
+              :aria-label="`刪除產地 ${index + 1}`"
               @click="removeComponent(index)"
             >
-              移除
+              <svg
+                width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" class="mx-auto"
+                fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"
+              >
+                <path d="M10 11v6" />
+                <path d="M14 11v6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                <path d="M3 6h18" />
+                <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
             </button>
           </div>
-          <FormRow>
-            <CountrySelect :id="`bean-component-country-${index}`" v-model="component.country_id" :fill="fill('components', '4.5rem')" />
-          </FormRow>
-          <FormRow label="補充" :for="`bean-component-note-${index}`">
-            <AiFillValue v-bind="fill('components', '8rem')">
-              <SheetText :id="`bean-component-note-${index}`" v-model="component.note" />
-            </AiFillValue>
-          </FormRow>
-        </template>
-
-        <div class="card-pad-x">
-          <button type="button" class="component-add text-body-m font-medium" @click="addComponent">＋ 新增組成</button>
+          <FormCard>
+            <FormRow>
+              <CountrySelect :id="`bean-component-country-${index}`" v-model="component.country_id" :fill="fill('components', '4.5rem')" />
+            </FormRow>
+            <FormRow label="補充" :for="`bean-component-note-${index}`">
+              <AiFillValue v-bind="fill('components', '8rem')">
+                <SheetText :id="`bean-component-note-${index}`" v-model="component.note" />
+              </AiFillValue>
+            </FormRow>
+          </FormCard>
         </div>
-      </FormCard>
+
+        <!-- 新增產地：只有一列的動作，膠囊形（FormCard 的 pill），--accent-text、靠左（Figma 3762:2861） -->
+        <FormCard pill>
+          <button type="button" class="component-add card-pad-x text-heading-m" @click="addComponent">新增產地</button>
+        </FormCard>
+      </template>
     </div>
 
     <!-- 只有一列：膠囊形（FormCard 的 pill）。打成好幾行時圓角不變 -->
@@ -884,27 +899,13 @@ async function resolvePendingLookups(): Promise<boolean> {
 </template>
 
 <style scoped>
-/* 組成 N 那一行（Figma 3742:2527）：上 16、下 2，Body M 次要色。「移除」是文字按鈕，
-   字是 22px 高，可點範圍用負邊距撐到 44px（《03》§7），不改這一行的高度 */
-.component-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 16px;
-  padding-bottom: 2px;
-}
-.component-action {
-  min-height: var(--touch-min);
-  margin: -11px -12px -11px 0;
-  padding: 0 12px;
-  color: var(--accent-text);
-}
-/* ＋ 新增組成（Figma 3742:2555）：上下 16，整行 54px 都可以點 */
+/* 新增產地（Figma 3762:2861）：一列 56px（--sheet-row-h），整列都可以點 */
 .component-add {
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 16px 0;
+  height: var(--sheet-row-h);
   color: var(--accent-text);
+  text-align: left;
 }
 </style>

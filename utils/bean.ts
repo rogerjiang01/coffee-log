@@ -97,7 +97,7 @@ export interface BeanComponentRow {
 }
 
 /**
- * 豆子詳情、結算頁的唯讀列（2026-12-11）：每組一列，標籤「組成 1」「組成 2」，值是「產國 補充」（例如「衣索比亞 日曬」）。
+ * 豆子詳情、結算頁的唯讀列（2026-12-11）：每組一列，標籤「產地 1」「產地 2」（2026-12-11 第二版，原本是「組成 N」），值是「產國 補充」（例如「衣索比亞 日曬」）。
  * 沒有內容的組不列；編號照列出來的順序
  */
 export function componentReadonlyRows(rows: readonly BeanComponentRow[] | null | undefined): { label: string, value: string }[] {
@@ -105,7 +105,7 @@ export function componentReadonlyRows(rows: readonly BeanComponentRow[] | null |
     .sort((a, b) => a.component_index - b.component_index)
     .map(row => [row.countries?.name_zh, row.note].map(part => part?.trim() ?? '').filter(Boolean).join(' '))
     .filter(Boolean)
-    .map((value, i) => ({ label: `組成 ${i + 1}`, value }))
+    .map((value, i) => ({ label: `產地 ${i + 1}`, value }))
 }
 
 /**

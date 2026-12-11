@@ -146,7 +146,7 @@ export const STATES = [
   { page: '編輯豆子', state: '單品 切換前', url: '/beans/b9/edit' },
   { page: '編輯豆子', state: '切換成配方', url: '/beans/b9/edit', act: async (p) => { await pickType(p, '配方'); await p.waitForTimeout(600) } },
   { page: '編輯豆子', state: '切回單品', url: '/beans/b9/edit', act: async (p) => { await pickType(p, '配方'); await p.waitForTimeout(400); await pickType(p, '單品') } },
-  { page: '新增豆子', state: '配方', url: '/beans/new', act: async (p) => { await pickType(p, '配方'); await click(p, 'button:has-text("新增組成")') } },
+  { page: '新增豆子', state: '配方', url: '/beans/new', act: async (p) => { await pickType(p, '配方'); await click(p, 'button:has-text("新增產地")') } },
   { page: '新增豆子', state: '辨識完成 配方', url: '/beans/new', act: p => readFlow(p, ok(READ_BLEND), { crop: 'confirm', wait: 2500 }) },
   // 切換類型時沿用最近一次辨識的產地（Roger 2026-12-11 審 PR #4）：切過去那個類型的空白欄位用辨識的產地填
   { page: '新增豆子', state: '辨識完成 配方 切回單品', url: '/beans/new', act: async (p) => { await readFlow(p, ok(READ_BLEND), { crop: 'confirm', wait: 2500 }); await pickType(p, '單品'); await p.waitForTimeout(2000) } },

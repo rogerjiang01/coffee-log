@@ -48,14 +48,14 @@ export default function run() {
     { component_index: 2, note: 'Fazenda Um Mundo Novo', countries: { name_zh: '巴西' } },
     { component_index: 1, note: '日曬', countries: { name_zh: '衣索比亞' } },
   ]
-  r.check(JSON.stringify(componentReadonlyRows(db)) === '[{"label":"組成 1","value":"衣索比亞 日曬"},{"label":"組成 2","value":"巴西 Fazenda Um Mundo Novo"}]',
+  r.check(JSON.stringify(componentReadonlyRows(db)) === '[{"label":"產地 1","value":"衣索比亞 日曬"},{"label":"產地 2","value":"巴西 Fazenda Um Mundo Novo"}]',
     '每組一列「組成 N」，值是「產國 補充」，照順序')
   r.check(componentReadonlyRows([{ component_index: 1, note: null, countries: { name_zh: '肯亞' } }])[0]!.value === '肯亞', '只有產國')
   r.check(componentReadonlyRows([]).length === 0 && componentReadonlyRows(null).length === 0, '沒有組成：一列都沒有（不寫「未標示」）')
 
   const bean = { name: 'SPECIAL BLEND', roast_level: 'medium' as const, roast_date: null, region: null, countries: null, processing_methods: null }
   const blendRows = firstCupBean({ ...bean, bean_type: 'blend', bean_components: db }, '2026-12-01T00:00:00Z', []).rows
-  r.check(blendRows.map(row => row.label).join() === '組成 1,組成 2,烘焙度', '結算頁的「這支豆子」：組成在產國那幾列的位置，烘焙度照舊')
+  r.check(blendRows.map(row => row.label).join() === '產地 1,產地 2,烘焙度', '結算頁的「這支豆子」：產地在產國那幾列的位置，烘焙度照舊')
   r.check(firstCupBean({ ...bean, bean_type: 'blend', bean_components: [] }, '2026-12-01T00:00:00Z', []).rows.map(row => row.label).join() === '烘焙度',
     '配方沒有組成：只剩烘焙度')
   r.check(firstCupBean({ ...bean, countries: { name_zh: '肯亞' }, bean_components: db }, '2026-12-01T00:00:00Z', []).rows[0]!.label === '產國',
