@@ -53,7 +53,8 @@ const CATALOG = [
 const SYSTEM = {
   equipment_catalog: CATALOG,
   brew_methods: [
-    { id: 'm1', name: '4:6 法', user_id: null, default_ratio: 15, step_template: [] },
+    // 4:6 法有分段模板：新增紀錄「選了手法 粉重空白」要看得到等粉重的說明（2026-12-12）
+    { id: 'm1', name: '4:6 法', user_id: null, default_ratio: 15, step_template: { steps: [0.2, 0.2, 0.2, 0.2, 0.2].map((factor, i) => ({ type: 'pour', basis: 'total', factor, duration: i < 4 ? 30 : null })) } },
     { id: 'm2', name: '五段式 Rao Spin', user_id: null, default_ratio: 16, step_template: [] },
   ],
   flavor_tags: [{ id: 'f1', name: '柑橘', aliases: [], user_id: null, category: 'fruity' }, { id: 'f2', name: '莓果', aliases: [], user_id: null, category: 'fruity' }],

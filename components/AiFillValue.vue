@@ -11,6 +11,11 @@
 // 時間在 utils/beanPhotoFill.ts（REVEAL_MS、REVEAL_STAGGER_MS、GLOW_FADE_MS）。
 // 掃過的範圍是**文字實際的位置**（值靠右，整欄掃的話前半段什麼都沒有）：用 Range 量文字的外框；
 // 量不到文字（多行文字的 textarea，值不是文字節點）時用整個值的寬度。
+//
+// 圓角（2026-12-12，《03》§2.3.1）：佔位橫條與柔光底在卡片的轉角區時，那一角是「卡片圓角 − 較小的間距」，
+// 不在轉角區的角維持原本的值（橫條 --radius-sm、柔光 --radius-md）。每一欄離卡片邊緣的距離不同
+// （豆名、產國／產區、官方風味描述的柔光分別是 18、8.5、22px），所以照實際位置量，不寫死。
+// 規則和 pnpm radius-audit 的量法一致（scripts/radius-audit/measure.js）。
 
 const props = defineProps<{
   loading?: boolean
@@ -50,12 +55,69 @@ function measure() {
   return { x0: Math.max(0, left - box.left), w: Math.max(1, right - left) }
 }
 
+type Corners = { tl: number, tr: number, br: number, bl: number }
+
+/** 最近一個有底色、有圓角的祖先（表單卡片） */
+function cardOf(el: HTMLElement) {
+  for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+    const cs = getComputedStyle(a)
+    const painted = cs.backgroundColor !== 'transparent' && !/,\s*0\)$/.test(cs.backgroundColor)
+    if (painted && parseFloat(cs.borderTopRightRadius) > 0.5) return a
+  }
+  return null
+}
+
+/** 每一角的圓角：在卡片的轉角區時是卡片圓角 − 較小的間距，否則是 fallback（px）。量不到卡片時是 null */
+function cornerRadii(rect: { left: number, top: number, right: number, bottom: number }, fallback: number): Corners | null {
+  const card = root.value && cardOf(root.value)
+  if (!card) return null
+  const box = card.getBoundingClientRect()
+  const cs = getComputedStyle(card)
+  const cap = Math.min(box.width, box.height) / 2
+  const R = (v: string) => Math.min(parseFloat(v) || 0, cap)
+  const gaps: Record<keyof Corners, [number, number, number]> = {
+    tl: [R(cs.borderTopLeftRadius), rect.left - box.left, rect.top - box.top],
+    tr: [R(cs.borderTopRightRadius), box.right - rect.right, rect.top - box.top],
+    br: [R(cs.borderBottomRightRadius), box.right - rect.right, box.bottom - rect.bottom],
+    bl: [R(cs.borderBottomLeftRadius), rect.left - box.left, box.bottom - rect.bottom],
+  }
+  const out = {} as Corners
+  for (const [k, [r, dx, dy]] of Object.entries(gaps) as [keyof Corners, [number, number, number]][]) {
+    out[k] = dx < r && dy < r ? Math.max(0, r - Math.max(0, Math.min(dx, dy))) : fallback
+  }
+  return out
+}
+
+const px = (name: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
+const radiusText = (c: Corners | null) => c && `${c.tl}px ${c.tr}px ${c.br}px ${c.bl}px`
+
+// 佔位橫條：出現之後量它實際的位置
+const bar = ref<HTMLElement | null>(null)
+const barRadius = ref<string | null>(null)
+watch(() => props.loading, async (on) => {
+  barRadius.value = null
+  if (!on) return
+  await nextTick()
+  const rect = bar.value?.getBoundingClientRect()
+  if (rect) barRadius.value = radiusText(cornerRadii(rect, px('--radius-sm')))
+}, { immediate: true })
+
+// 柔光底：位置由文字的外框決定（左右多 10px、上下 34px 置中，和下面的 CSS 一致）
+const glowRadius = ref<string | null>(null)
+function measureGlow({ x0, w }: { x0: number, w: number }) {
+  const box = root.value?.getBoundingClientRect()
+  if (!box) return null
+  const mid = box.top + box.height / 2
+  return radiusText(cornerRadii({ left: box.left + x0 - 10, right: box.left + x0 + w + 10, top: mid - 17, bottom: mid + 17 }, px('--radius-md')))
+}
+
 watch(() => [props.reveal, props.run] as const, async ([order]) => {
   clearTimeout(timer)
   revealing.value = false
   if (order === null || order === undefined) return
   await nextTick()
   geometry.value = measure()
+  glowRadius.value = measureGlow(geometry.value)
   // 下一格再開始：同一欄連續兩次時，動畫要從頭播
   requestAnimationFrame(() => {
     revealing.value = true
@@ -82,13 +144,14 @@ const style = computed(() => ({
     :data-revealing="revealing || undefined"
     :style="style"
   >
-    <span v-if="revealing" class="ai-fill__glow" aria-hidden="true" />
+    <span v-if="revealing" class="ai-fill__glow" aria-hidden="true" :style="glowRadius ? { borderRadius: glowRadius } : undefined" />
     <span ref="content" class="ai-fill__content"><slot /></span>
     <span
       v-if="loading"
+      ref="bar"
       class="ai-fill__bar"
       aria-hidden="true"
-      :style="{ width: barWidth ?? '6rem', height: barHeight ?? '1.5rem' }"
+      :style="{ width: barWidth ?? '6rem', height: barHeight ?? '1.5rem', ...(barRadius ? { borderRadius: barRadius } : {}) }"
     />
     <span v-if="revealing" class="ai-fill__caret" aria-hidden="true" />
   </span>
@@ -166,7 +229,8 @@ const style = computed(() => ({
   from { transform: translateX(0); opacity: 1; }
   to { transform: translateX(var(--ai-w)); opacity: 1; }
 }
-/* 照 Figma C：文字外面左右多 10px、上下多 4px（34px 高）、圓角 12、模糊 2.5px、40% */
+/* 照 Figma C：文字外面左右多 10px、上下多 4px（34px 高）、圓角 12、模糊 2.5px、40%。
+   在卡片轉角區的角由程式改成「卡片圓角 − 間距」（measureGlow） */
 .ai-fill__glow {
   position: absolute;
   top: 50%;
