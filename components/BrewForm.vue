@@ -237,6 +237,15 @@ function templateResult() {
   return stepsFromTemplate(method.template, values.dose, method.ratio)
 }
 
+// 選了手法、粉重還沒填：分段卡片說明要等粉重（PourStepsSummary 的 awaitingDose）。
+// 只看手法有沒有模板可帶；帶入的邏輯本身不動
+const awaitingDose = computed(() => {
+  const id = values.brew_method_id
+  if (!id || values.dose !== null) return false
+  const method = methodTemplates.value.get(id)
+  return Boolean(method?.template?.steps?.length && method.ratio)
+})
+
 function applyTemplate() {
   const result = templateResult()
   if (!result) return
@@ -573,6 +582,7 @@ defineExpose({ clearDraft: () => draft?.clear() })
         <PourStepsSummary
           :steps="steps"
           :method-name="methodName"
+          :awaiting-dose="awaitingDose"
           :show-times="recordStepTimes"
           @open="stepsOpen = true"
         />

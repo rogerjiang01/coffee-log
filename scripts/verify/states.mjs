@@ -65,6 +65,17 @@ async function readFlow(p, reply, { crop, wait = 800, file } = {}) {
   await p.waitForTimeout(wait)
 }
 
+// 新增紀錄：打開分段子頁、選 4:6 法、按「完成」回到表單，捲到分段卡片
+async function pickMethod(p) {
+  await click(p, 'button:has-text("新增分段")')
+  await p.locator('dialog[open] #brew-method').waitFor()
+  await p.waitForTimeout(400)
+  await p.locator('dialog[open] #brew-method').selectOption('m1')
+  await click(p, 'dialog[open] button[aria-label="完成"]')
+  await p.waitForTimeout(600)
+  await p.locator('text=填入粉重後帶入分段').or(p.locator('button:has-text("編輯分段")')).first().scrollIntoViewIfNeeded()
+}
+
 export const STATES = [
   // ── 頁面：四個分頁第一層、設定、紀錄詳情、豆子詳情、結算頁、分享頁、目標設定
   ...['/', '/brews', '/beans', '/equipment', '/settings', '/brews/r2', '/beans/b1', '/s/abc123', '/goal'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
@@ -100,6 +111,9 @@ export const STATES = [
   ...['/beans/new', '/brews/new', '/equipment/new'].map(url => ({ page: PAGE_OF[url], state: '欄位錯誤', url, act: p => click(p, 'button[type=submit]') })),
   // 子頁
   { page: '編輯紀錄', state: '分段子頁', url: '/brews/r2/edit', act: p => click(p, 'button:has-text("編輯分段")') },
+  // 選了沖煮手法、粉重還沒填：分段卡片說明「填入粉重後帶入分段」；填了粉重就帶入、說明消失（2026-12-12）
+  { page: '新增紀錄', state: '選了手法 粉重空白', url: '/brews/new', act: pickMethod },
+  { page: '新增紀錄', state: '選了手法 填了粉重', url: '/brews/new', act: async (p) => { await pickMethod(p); await p.locator('#brew-dose').fill('15'); await p.locator('#brew-dose').blur(); await p.waitForTimeout(400) } },
   { page: '編輯紀錄', state: '器材選擇器清單', url: '/brews/r2/edit', act: p => p.locator('button:has-text("選填")').nth(0).click() },
   { page: '編輯紀錄', state: '器材選擇器新增', url: '/brews/r2/edit', act: async (p) => { await p.locator('button:has-text("選填")').nth(0).click(); await p.waitForTimeout(600); await click(p, 'dialog[open] button[aria-label*="新增"]') } },
   // 下拉
