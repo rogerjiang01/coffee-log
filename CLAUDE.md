@@ -250,7 +250,7 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 **目前進行到：階段 10（視覺與文案收尾）**
 
 **main 是正式站。**
-**最近一次上線：斜線改成半形加窄空格，2026-12-09**（merge `7c00bf7`，比較區、總覽的本週目標、結算頁的斜線改成半形斜線前後各一個窄空格；比較區 320 寬的右緣對齊與兩行平均；推 main 前一定確認、上線流程搬成 `/launch`。沒有 migration，主畫面的 App 不用重加；iPhone 在 redesign 的預覽網址看過三個地方，沒問題。回退是 Instant Rollback 到 `fb50ecb`，或倒著還原：`git revert <上線紀錄的 commit>`（merge 之後 main 上的下一個 commit，用 `git log --first-parent --reverse --format=%h 7c00bf7..origin/main | head -1` 查）再 `git revert -m 1 7c00bf7`）。
+**最近一次上線：拍豆袋辨識、配方豆、豆名加店名，2026-12-12**（merge `6e42a33`，另有手法與器材名稱的斷行、照片處理失敗的三種訊息、總覽半寬卡片拿掉縮圖。有 migration `20261211100000_bean_blend.sql`，2026-12-11 在 SQL Editor 手動執行；**下一次 `db push` 之前要先檢查並補登 migration 紀錄**，做法在 `上線準備.md` 這一次的紀錄。主畫面的 App 不用重加；iPhone 在 redesign 的預覽網址看過，沒問題。回退是 Instant Rollback 到 `4220a55`，或倒著還原：`git revert <上線紀錄的 commit>`（merge 之後 main 上的下一個 commit，用 `git log --first-parent --reverse --format=%h 6e42a33..origin/main | head -1` 查）再 `git revert -m 1 6e42a33`，資料庫不用動）。
 這一段只留最近一次，完整紀錄在 `docs/改版紀錄/上線準備.md`（每一次的內容、檢查與回退方式）。步驟見上面「上線流程」。
 首頁改版第一批：第一階段（導覽結構，2026-10-01）與第二階段（總覽的卡片、每週記錄目標、結算頁、比較規則統一，2026-10-06），細節見下面「V2 待辦」的第一項。
 Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 token 與規範（2026-11-12）、第二批元件（2026-11-13）、第三批頁面（2026-11-16）。
