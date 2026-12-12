@@ -62,6 +62,7 @@ async function onCropped(cropped: Blob) {
     emit('picked', compressed)
   }
   catch (e) {
+    console.warn('[photo-field] 照片壓縮沒有成功', e)
     error.value = errorText(e)
   }
   working.value = false
@@ -70,7 +71,7 @@ async function onCropped(cropped: Blob) {
 /**
  * 裁切介面按取消：回到選照片之前的狀態，不保留這張。
  *
- * **不 emit picked(null)。** 編輯既有豆子時按「換一張」再取消，
+ * **不 emit picked(null)。** 編輯既有豆子時按「更換照片」再取消，
  * 原本那張照片要留著——emit null 會讓父層以為使用者要移除照片。
  * 「不保留」指的是剛選的這張，不是原本就有的那張。
  */
@@ -78,6 +79,21 @@ function onCropCancel() {
   pending.value = null
   resetInput()
 }
+
+/**
+ * 從外面交一張照片進來裁切（拍豆袋辨識：照片框裡的辨識按鈕有自己的檔案輸入，選好之後裁切封面和辨識同時開始，
+ * 《02》§9.1）。和自己選的一樣走裁切 → 壓縮 → picked
+ */
+function crop(file: File) {
+  error.value = ''
+  if (!file.type.startsWith('image/')) {
+    error.value = '這個檔案不是圖片'
+    return
+  }
+  pending.value = file
+}
+
+defineExpose({ crop })
 
 function clear() {
   if (localPreview.value) URL.revokeObjectURL(localPreview.value)
@@ -96,7 +112,7 @@ onBeforeUnmount(() => {
     <!-- 不寫欄位標籤（2026-11-24 拿掉「豆袋照片」）：框裡的「拍照或上傳照片」本身就說了是照片。
          畫面上沒有的這四個字留給螢幕閱讀器：整個欄位是「豆袋照片」這一組（外層的 aria-label） -->
     <!-- 單一檔案輸入，兩個按鈕都觸發它。tabindex -1：sr-only 只是看不見，
-         鍵盤照樣會停在它上面，而它沒有名稱；要選照片走框裡的按鈕或「換一張」 -->
+         鍵盤照樣會停在它上面，而它沒有名稱；要選照片走框裡的按鈕或「更換照片」 -->
     <input
       ref="fileInput"
       type="file"
@@ -121,6 +137,14 @@ onBeforeUnmount(() => {
         alt="豆袋照片"
         class="block aspect-square w-full object-cover"
       >
+      <!-- 沒有照片時框裡放什麼可以換掉（豆子表單放拍豆袋辨識的按鈕，《03》§4.26）。照 Figma D 高 200px -->
+      <div
+        v-else-if="$slots.empty && !working"
+        class="flex w-full items-center justify-center px-4 py-10 text-center"
+        :style="{ minHeight: '200px' }"
+      >
+        <slot name="empty" />
+      </div>
       <button
         v-else
         type="button"
@@ -152,10 +176,10 @@ onBeforeUnmount(() => {
     <div v-if="shown" class="mt-2 flex gap-3">
       <!-- 畫面上的字靠位置就知道是照片；螢幕閱讀器單獨唸按鈕時要說出是哪一張 -->
       <AppButton variant="outline"
-        aria-label="換一張豆袋照片"
+        aria-label="更換豆袋照片"
         @click="openPicker"
       >
-        換一張
+        更換照片
       </AppButton>
       <AppButton variant="outline"
         aria-label="移除豆袋照片"

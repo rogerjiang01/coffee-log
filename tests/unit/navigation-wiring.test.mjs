@@ -310,7 +310,7 @@ export default function run() {
   r.check(/>\{\{ brew\.beans\.name \}\}<\/NuxtLink>/.test(title), '連結的文字就是豆名')
   r.check(/class="[^"]*\bunderline\b[^"]*"/.test(title) && /color: 'var\(--accent\)'/.test(title), '連結樣式：--accent、底線（《03》）')
   r.check(/<template v-else>沒有指定豆子<\/template>/.test(title), '沒有豆子時不是連結')
-  r.check(/beans \( id, name, roast_date, photo_path \)/.test(brewDetail), '查詢帶回豆子的 id')
+  r.check(/beans \( id, name, roaster, roast_date, photo_path \)/.test(brewDetail), '查詢帶回豆子的 id')
 
   r.section('紀錄的落點從 / 改成 /brews')
   r.check(/await exitTo\(BREW_BACK_FALLBACK\)/.test(brewDetail) && !/exitTo\('\/'\)/.test(brewDetail), '刪除紀錄之後回紀錄分頁')

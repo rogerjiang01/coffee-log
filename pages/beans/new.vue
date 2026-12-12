@@ -33,10 +33,8 @@ async function onSubmit({ values, photo }: { values: BeanFormValues; photo: Comp
     roaster: values.roaster.trim() || null,
     roast_date: values.roast_date || null,
     roast_level: values.roast_level,
-    country_id: values.country_id,
-    region: values.region.trim() || null,
-    processing_method_id: values.processing_method_id,
-    variety_id: values.variety_id,
+    // 類型與產地：存成配方時單品的四欄是空值（utils/bean.ts）
+    ...beanTypeColumns(values),
     official_notes: values.official_notes.trim() || null,
   }
 
@@ -53,6 +51,20 @@ async function onSubmit({ values, photo }: { values: BeanFormValues; photo: Comp
   }
 
   const beanId = (data as unknown as { id: string }).id
+
+  // 配方的組成：豆子建好、有了 id 才寫得進去。失敗時豆子已經存了，不能整筆丟掉——
+  // 錯誤留在這一頁，豆子在詳情頁看得到，組成到編輯頁再填一次
+  const components = componentInsertRows(beanId, userId.value, values)
+  if (components.length) {
+    const { error: componentError } = await supabase.from('bean_components').insert(components as never)
+    if (componentError) {
+      saving.value = false
+      form.value?.clearDraft()
+      cache.invalidateAfter({ kind: 'bean' })
+      error.value = `組成儲存失敗：${errorText(componentError)}。豆子已儲存，可在編輯頁重新填寫組成`
+      return
+    }
+  }
 
   if (photo) {
     try {

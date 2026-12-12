@@ -22,6 +22,7 @@
     ]
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.19.0",
     "@nuxtjs/supabase": "^2.0.10",
     "cropperjs": "2.2.0",
     "nuxt": "^3.21.11",

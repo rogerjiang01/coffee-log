@@ -112,14 +112,19 @@ pnpm test
 | `tests/helpers/ui-source.mjs`、`rule.mjs` | 結構檢查共用：用語法樹抽出介面文字；例外清單的比對 |
 | `tests/run.mjs` | 執行器 |
 
+**開發模式的範本編譯**（2026-12-11，`tests/unit/vue-template-dev.test.mjs`）：每一個 .vue 檔用 `vue/compiler-sfc` 照 `nuxt dev` 的方式（`isProd: false`）編譯，
+SFC 解析、範本編譯的錯誤與警告一律失敗，訊息寫檔名與整個 .vue 檔的行號。起因是 PR #4 把 `<style scoped>` 貼進 `<template>`：正式建置不報錯、只有開發模式報，
+typecheck、`pnpm test`、`pnpm shots`（正式建置）都沒抓到（bb95d98 修掉；用修之前的檔案驗過會抓到）。`NODE_ENV=production` 時編譯器載入正式版，這項檢查不會跑。
+
 Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡驗證與截圖**（Chromium 與 WebKit），沒有進 `pnpm test`。
 
 ### 瀏覽器裡的驗證工具（不在 `pnpm test` 裡）
 
 這幾支工具共用一套環境（`scripts/verify/`，2026-12-02）：**截圖與量測一律用正式建置**（`nuxt build` ＋ `nuxt preview`），不用開發伺服器——
 開發伺服器在記憶體不足時會卡住，畫面上還有開發工具的膠囊。資料是假 Supabase（`fake-supabase.mjs`，**不連正式庫**），
-四組資料用登入的使用者切換：`main`（一般）、`hero`（主圖的對比量測）、`sample`（新使用者，只有範例）、`empty`（完全沒有資料）。
+六組資料用登入的使用者切換：`main`（一般）、`hero`（主圖的對比量測）、`sample`（新使用者，只有範例）、`empty`（完全沒有資料）、`long`／`longlast`（豆名與咖啡店名很長、沒有店名；後者只有上週有評分，2026-12-11）。
 瀏覽器往本機以外的請求一律擋下；Google Fonts 由本機的快取供應（`tmp-screenshots/.cache/fonts/`，第一次下載，之後離線也跑得動、字型每次一樣）。一次只起一個 preview、一個瀏覽器，這幾支工具**不要同時跑**（同一個 port）。
+**跑的期間也不要 `nuxt build`**：建置會換掉 preview 正在用的 `.output/`，頁面的 JS 一律 500（2026-12-10 雲端 shots 有 26 個狀態因此沒過）。`startEnv` 開始前會拿鎖（`scripts/verify/lock.mjs`，`tmp-screenshots/.verify.lock`），另一支還在跑就停下；手動 build 不經過鎖，shots 會把那之後的狀態標成「建置被換掉」。preview 的輸出（SSR 的錯誤堆疊）在 `tmp-screenshots/verify-preview.log`。
 
 | 指令 | 量什麼 | 什麼時候跑 | 一輪多久 |
 |---|---|---|---|

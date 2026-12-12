@@ -13,9 +13,16 @@ const props = defineProps<{
   label: string
   table: 'processing_methods' | 'varieties'
   hint?: string
+  /**
+   * 拍豆袋辨識讀到、但對不上現有選項的名稱（《02》§9.1）：還沒建立，膠囊上直接顯示這個名稱，
+   * 按儲存時才由豆子表單建立成自訂選項。使用者自己選了別的（或清除）就拿掉
+   */
+  pendingName?: string | null
+  /** 拍豆袋辨識的佔位橫條與結果浮現（AiFillValue 的 props，《03》§4.26）。沒給就是平常的樣子 */
+  fill?: Record<string, unknown>
 }>()
 
-const emit = defineEmits<{ 'update:modelValue': [string | null] }>()
+const emit = defineEmits<{ 'update:modelValue': [string | null], 'update:pendingName': [null] }>()
 
 const supabase = useSupabaseClient()
 const cache = useQueryCache()
@@ -104,6 +111,7 @@ function close() {
 }
 
 function pick(id: string | null) {
+  if (props.pendingName) emit('update:pendingName', null)
   emit('update:modelValue', id)
   close()
 }
@@ -149,18 +157,20 @@ const optionStyle = { minHeight: 'var(--touch-min)' }
     <!-- 裡面有膠囊：65px 的列（《03》§4.1） -->
     <div class="sheet-row sheet-row--tall">
       <label class="sheet-label" :for="`lookup-${table}`">{{ label }}</label>
-      <button
-        ref="trigger"
-        :id="`lookup-${table}`"
-        type="button"
-        role="combobox"
-        :aria-expanded="open"
-        :disabled="loading"
-        class="sheet-trigger"
-        @click="toggle"
-      >
-        <SheetPill :empty="!selected" :active="open">{{ selected?.name ?? '選填' }}</SheetPill>
-      </button>
+      <AiFillValue v-bind="fill">
+        <button
+          ref="trigger"
+          :id="`lookup-${table}`"
+          type="button"
+          role="combobox"
+          :aria-expanded="open"
+          :disabled="loading"
+          class="sheet-trigger"
+          @click="toggle"
+        >
+          <SheetPill :empty="!selected && !pendingName" :active="open">{{ selected?.name ?? pendingName ?? '選填' }}</SheetPill>
+        </button>
+      </AiFillValue>
     </div>
 
     <FormNote v-if="hint" :field="label">{{ hint }}</FormNote>
@@ -185,7 +195,7 @@ const optionStyle = { minHeight: 'var(--touch-min)' }
         </div>
 
         <ul class="min-h-0 flex-1 overflow-y-auto">
-          <li v-if="modelValue">
+          <li v-if="modelValue || pendingName">
             <button
               type="button"
               class="block w-full px-3 sheet-option text-left text-sm"

@@ -19,7 +19,7 @@
 //      （半形斜線，前後各一個窄空格；2026-12-09，《04》「N / M 杯」）。diffValueChunks 把值切成「36 /」「 200 /」「 270」，
 //      段與段之間一個 <wbr>、每一段不斷行（white-space: nowrap）：不從數字中間斷，也不會在斜線之前斷，所以沒有一行以斜線開頭；
 //      斜線後面的窄空格在下一段的開頭，斷行時不會留在行尾把右緣往左推（2026-12-09 修，原本 320px 差 2px）。
-//      只有一段的值（器材名稱）不加 nowrap，照常在空格處斷。數字與單位之間換成不斷行的空格（utils/brewDiff.ts 的 diffValueChunks）。
+//      只有一段的值不加 nowrap，照常在空格處斷；器材與手法的名稱另外照名稱的斷行規則（NameText，2026-12-10，《03》§4.7「名稱的斷行」）。數字與單位之間換成不斷行的空格（utils/brewDiff.ts 的 diffValueChunks）。
 //      整段 word-break: keep-all（不從型號、中文詞中間斷）；整串一行都放不下時才 overflow-wrap: anywhere，不撐出卡片（和對話框標題同一個原則，《03》§4.8）
 //   3. 一串值（切成好幾段的）那一組 text-wrap: balance（2026-12-09）：一個值要排成兩行時，兩行的長度平均，不會剩一個數字獨佔一行
 //      （320px 的「36 / 200 / 235 /」「270」→「36 / 200 /」「235 / 270」）。不支援的瀏覽器（iOS 17.4 以前）照一般的斷行，規則 1、2 不受影響。
@@ -43,6 +43,9 @@ const rows = computed(() => {
 // 每一列的兩個值先切好段（斷行見上面的規則 2）
 const shownRows = computed(() => rows.value.map(diff => ({ ...diff, beforeChunks: diffValueChunks(diff.before), afterChunks: diffValueChunks(diff.after) })))
 
+// 使用者自己取的名稱（器材、手法）：只在名稱規則允許的空格斷（utils/nameBreak.ts，《03》§4.7「名稱的斷行」）
+const NAME_FIELDS = new Set(['grinder_id', 'dripper_id', 'kettle_id', 'brew_method_id'])
+
 const visible = computed(() => !!props.comparison.target && (props.summary || rows.value.length > 0))
 
 // 結算頁標題下的那一段：參數相同的那一句、回饋句，同一段
@@ -59,7 +62,11 @@ const note = computed(() => {
     <FormCard v-if="rows.length">
       <dl>
         <ReadonlyRow v-for="diff in shownRows" :key="diff.field" :label="diff.label">
-          <span class="compare-value">
+          <!-- 器材與手法的名稱：照名稱的斷行規則（NameText），「→」併進新值的第一段 -->
+          <span v-if="NAME_FIELDS.has(diff.field)" class="compare-value">
+            <span class="compare-group" :style="{ color: 'var(--text-muted)' }"><NameText :name="diff.before" /></span><wbr><span class="compare-group"><NameText class="compare-after compare-after--name font-medium" :name="diff.after" :style="{ color: 'var(--diff)' }"><template #lead><span class="mx-2 font-normal" :style="{ color: 'var(--text-muted)' }">→</span></template></NameText></span>
+          </span>
+          <span v-else class="compare-value">
             <span class="compare-group" :class="{ 'compare-group--list': diff.beforeChunks.length > 1 }" :style="{ color: 'var(--text-muted)' }"><template v-for="(chunk, i) in diff.beforeChunks" :key="i"><wbr v-if="i"><span :class="{ 'whitespace-nowrap': diff.beforeChunks.length > 1 }">{{ chunk }}</span></template></span><wbr><span class="compare-group" :class="{ 'compare-group--list': diff.afterChunks.length > 1 }"><span class="mx-2" :style="{ color: 'var(--text-muted)' }">→</span><span class="compare-after font-medium" :style="{ color: 'var(--diff)' }"><template v-for="(chunk, i) in diff.afterChunks" :key="i"><wbr v-if="i"><span :class="{ 'whitespace-nowrap': diff.afterChunks.length > 1 }">{{ chunk }}</span></template></span></span>
           </span>
         </ReadonlyRow>
@@ -88,5 +95,10 @@ const note = computed(() => {
    行高設成 1 只縮小這一段在行裡佔的高度，字的基線不動；這一行的高度回到台北黑體的 26 */
 .compare-after {
   line-height: 1;
+}
+/* 名稱的一段比整行還寬、在段裡換行時（NameText），段裡的行距回到一般的行高；只有一行時不影響這一列的高度 */
+.compare-after--name :deep(.name-segment) {
+  line-height: var(--text-heading-m--line-height);
+  vertical-align: top;
 }
 </style>

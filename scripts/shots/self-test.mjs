@@ -19,6 +19,8 @@ const CASES = [
   ['沒有超出：不抓', card('<button style="width:100%">按鈕</button>'), false],
   ['被框裁掉的純裝飾（照片）：不抓', card('<img alt="" style="display:block;width:400px;height:10px">'), false],
   ['一行截斷（text-overflow: ellipsis）：不抓', card('<p style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0"><span>很長很長很長很長很長很長很長很長很長很長很長很長的豆名</span></p>'), false],
+  ['一行高、換到第二行的店名（data-wrap-clip）：不抓', card('<span data-wrap-clip style="display:flex;flex-wrap:wrap;height:20px;line-height:20px;overflow:hidden"><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">VERY LONG BEAN NAME VERY LONG BEAN NAME VERY LONG</span><span style="flex:1 1 0%;min-width:3em">店名</span></span>'), false],
+  ['同樣的版面沒有 data-wrap-clip：抓到', card('<span style="display:flex;flex-wrap:wrap;height:20px;line-height:20px;overflow:hidden"><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">VERY LONG BEAN NAME VERY LONG BEAN NAME VERY LONG</span><span style="flex:1 1 0%;min-width:3em">店名</span></span>'), true],
   ['會橫向捲動的容器（比較表）：不抓', card('<div style="overflow-x:auto"><table style="width:600px"><tr><td>欄位</td></tr></table></div>'), false],
   ['只給螢幕閱讀器的（.sr-only）：不抓', '<p style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">已複製連結</p>', false],
   ['position: fixed 的浮層在裁切的容器裡：不抓（不會被一般的上層裁掉）', '<main style="overflow:clip;height:50px"><div role="dialog" style="position:fixed;inset:0 0 auto 0;height:300px">對話框</div></main>', false],

@@ -36,7 +36,7 @@ interface BrewDetail {
   is_favorite: boolean
   tasting_notes: string | null
   intensity: Intensity | null
-  beans: { id: string; name: string; roast_date: string | null; photo_path: string | null } | null
+  beans: { id: string; name: string; roaster: string | null; roast_date: string | null; photo_path: string | null } | null
   brew_methods: { name: string } | null
   grinder: EquipmentNameRow | null
   dripper: EquipmentNameRow | null
@@ -92,7 +92,7 @@ async function fetchBrew() {
       id, bean_id, copied_from_brew_id, brew_method_id, grinder_id, dripper_id, kettle_id, filter_id, server_id,
       dose, water_temp, grind_setting, total_time, brewed_at,
       rating, is_favorite, tasting_notes, intensity,
-      beans ( id, name, roast_date, photo_path ),
+      beans ( id, name, roaster, roast_date, photo_path ),
       brew_methods ( name ),
       grinder:grinder_id ( custom_name, equipment_catalog ( brand, model, variant ) ),
       dripper:dripper_id ( custom_name, equipment_catalog ( brand, model, variant ) ),
@@ -173,6 +173,8 @@ async function loadDiff() {
 // 顯示用：舊紀錄的攪拌段併進相鄰的段（utils/brewSteps.ts）。差異計算自己也會先併掉攪拌段（utils/brewDiff.ts），和這裡顯示的是同一組段；複製用的仍是原本的 steps（表單載入時再併）
 const displaySteps = computed(() => withoutStir(steps.value))
 // 養豆天數的寫法（烘焙當天／養豆第 N 天，算不出來是 null）
+// 咖啡店名：標題上一行（《03》§4.5.3 寫法 A）。沒填或只有空白不顯示
+const roaster = computed(() => brew.value?.beans?.roaster?.trim() || null)
 const restLabel = computed(() => restDayLabel(
   restDays(brew.value?.beans?.roast_date, brew.value ? new Date(brew.value.brewed_at) : undefined),
 ))
@@ -234,7 +236,14 @@ async function destroy() {
            範例紀錄的標示寫在豆名裡（「範例-…」，《01》§13.2），不另外放標籤。
            **豆名的右緣固定停在照片那一欄的左緣**（2026-11-29）：從內容右緣往左 --detail-side-col（照片 64 ＋ 和左欄的間距 16 ＝ 80），
            不論有沒有照片。分享鈕（44）靠右、在這一欄裡；原本豆名一路排到分享鈕旁邊，只隔 8px -->
-      <div class="mt-4 flex items-baseline gap-2">
+      <!-- 咖啡店名在豆名上一行（《03》§4.5.3 寫法 A，和豆子詳情、結算頁的主圖標題一樣）：Heading S、--text-muted。
+           不是連結，豆名的連結維持原樣。右緣和豆名停在同一條線。沒有店名時不留空行。
+           放在 h1 外面、DOM 順序在前：螢幕閱讀器先唸店名再唸豆名，和豆子詳情相同 -->
+      <p
+        v-if="roaster" class="mt-4 text-heading-s font-medium break-words text-muted"
+        :style="{ maxWidth: 'calc(100% - var(--detail-side-col))' }"
+      >{{ roaster }}</p>
+      <div class="flex items-baseline gap-2" :class="roaster ? 'mt-1.5' : 'mt-4'">
         <h1 class="min-w-0 text-display-m font-medium" :style="{ maxWidth: 'calc(100% - var(--detail-side-col))' }">
           <!-- 豆名通往豆子詳情（《02》§7.2）。連結樣式照《03》：--accent、底線。
                行內元素的上下內距不影響行高，只把可點範圍加到 44px -->
@@ -249,6 +258,7 @@ async function destroy() {
         <BrewShare
           :brew-id="brew.id"
           :bean-name="brew.beans?.name ?? '沒有指定豆子'"
+          :roaster="roaster"
           :brewed-at="brew.brewed_at"
           :has-notes="!!brew.tasting_notes?.trim()"
           :photo-path="brew.beans?.photo_path ?? null"

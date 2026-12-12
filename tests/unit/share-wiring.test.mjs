@@ -160,7 +160,7 @@ export default function run() {
 
   r.section('紀錄詳情頁的入口')
   const detail = read('pages/brews/[id]/index.vue')
-  const titleRow = detail.match(/<div class="mt-4 flex items-baseline gap-2">[\s\S]*?<\/div>/)?.[0] ?? ''
+  const titleRow = detail.match(/<div class="flex items-baseline gap-2"[^>]*>[\s\S]*?<\/div>/)?.[0] ?? ''
   r.check(/<BrewShare\b/.test(titleRow), '分享圖示在標題列（豆名那一行）')
   r.check(titleRow.indexOf('<BrewShare') > titleRow.indexOf('</h1>'), '在最右端（豆名之後）')
   r.check(/aria-label="分享"[\s\S]*?self-center|self-center[\s\S]*?aria-label="分享"/.test(panel.split('<dialog')[0]),

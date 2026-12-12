@@ -11,6 +11,8 @@
 //   hero    主圖的對比量測：六支豆子各一筆、都在今天（hero-contrast 原本的資料，一字不改）
 //   sample  新使用者：只有註冊時自動建立的範例資料
 //   empty   完全沒有資料（只設了每週目標，才進得了總覽）
+//   long    豆名與咖啡店名很長（2026-12-11，《03》§4.5.3 的三種寫法）：很長的全英文豆名＋很長的店名、沒有店名、豆名普通＋店名很長
+//   longlast 同一批豆子，只有上週有評分：總覽的「上週最高分」（一行的寫法 C）
 // 分開而不是混成一份：結算頁的「第 N 筆」「本週 N／M 杯」、總覽的卡片都跟著總數變，
 // 混在一起的話，替某一支工具加一筆資料，另一支工具量到的畫面就跟著變。
 //
@@ -30,6 +32,8 @@ export const USERS = {
   hero: '00000000-0000-4000-8000-000000000002',
   sample: '00000000-0000-4000-8000-000000000003',
   empty: '00000000-0000-4000-8000-000000000004',
+  long: '00000000-0000-4000-8000-000000000005',
+  longlast: '00000000-0000-4000-8000-000000000006',
 }
 const userOf = id => ({ id, aud: 'authenticated', role: 'authenticated', email: 'fake@example.test', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' })
 
@@ -53,7 +57,7 @@ const SYSTEM = {
     { id: 'm2', name: '五段式 Rao Spin', user_id: null, default_ratio: 16, step_template: [] },
   ],
   flavor_tags: [{ id: 'f1', name: '柑橘', aliases: [], user_id: null, category: 'fruity' }, { id: 'f2', name: '莓果', aliases: [], user_id: null, category: 'fruity' }],
-  countries: [{ id: 'c1', name_zh: '衣索比亞', name_en: 'Ethiopia', iso_code: 'ET', continent: 'africa' }, { id: 'c2', name_zh: '肯亞', name_en: 'Kenya', iso_code: 'KE', continent: 'africa' }],
+  countries: [{ id: 'c1', name_zh: '衣索比亞', name_en: 'Ethiopia', iso_code: 'ET', continent: 'africa' }, { id: 'c2', name_zh: '肯亞', name_en: 'Kenya', iso_code: 'KE', continent: 'africa' }, { id: 'c3', name_zh: '巴西', name_en: 'Brazil', iso_code: 'BR', continent: 'south_america' }],
   processing_methods: [{ id: 'p1', name: '水洗', user_id: null }, { id: 'p2', name: '日曬', user_id: null }],
   varieties: [{ id: 'v1', name: '藝伎', user_id: null }],
 }
@@ -77,6 +81,19 @@ function mainData() {
   // 比較列很多的兩筆：同一支豆子、都是 5 段、能比的欄位都不同
   const B9 = bean('b9', '巴拿馬 翡翠莊園 藝伎', 'light', 'u/b9.webp', {
     roaster: '山鳥咖啡', region: '博克特', official_notes: '茉莉花、佛手柑、蜂蜜', countries: { name_zh: '衣索比亞' }, processing_methods: { name: '水洗' }, varieties: { name: '藝伎' },
+    // 編輯頁讀的是 id（切換類型前後的截圖用這一支：四欄都有填）
+    bean_type: 'single_origin', country_id: 'c1', processing_method_id: 'p1', variety_id: 'v1', bean_components: [],
+  })
+  // 2026-12-11 配方豆：有組成（SPECIAL BLEND，和 Figma 3740:2337 同一組內容）、沒有組成
+  const B10 = bean('b10', 'SPECIAL BLEND', 'medium', 'u/b10.webp', {
+    roaster: '山鳥咖啡', region: null, official_notes: null, countries: null, processing_methods: null, varieties: null, bean_type: 'blend',
+    bean_components: [
+      { component_index: 1, country_id: 'c1', note: '日曬', countries: { name_zh: '衣索比亞' } },
+      { component_index: 2, country_id: 'c3', note: 'Fazenda Um Mundo Novo', countries: { name_zh: '巴西' } },
+    ],
+  })
+  const B11 = bean('b11', '老虎配方', 'medium', null, {
+    roaster: '山鳥咖啡', region: null, official_notes: null, countries: null, processing_methods: null, varieties: null, bean_type: 'blend', bean_components: [],
   })
   const EQUIP = [
     { id: 'e1', user_id: uid, catalog_id: 'k1', type: 'grinder', custom_name: null, is_default: true, is_sample: false, note: null, equipment_catalog: CATALOG[0] },
@@ -99,6 +116,8 @@ function mainData() {
     brew('2026-11-20T23:59:00Z', B3, { rating: null, dose: 20.5, grind_setting: 8.5, is_favorite: true }),
     brew('2026-11-18T02:00:00Z', B4, { rating: 2, water_temp: null, grind_setting: null, total_time: null }),
     brew('2026-11-15T04:00:00Z', null, { rating: 5 }),
+    // 配方豆的第一杯（結算頁的「這支豆子」）：去年的紀錄，不影響本週、本月與上一杯
+    brew('2025-06-01T01:00:00Z', B10, { id: 'r9', rating: 4, copied_from_brew_id: null }),
   ]
   const water = { r1: 288, r2: 288, r3: 225, r4: 320, r6: 300 }
   const STEPS = Object.entries(water).flatMap(([id, w]) => [[1, 40], [2, Math.round(w * 0.6)], [3, w]].map(([i, c]) => ({ brew_id: id, step_index: i, cumulative_water: c, hold_seconds: null, step_type: i === 1 ? 'bloom' : 'pour', note: null })))
@@ -116,7 +135,7 @@ function mainData() {
     p.water.forEach((w, i) => STEPS.push({ brew_id: id, step_index: i + 1, cumulative_water: w, hold_seconds: p.hold[i] ?? null, step_type: i === 0 ? 'bloom' : 'pour', note: null }))
   }
   return {
-    beans: [B1, B2, B3, B4, B5, B6, B7, B8, B9], brews: BREWS, brew_steps: STEPS, user_equipment: EQUIP,
+    beans: [B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11], brews: BREWS, brew_steps: STEPS, user_equipment: EQUIP,
     weekly_goals: [{ id: 'g1', user_id: uid, cups: 5, created_at: '2026-11-01T00:00:00Z' }], profiles: [{ id: uid }],
   }
 }
@@ -174,11 +193,42 @@ function sampleData(now) {
   }
 }
 
+// ── long、longlast：豆名與咖啡店名很長（2026-12-11，《03》§4.5.3）。日期是固定的，配合 shots 的時鐘（2026-12-02，週三）
+const LONG_NAME = 'ETHIOPIA YIRGACHEFFE KOCHERE WASHED HEIRLOOM SPECIAL RESERVE MICROLOT NO. 7'
+const LONG_ROASTER = 'SIMPLE KAFFA COFFEE ROASTERY TAIPEI XINYI FLAGSHIP'
+function longBeans(uid) {
+  const bean = (id, name, roaster, roast_level, photo_path = null) => ({
+    id, user_id: uid, name, roaster, roast_level, photo_path, roast_date: '2026-11-20', region: null, official_notes: null,
+    is_finished: false, is_sample: false, countries: null, processing_methods: null, varieties: null, bean_type: 'single_origin', bean_components: [],
+  })
+  return [
+    bean('l1', LONG_NAME, LONG_ROASTER, 'light', 'u/l1.webp'),
+    bean('l2', 'SPECIAL BLEND', null, 'medium'),
+    bean('l3', '肯亞 涅里 AA', LONG_ROASTER, 'medium_light'),
+    bean('l4', 'SUPERLONGSINGLEWORDBEANNAMEWITHOUTANYSPACESATALL', '山鳥咖啡', 'dark'),
+  ]
+}
+function longData(uid, dates) {
+  const beans = longBeans(uid)
+  const brews = beans.map((bean, i) => ({
+    id: `l-r${i + 1}`, user_id: uid, bean_id: bean.id, beans: bean, brewed_at: dates[i], copied_from_brew_id: null, brew_method_id: null,
+    grinder_id: null, dripper_id: null, kettle_id: null, filter_id: null, server_id: null, dose: 15, water_temp: 92, grind_setting: 24, total_time: 150,
+    rating: i === 0 ? 5 : 3, is_favorite: i === 0, is_sample: false, tasting_notes: null, intensity: null, brew_methods: null,
+    grinder: null, dripper: null, kettle: null, filter: null, server: null,
+  }))
+  return {
+    beans, brews, brew_steps: [], user_equipment: [], profiles: [{ id: uid }],
+    weekly_goals: [{ id: `${uid}-g1`, user_id: uid, cups: 5, created_at: '2026-11-01T00:00:00Z' }],
+  }
+}
+
 function emptyData(now) {
   const uid = USERS.empty
   return { profiles: [{ id: uid }], weekly_goals: [{ id: 'z-g1', user_id: uid, cups: 3, created_at: new Date(now - DAY).toISOString() }] }
 }
 
+// 分享碼 long1：豆名與咖啡店名很長（分享頁的大標題，2026-12-11）
+const SHARED_LONG_BEAN = { name: 'ETHIOPIA YIRGACHEFFE KOCHERE WASHED HEIRLOOM SPECIAL RESERVE MICROLOT NO. 7', roaster: 'SIMPLE KAFFA COFFEE ROASTERY TAIPEI XINYI FLAGSHIP', roast_level: 'light', roast_date: '2026-11-20', has_photo: true }
 const SHARED = { is_owner: false, bean: { name: '瓜地馬拉 微微特南果', roaster: '某某烘豆', roast_level: 'medium', roast_date: '2026-11-01', has_photo: true }, brewed_at: '2026-11-23T00:30:00Z', dose: 18, water_temp: 92, grind_setting: 28, total_time: 132, method: '4:6 法', grinder: 'Comandante C40', dripper: 'Hario V60 02', kettle: null,
   steps: [{ step_index: 1, step_type: 'bloom', cumulative_water: 40, hold_seconds: 30, note: null }, { step_index: 2, step_type: 'pour', cumulative_water: 170, hold_seconds: 20, note: null }, { step_index: 3, step_type: 'pour', cumulative_water: 288, hold_seconds: null, note: null }],
   rating: 4, is_favorite: true, intensity: { acidity: 3, sweetness: 4 }, flavor_tags: ['柑橘', '莓果'], notes: '很乾淨' }
@@ -239,7 +289,15 @@ function handler(data) {
     if (url.pathname === '/__mode') { mode.share = url.searchParams.get('share'); return res.end('{}') }
     if (url.pathname === '/auth/v1/token') { res.writeHead(400); return res.end(JSON.stringify({ code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' })) }
     if (url.pathname === '/auth/v1/signup') return res.end(JSON.stringify({ ...userOf('00000000-0000-4000-8000-000000000009'), identities: [{ id: 'x' }], confirmation_sent_at: '2026-11-24T00:00:00Z' }))
-    if (url.pathname === '/rest/v1/rpc/get_shared_brew') return res.end(JSON.stringify(SHARED))
+    if (url.pathname === '/rest/v1/rpc/get_shared_brew') {
+      let body = ''
+      req.on('data', c => body += c)
+      req.on('end', () => {
+        const code = (() => { try { return JSON.parse(body || '{}').share_code } catch { return null } })()
+        res.end(JSON.stringify(code === 'long1' ? { ...SHARED, bean: SHARED_LONG_BEAN } : SHARED))
+      })
+      return
+    }
     if (url.pathname === '/rest/v1/rpc/create_brew_share') {
       if (mode.share === 'fail') { res.writeHead(500); return res.end(JSON.stringify({ code: 'XX000', message: 'fake failure' })) }
       // 成功時回傳建立的代碼（BrewShare 比對它判斷成功）
@@ -266,7 +324,12 @@ function handler(data) {
  * 回傳 server（用完 close）、data（四組資料）、cookieFor(使用者)：偽造的登入 cookie（簽章是假的，只有這裡會收到它，不驗）
  */
 export async function startFakeSupabase(port, { now = Date.now() } = {}) {
-  const data = { [USERS.main]: mainData(), [USERS.hero]: heroData(now), [USERS.sample]: sampleData(now), [USERS.empty]: emptyData(now) }
+  const data = {
+    [USERS.main]: mainData(), [USERS.hero]: heroData(now), [USERS.sample]: sampleData(now), [USERS.empty]: emptyData(now),
+    // long：本週（12/1、11/30）；longlast：只有上週（11/25–11/23），本週沒有評分
+    [USERS.long]: longData(USERS.long, ['2026-12-01T01:00:00Z', '2026-11-30T23:00:00Z', '2026-11-30T03:00:00Z', '2026-11-29T03:00:00Z']),
+    [USERS.longlast]: longData(USERS.longlast, ['2026-11-25T01:00:00Z', '2026-11-24T03:00:00Z', '2026-11-23T03:00:00Z', '2026-11-22T03:00:00Z']),
+  }
   const server = http.createServer(handler(data))
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve) })
   const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
@@ -277,5 +340,5 @@ export async function startFakeSupabase(port, { now = Date.now() } = {}) {
     const session = { access_token: token, token_type: 'bearer', expires_in: 3600 * 24 * 365, expires_at: exp, refresh_token: 'fake', user: userOf(uid) }
     return `base64-${b64(session)}`
   }
-  return { server, data: { main: data[USERS.main], hero: data[USERS.hero], sample: data[USERS.sample], empty: data[USERS.empty] }, cookieFor }
+  return { server, data: { main: data[USERS.main], hero: data[USERS.hero], sample: data[USERS.sample], empty: data[USERS.empty], long: data[USERS.long], longlast: data[USERS.longlast] }, cookieFor }
 }

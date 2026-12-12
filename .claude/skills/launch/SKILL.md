@@ -53,7 +53,8 @@ disable-model-invocation: true
         git checkout main
         git revert <上線紀錄的 commit>
         git revert -m 1 <merge commit>
-        git push origin main
+        git push deploy main
+        git fetch origin
         ```
         第一步做完，main 的內容就和合併當下完全相同，所以第二步不會衝突；「最近一次上線」也會跟著退回上一次，正好是退回後的實際狀態。
         做完之後 `git diff <上線前的正式站 commit>` 應該沒有任何輸出。
@@ -66,7 +67,11 @@ disable-model-invocation: true
 4. **檢查**：合併後的 main 跑 `pnpm typecheck`、`pnpm test`、`pnpm build`（正式建置），都過才 push。
    「上線前拿掉」的標記會在這裡的 `pnpm test` 擋下
 5. **只 push main 一次**，合併與上線紀錄一起推：這樣回退時，前一筆部署就是上線前的版本。
+   **main 一律走 `deploy` 這個 remote**：`git push deploy main`，推完 `git fetch origin`（`origin/main` 才會跟著更新，第 6、7 步與回退的查詢都看它）
    （push main 會跳出確認：那是 `.claude/settings.json` 的 ask 規則，預期中的）
+   - `deploy` 是只屬於這個 repo 的 deploy key（`~/.ssh/coffee-log-deploy`，ssh 的 Host 別名 `github-coffee-log-deploy`，2026-12-10）。
+     GitHub 保護 main 的規則（protect-main）只讓這把 key 略過，規則改好之後 `origin`（https，用使用者的帳號）推 main 會被擋，雲端的 thread 也是用帳號推，所以同樣被擋
+   - 被拒絕時不要改用 `origin` 推，也不要改 GitHub 的規則：停下來回報錯誤訊息
 6. **正式站確認**：正式站是 **`https://brewing-handbook.vercel.app`**。這次新增或改動的檔案回 200，或 curl 正式站的 JS／CSS，找只在新版出現的字串；
    `x-vercel-id` 的函式區域是 `hnd1`（要看頁面的，靜態檔不經過 function。`/` 沒登入會 302，看 `/login`）。不改 Vercel 設定
    - **字串要在 CSS 檔與頁面 HTML 兩邊都找**：全站樣式（例如 `assets/css/tokens.css`）建置時會內嵌進頁面 HTML 的 `<style>`，

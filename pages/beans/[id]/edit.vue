@@ -39,7 +39,7 @@ async function load() {
   try {
     const result = await supabase
       .from('beans')
-      .select('name, photo_path, roaster, roast_date, roast_level, country_id, region, processing_method_id, variety_id, official_notes')
+      .select('name, photo_path, roaster, roast_date, roast_level, bean_type, country_id, region, processing_method_id, variety_id, official_notes, bean_components ( component_index, country_id, note )')
       .eq('id', id.value)
       .maybeSingle()
 
@@ -55,7 +55,12 @@ async function load() {
     const bean = data as unknown as Record<string, unknown>
     existingPath.value = (bean.photo_path as string | null) ?? null
     photoUrl.value = await signedUrl(existingPath.value)
+    const components = ((bean.bean_components as { component_index: number, country_id: string | null, note: string | null }[] | null) ?? [])
+      .sort((a, b) => a.component_index - b.component_index)
+      .map(c => ({ country_id: c.country_id, note: c.note ?? '' }))
     initial.value = {
+      bean_type: (bean.bean_type as BeanType | null) ?? 'single_origin',
+      components,
       name: (bean.name as string) ?? '',
       roaster: (bean.roaster as string | null) ?? '',
       roast_date: (bean.roast_date as string | null) ?? '',
@@ -113,18 +118,29 @@ async function onSubmit(
       roaster: values.roaster.trim() || null,
       roast_date: values.roast_date || null,
       roast_level: values.roast_level,
-      country_id: values.country_id,
-      region: values.region.trim() || null,
-      processing_method_id: values.processing_method_id,
-      variety_id: values.variety_id,
+      // 類型與產地：存成配方時單品的四欄是空值（utils/bean.ts）
+      ...beanTypeColumns(values),
       official_notes: values.official_notes.trim() || null,
       photo_path: path,
     } as never)
     .eq('id', id.value)
 
-  saving.value = false
   if (updateError) {
+    saving.value = false
     error.value = `儲存失敗：${errorText(updateError)}`
+    return
+  }
+
+  // 組成：整份刪掉再寫當下的（和分段一樣）。存成單品時只刪不寫
+  const { error: clearError } = await supabase.from('bean_components').delete().eq('bean_id', id.value)
+  const components = componentInsertRows(id.value, userId.value, values)
+  const { error: componentError } = clearError || !components.length
+    ? { error: clearError }
+    : await supabase.from('bean_components').insert(components as never)
+  saving.value = false
+  if (componentError) {
+    // 豆子的其他欄位已經存了；暫存留著，再按一次儲存會重寫組成
+    error.value = `組成儲存失敗：${errorText(componentError)}`
     return
   }
   form.value?.clearDraft()

@@ -80,6 +80,12 @@
     --stone-900: #2d281d;
     --stone-950: #1b1811;
 
+    /* 拍豆袋辨識（AI 入口）的漸層：紫 → 粉 → 桃（2026-12-10，Figma 3731:2329「從照片讀取（按鈕）ver2」）。
+       只給 --ai-gradient 用，不拿去當其他東西的顏色：這三個顏色在這個產品裡的意思就是「AI 幫你填」。 */
+    --ai-violet: #afb4f9;
+    --ai-pink: #f1b2bb;
+    --ai-peach: #fccba5;
+
     /* 色階之外的基礎色。 */
     --white: #ffffff;
     /* 帶綠調的極深暖灰。只剩深色媒體面（照片裁切）在用；內文改用 stone-800。 */
@@ -143,6 +149,17 @@
     --avatar-placeholder-from: var(--stone-400);
     --avatar-placeholder-to: var(--stone-500);
     --on-avatar-placeholder: var(--white);
+    /* 拍豆袋辨識（《03》§4.26，2026-12-10）。
+       --ai-gradient  辨識按鈕的底色，和結果浮現時文字後面的柔光底是同一組（照 Figma：紫 → 粉 → 桃，約 93°）
+       --on-ai        按鈕上的字與圖示：白色、粗體。**刻意的已知例外**：白字在漸層上只有 1.51:1（桃）～1.98:1（紫），
+                      不到 4.5:1。理由是「AI 入口的識別色，以加粗補強可讀性」（Roger 2026-12-10，《03》§7）
+       --ai-caret     結果浮現時由左而右掃過的直條游標（漸層的第一個色）
+       --ai-placeholder／--ai-placeholder-shine  辨識中空白欄位的佔位橫條與由左而右掃過的亮帶（照 Figma：stone-100 → sand-30） */
+    --ai-gradient: linear-gradient(93deg, var(--ai-violet) 4.8%, var(--ai-pink) 51.6%, var(--ai-peach) 98.4%);
+    --on-ai: var(--white);
+    --ai-caret: var(--ai-violet);
+    --ai-placeholder: var(--stone-100);
+    --ai-placeholder-shine: var(--sand-30);
     /* 未選取的輸入元件**輪廓**：收藏的空心愛心、勾選框未勾的方框。
        不能用 --border：那是分隔線的顏色（stone-100，--surface 上 1.16:1），
        淡到使用者看不出那裡有可以點的目標。

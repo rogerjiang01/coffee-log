@@ -25,6 +25,8 @@ interface BeanDetail {
   roast_level: RoastLevel | null
   official_notes: string | null
   is_finished: boolean
+  bean_type?: BeanType
+  bean_components?: BeanComponentRow[] | null
   countries: { name_zh: string } | null
   region: string | null
   processing_methods: { name: string } | null
@@ -65,8 +67,9 @@ async function fetchBean() {
   const { data, error } = await supabase
     .from('beans')
     .select(`
-      id, name, photo_path, roaster, roast_date, roast_level, region, official_notes, is_finished,
+      id, name, photo_path, roaster, roast_date, roast_level, region, official_notes, is_finished, bean_type,
       countries ( name_zh ),
+      bean_components ( component_index, note, countries ( name_zh ) ),
       processing_methods ( name ), varieties ( name )
     `)
     .eq('id', id.value)
@@ -178,10 +181,15 @@ const infoRows = computed(() => {
     // 共用的日期寫法 YYYY/MM/DD（utils/formDate.ts），不是資料庫的 YYYY-MM-DD
     { label: '烘焙日期', value: pillDate(b.roast_date) },
     { label: '烘焙度', value: b.roast_level ? roastLabels[b.roast_level] : null },
-    { label: '產國', value: b.countries?.name_zh ?? null },
-    { label: '產區', value: b.region },
-    { label: '處理法', value: b.processing_methods?.name ?? null },
-    { label: '品種', value: b.varieties?.name ?? null },
+    // 配方：放在原本產國那幾列的位置，每組一列「組成 N」，值是「產國 補充」。沒有組成就不顯示，不寫「未標示」（2026-12-11）
+    ...(b.bean_type === 'blend'
+      ? componentReadonlyRows(b.bean_components)
+      : [
+          { label: '產國', value: b.countries?.name_zh ?? null },
+          { label: '產區', value: b.region },
+          { label: '處理法', value: b.processing_methods?.name ?? null },
+          { label: '品種', value: b.varieties?.name ?? null },
+        ]),
   ].filter((row): row is { label: string, value: string } => !!row.value)
 })
 const officialNotes = computed(() => bean.value?.official_notes?.trim() || null)

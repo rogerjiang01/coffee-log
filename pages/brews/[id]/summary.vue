@@ -109,7 +109,7 @@ onMounted(async () => {
   if (access === 'detail') return
   const [brewResult, stepResult] = await Promise.all([
     supabase.from('brews')
-      .select(`${COMPARE_SELECT}, is_favorite, tasting_notes, beans ( name, roaster, photo_path, roast_level, roast_date, region, countries ( name_zh ), processing_methods ( name ) )`)
+      .select(`${COMPARE_SELECT}, is_favorite, tasting_notes, beans ( name, roaster, photo_path, roast_level, roast_date, region, bean_type, countries ( name_zh ), processing_methods ( name ), bean_components ( component_index, note, countries ( name_zh ) ) )`)
       .eq('id', id).maybeSingle(),
     supabase.from('brew_steps').select('step_index, hold_seconds, cumulative_water, step_type, note').eq('brew_id', id).order('step_index'),
   ])
@@ -174,6 +174,7 @@ async function openDetail() {
             floating
             :brew-id="brew.id"
             :bean-name="beanName"
+            :roaster="roaster"
             :brewed-at="brew.brewed_at"
             :has-notes="!!brew.tasting_notes?.trim()"
             :photo-path="brew.beans?.photo_path ?? null"

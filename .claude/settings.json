@@ -6,6 +6,7 @@
       "Bash(git -c * push *main*)",
       "Bash(git push)",
       "Bash(git push origin)",
+      "Bash(git push deploy)",
       "Bash(git push *HEAD)",
       "Bash(git push *--all*)",
       "Bash(git push *--mirror*)"
