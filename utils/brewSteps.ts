@@ -325,10 +325,41 @@ export function incrementalWater(steps: StepInput[]): (number | null)[] {
  *
  * 整組還空白時一律重算——那是「選了手法但粉重晚點才填」的情況，
  * 此時段數本來就還停在預設的兩段。
+ *
+ * 例外（2026-12-14）：這一杯用過碼錶時，重算只換累積水量，不整組換掉（見 stepsAfterTemplate）。
  */
 export function shouldRegenerateSteps(current: StepInput[], templateLength: number): boolean {
   if (current.every(step => step.cumulativeWater === null)) return true
   return current.length === templateLength
+}
+
+/**
+ * 手法模板觸發重算時，分段要換成什麼（BrewForm 的換手法與改粉重都走這裡）。
+ * 回傳 null 是不動分段。
+ *
+ *   trigger 'method'（使用者換手法）：一律重算
+ *   trigger 'dose'（使用者改粉重、或選了手法之後粉重晚填）：照 shouldRegenerateSteps 決定要不要重算
+ *
+ * 要重算時：
+ *   - **沒用過碼錶**（stopwatchUsed false）：整組換成模板的分段，和原本一樣
+ *   - **用過碼錶**（2026-12-14，《02》§5「碼錶」）：**只更新累積水量**。
+ *     段數、停水時長、注水秒數、備註、第一段的類型都維持碼錶填入的；
+ *     模板第 n 段的累積水量給第 n 段，碼錶的段比模板多時多出來的段水量維持原值，比模板少時模板多出來的段不加。
+ *     理由：碼錶量的是這一杯當下的實際時間，蓋掉就補不回來；手法模板提供的是水量的參考值
+ *
+ * 要不要重算（shouldRegenerateSteps）用過碼錶時也一樣：段數和模板不同、而且已經有水量時，改粉重不動分段。
+ */
+export function stepsAfterTemplate(
+  current: StepInput[],
+  template: StepInput[],
+  options: { trigger: 'method' | 'dose', stopwatchUsed: boolean },
+): StepInput[] | null {
+  if (options.trigger === 'dose' && !shouldRegenerateSteps(current, template.length)) return null
+  if (!options.stopwatchUsed) return template
+  return current.map((step, index) => {
+    const fromTemplate = template[index]
+    return fromTemplate ? { ...step, cumulativeWater: fromTemplate.cumulativeWater } : step
+  })
 }
 
 /**

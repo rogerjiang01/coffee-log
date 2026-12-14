@@ -249,11 +249,19 @@ const awaitingDose = computed(() => {
   return Boolean(method?.template?.steps?.length && method.ratio)
 })
 
-function applyTemplate() {
+// 換手法與改粉重都走 stepsAfterTemplate：沒用過碼錶時整組換成模板；
+// 用過碼錶（values.stopwatch_used）時只換累積水量，碼錶量的停水、注水秒數與段數不動（《02》§5「碼錶」）
+function regenerate(trigger: 'method' | 'dose') {
   const result = templateResult()
   if (!result) return
-  steps.value = result.steps
+  const next = stepsAfterTemplate(steps.value, result.steps, { trigger, stopwatchUsed: values.stopwatch_used })
+  if (!next) return
+  steps.value = next
   methodNotice.value = result.notice ?? ''
+}
+
+function applyTemplate() {
+  regenerate('method')
 }
 
 // 選了手法就整組帶入；粉重還沒填時 templateResult 回 null，等粉重填好再套用。
@@ -261,6 +269,7 @@ function applyTemplate() {
 // 粉重變動時整組重算——總水量由粉重決定，不重算等於留著舊粉重的分段。
 // 這會蓋掉使用者手動改過的值，是刻意的取捨：規則要能被預測。
 // 理由與被撤掉的逐段機制寫在 shouldRegenerateSteps 的註解裡。
+// 例外：用過碼錶的這一杯只換累積水量（stepsAfterTemplate）。
 //
 // 兩者都只在「使用者改的」時候觸發；暫存還原與全部清除走 writeBack，不重算
 // （規則與原因見 utils/templateTrigger.ts）
@@ -270,11 +279,7 @@ const { writeBack } = watchTemplateTriggers({
   onMethodChange: applyTemplate,
   onDoseChange: () => {
     if (!values.brew_method_id) return
-    const result = templateResult()
-    if (!result) return
-    if (!shouldRegenerateSteps(steps.value, result.steps.length)) return
-    steps.value = result.steps
-    methodNotice.value = result.notice ?? ''
+    regenerate('dose')
   },
 })
 
