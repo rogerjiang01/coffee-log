@@ -1,0 +1,129 @@
+// 碼錶的計算（utils/stopwatch.ts，2026-12-14，《02》§5「碼錶」）。
+//
+// 守住三件事：一律用時間戳記算（不累加計時器）；各段秒數用相鄰兩個「離開始幾秒」的整數相減，
+// 所以加起來一定等於總時間；填入紀錄的規則（段數以碼錶為準、水量與備註保留、最後一段的停水時長是 null）。
+
+import {
+  canUndo, endStopwatch, isStopwatchState, readStopwatch, resumeStopwatch, startStopwatch,
+  stepsFromStopwatch, stopwatchDraftKey, stopwatchLapLabel, switchPhase, undoSwitch,
+  type StopwatchState,
+} from '../../utils/stopwatch.ts'
+import { toStepRows, type StepInput } from '../../utils/brewSteps.ts'
+import { createReport, equal } from '../helpers/report.mjs'
+
+const T0 = Date.UTC(2026, 11, 14, 1, 0, 0)
+const at = (seconds: number) => T0 + seconds * 1000
+/** 依序在這些秒數切換 */
+function run(switches: number[]): StopwatchState {
+  return switches.reduce((state, s) => switchPhase(state, at(s)), startStopwatch(T0))
+}
+const sum = (laps: { pour: number, hold: number | null }[]) => laps.reduce((acc, lap) => acc + lap.pour + (lap.hold ?? 0), 0)
+const step = (stepType: StepInput['stepType'], water: number | null, note = ''): StepInput =>
+  ({ stepType, cumulativeWater: water, holdSeconds: null, pourSeconds: null, note })
+
+export default function run_() {
+  const r = createReport('碼錶的計算')
+
+  r.section('開始')
+  const fresh = startStopwatch(T0)
+  const r0 = readStopwatch(fresh, T0)
+  r.check(r0.total === 0 && r0.phase === 'pour' && r0.phaseSeconds === 0 && equal(r0.laps, [{ pour: 0, hold: null }]),
+    '按下的那一刻是總時間 0:00、第一段的注水中')
+  r.check(readStopwatch(fresh, at(46)).total === 46 && readStopwatch(fresh, at(46)).phaseSeconds === 46, '沒切換時，注水中的時間就是總時間')
+
+  r.section('切換：注水 → 停水 → 注水是新的一段')
+  const two = run([8, 40, 50, 68])
+  const r1 = readStopwatch(two, at(80))
+  r.check(r1.phase === 'pour' && r1.phaseSeconds === 12 && r1.total === 80, `第 2 段注水中 12 秒（${r1.phase} ${r1.phaseSeconds}）`)
+  r.check(equal(r1.laps, [{ pour: 8, hold: 32 }, { pour: 10, hold: 18 }, { pour: 12, hold: null }]),
+    `完成兩段（注水 8 停水 32、注水 10 停水 18），目前這段注水 12：${JSON.stringify(r1.laps)}`)
+  const holding = readStopwatch(run([8, 40, 50]), at(62))
+  r.check(holding.phase === 'hold' && holding.phaseSeconds === 12 && holding.laps.length === 2 && holding.laps[1]!.hold === 12,
+    '停水中：目前這段的停水是切到停水之後經過的時間')
+
+  r.section('時間戳記，不累加計時器')
+  // 鎖屏一分鐘再回來：中間沒有任何 tick，數字照樣對
+  r.check(readStopwatch(two, at(80 + 60)).total === 140 && readStopwatch(two, at(80 + 60)).phaseSeconds === 72, '中間一分鐘沒有重畫，回來時總時間與這段的時間照樣對')
+  // 時鐘被往回調：總時間不比最後一次切換短，切換點不倒退
+  const back = switchPhase(run([30]), at(20))
+  r.check(back.switches[1]! >= back.switches[0]! && readStopwatch(back, at(10)).total === 30, '時鐘往回調：切換點不倒退、總時間不比最後一次切換短')
+
+  r.section('復原上一動作：可以連按，最多退回到第一次注水')
+  let u = run([8, 40, 50])
+  u = undoSwitch(u)
+  r.check(equal(u.switches, [at(8), at(40)]) && readStopwatch(u, at(60)).phase === 'pour', '撤銷最後一次切換（回到第 1 段的注水中）')
+  u = undoSwitch(undoSwitch(u))
+  r.check(u.switches.length === 0 && u.startedAt === T0 && !canUndo(u), '連按到底：回到第一次注水，開始的時間不變')
+  r.check(undoSwitch(u) === u, '再按也不會撤銷開始')
+  r.check(readStopwatch(u, at(60)).total === 60 && equal(readStopwatch(u, at(60)).laps, [{ pour: 60, hold: null }]), '退回到底之後，第一段的注水從開始算到現在')
+
+  r.section('結束：在注水中、在停水中')
+  const endPour = endStopwatch(run([8, 40, 50, 68, 80, 100]), at(112))
+  const ep = readStopwatch(endPour, at(500))
+  r.check(ep.total === 112 && equal(ep.laps.at(-1), { pour: 12, hold: null }),
+    `在注水中結束：最後一段的注水算到按下的那一刻，沒有滴漏（${JSON.stringify(ep.laps.at(-1))}）`)
+  r.check(readStopwatch(endPour, at(9999)).total === 112, '結束之後時間不再走')
+  const endHold = endStopwatch(run([8, 40, 50, 68, 80]), at(168))
+  const eh = readStopwatch(endHold, at(168))
+  r.check(eh.total === 168 && equal(eh.laps.at(-1), { pour: 12, hold: 88 }), `在停水中結束：最後一段的停水是滴漏 88 秒（${JSON.stringify(eh.laps.at(-1))}）`)
+  r.check(switchPhase(endHold, at(200)) === endHold && !canUndo(endHold), '結束之後不能切換、不能復原')
+  const resumed = resumeStopwatch(endHold)
+  r.check(resumed.endedAt === null && readStopwatch(resumed, at(200)).total === 200, '繼續計時＝撤銷結束：碼錶沒停過，時間照實際經過的算')
+
+  r.section('四捨五入之後，各段加起來一定等於總時間')
+  // 每個切換點各自帶小數；各段若各自四捨五入，加總會差一秒。改成先把時間點換成整數秒再相減
+  const ms = (ms: number) => T0 + ms
+  const odd = [ms(7_500), ms(40_499), ms(50_500), ms(68_501), ms(79_499)].reduce((s, t) => switchPhase(s, t), startStopwatch(T0))
+  const oddEnd = endStopwatch(odd, ms(167_500))
+  const or = readStopwatch(oddEnd, ms(167_500))
+  r.check(sum(or.laps) === or.total, `加總 ${sum(or.laps)} ＝ 總時間 ${or.total}`)
+  r.check(equal(or.laps, [{ pour: 8, hold: 32 }, { pour: 11, hold: 18 }, { pour: 10, hold: 89 }]), `每個切換點先四捨五入（8、40、51、69、79、168）：${JSON.stringify(or.laps)}`)
+  // 隨機的 500 組：每一組都相等
+  let seed = 7
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  let allEqual = true
+  for (let i = 0; i < 500; i++) {
+    let s = startStopwatch(T0)
+    let t = T0
+    for (let k = 0; k < Math.floor(rand() * 9); k++) s = switchPhase(s, (t += Math.floor(rand() * 40_000)))
+    const end = rand() < 0.5 ? endStopwatch(s, t + Math.floor(rand() * 90_000)) : s
+    const reading = readStopwatch(end, t + Math.floor(rand() * 90_000))
+    if (sum(reading.laps) !== reading.total || reading.laps.some(l => l.pour < 0 || (l.hold ?? 0) < 0)) allEqual = false
+  }
+  r.check(allEqual, '隨機 500 組（毫秒任意）：加總都等於總時間、沒有負的秒數')
+
+  r.section('名稱照 stepLabel')
+  r.check(equal([0, 1, 2].map(i => stopwatchLapLabel('bloom', i)), ['悶蒸', '第 1 段', '第 2 段']), '表單第一段是悶蒸：悶蒸、第 1 段、第 2 段')
+  r.check(equal([0, 1].map(i => stopwatchLapLabel('pour', i)), ['第 1 段', '第 2 段']), '四六法這種第一段不是悶蒸的：從第 1 段數起')
+
+  r.section('填入紀錄')
+  const laps = eh.laps // 注水 8 停水 32、注水 10 停水 18、注水 12 滴漏 88
+  const fewer = stepsFromStopwatch([step('bloom', 40, '中心'), step('pour', 160)], laps)
+  r.check(fewer.length === 3 && fewer[2]!.cumulativeWater === null && fewer[2]!.note === '', '表單的段比碼錶少：補上，新補的段水量留空')
+  r.check(fewer[0]!.cumulativeWater === 40 && fewer[0]!.note === '中心' && fewer[1]!.cumulativeWater === 160, '同一個位置兩邊都有的段：累積水量與備註保留')
+  r.check(equal(fewer.map(s => s.holdSeconds), [32, 18, null]) && equal(fewer.map(s => s.pourSeconds), [8, 10, 12]),
+    '停水時長、注水秒數用碼錶的；最後一段的停水時長是 null（滴漏不存）')
+  const more = stepsFromStopwatch([step('bloom', 40), step('pour', 120), step('pour', 200), step('pour', 260), step('pour', 300)], laps)
+  r.check(more.length === 3 && equal(more.map(s => s.cumulativeWater), [40, 120, 200]), '表單的段比碼錶多：多出來的刪掉')
+  r.check(equal(more.map(s => s.stepType), ['bloom', 'pour', 'pour']), '第一段沿用表單的類型，其他是一般段')
+  r.check(stepsFromStopwatch([step('pour', 50), step('pour', 120)], laps)[0]!.stepType === 'pour', '四六法：第一段沿用表單的 pour')
+  r.check(stepsFromStopwatch([], laps)[0]!.stepType === 'bloom', '表單沒有段：第一段是悶蒸')
+  const again = stepsFromStopwatch(fewer, ep.laps)
+  r.check(again.length === 4 && equal(again.map(s => s.pourSeconds), [8, 10, 12, 12]) && again[0]!.note === '中心',
+    '再用一次碼錶：照同樣的規則覆蓋（秒數換新，水量與備註保留）')
+  const single = stepsFromStopwatch([step('bloom', 40)], [{ pour: 30, hold: null }])
+  r.check(single.length === 1 && single[0]!.holdSeconds === null && single[0]!.pourSeconds === 30, '只有一段：沒有停水時長')
+  // 存進資料庫：水量沒填的段照舊不存（toStepRows）；最後一個存下來的段不存停水時長
+  const rows = toStepRows(stepsFromStopwatch([step('bloom', 40), step('pour', 160), step('pour', 260)], laps))
+  r.check(equal(rows.map(x => [x.hold_seconds, x.pour_seconds]), [[32, 8], [18, 10], [null, 12]]), '存進資料庫：hold_seconds [32, 18, null]、pour_seconds [8, 10, 12]')
+
+  r.section('暫存')
+  r.check(stopwatchDraftKey('draft:brew:new') === 'draft:stopwatch:brew:new' && stopwatchDraftKey('draft:brew:copy:r2') === 'draft:stopwatch:brew:copy:r2',
+    '碼錶的暫存 key 跟著表單的暫存，用 draft: 開頭（7 天清掉、登出清掉）')
+  r.check(isStopwatchState(endHold) && isStopwatchState(JSON.parse(JSON.stringify(two))), '存進去再讀回來還是一份碼錶狀態')
+  r.check(![null, {}, { startedAt: 'x', switches: [], endedAt: null }, { startedAt: 1, switches: ['a'], endedAt: null }, { startedAt: 1, switches: [] }].some(isStopwatchState),
+    '壞掉的格式一律當作沒有')
+
+  return r.finish()
+}
+

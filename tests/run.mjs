@@ -7,6 +7,7 @@ const suites = [
   // 第一優先：分段注水的單位轉換。寫反了不會報錯，
   // 只會讓所有既有紀錄的時間資料悄悄失真。
   ['unit/brew-steps.test.ts', '分段注水的單位轉換'],
+  ['unit/stopwatch.test.ts', '碼錶的計算'],
   ['unit/brew-template.test.ts', '手法的分段模板'],
   ['unit/template-trigger.test.ts', '手法模板的重算時機'],
   ['unit/template-trigger-wiring.test.mjs', '模板重算的接線'],

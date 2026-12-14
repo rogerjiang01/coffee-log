@@ -26,6 +26,12 @@ export interface StepInput {
   stepType: StepType
   cumulativeWater: number | null
   holdSeconds: number | null
+  /**
+   * 注水秒數：這一段從開始注水到注完（brew_steps.pour_seconds，2026-12-14）。只有碼錶會填（utils/stopwatch.ts），
+   * 介面上沒有輸入欄位，紀錄詳情、結算頁、比較、分享都不顯示。沒用碼錶是 null。
+   * 和停水時長一樣原樣存、原樣讀，不換算；兩者是兩個欄位，不相加成「段落總歷時」
+   */
+  pourSeconds: number | null
   /** 自由文字備註。與 stepType 是兩件事：前者是結構化標記，後者是自由文字。 */
   note: string
 }
@@ -105,13 +111,15 @@ export interface StepRow {
   step_index: number
   /** 停水時長。沒記錄是 null；最後一段永遠是 null */
   hold_seconds: number | null
+  /** 注水秒數（碼錶量的）。沒量是 null；查詢沒選這一欄時是 undefined（再沖一次刻意不帶，見 pages/brews/new.vue） */
+  pour_seconds?: number | null
   cumulative_water: number
   step_type: StepType
   note: string | null
 }
 
 export function emptyStep(stepType: StepType = 'pour'): StepInput {
-  return { stepType, cumulativeWater: null, holdSeconds: null, note: '' }
+  return { stepType, cumulativeWater: null, holdSeconds: null, pourSeconds: null, note: '' }
 }
 
 /** 悶蒸就是 step_index = 1 且 step_type = 'bloom' 的那一筆，沒有獨立欄位 */
@@ -144,6 +152,8 @@ export function toStepRows(steps: StepInput[]): StepRow[] {
   return filled.map((step, index) => ({
     step_index: index + 1,
     hold_seconds: index === filled.length - 1 ? null : step.holdSeconds,
+    // 最後一段也有注水秒數（只有停水時長是最後一段不存）。舊暫存裡沒有這一欄，當作 null
+    pour_seconds: step.pourSeconds ?? null,
     cumulative_water: step.cumulativeWater!,
     step_type: step.stepType,
     note: (step.note ?? '').trim() || null,
@@ -172,6 +182,7 @@ export function toStepInputs(rows: StepRow[]): StepInput[] {
       cumulativeWater: row.cumulative_water,
       // numeric 欄位讀回來可能是字串
       holdSeconds: row.hold_seconds === null ? null : Number(row.hold_seconds),
+      pourSeconds: row.pour_seconds == null ? null : Number(row.pour_seconds),
       note: row.note ?? '',
     }))
 }
@@ -281,6 +292,8 @@ export function stepsFromTemplate(
       cumulativeWater: cumulative,
       // 模板的 duration 是停水時長，直接給，不換算
       holdSeconds: step.duration ?? null,
+      // 模板沒有注水秒數：那只有碼錶量得到
+      pourSeconds: null,
       note: step.note ?? '',
     }
   })

@@ -16,8 +16,8 @@ import {
 import { createReport, equal } from '../helpers/report.mjs'
 
 type Step = ReturnType<typeof initialSteps>[number]
-const step = (t: Step['stepType'], w: number | null, s: number | null, n = ''): Step =>
-  ({ stepType: t, cumulativeWater: w, holdSeconds: s, note: n })
+const step = (t: Step['stepType'], w: number | null, s: number | null, n = '', p: number | null = null): Step =>
+  ({ stepType: t, cumulativeWater: w, holdSeconds: s, pourSeconds: p, note: n })
 
 export default function run() {
   const r = createReport('分段注水的單位轉換')
@@ -33,6 +33,18 @@ export default function run() {
     '悶蒸就是 step_index=1、step_type=bloom 的一般段落，沒有獨立欄位')
   r.check(rows.at(-1)!.hold_seconds === null,
     '最後一段一律 null：沒有下一注就沒有停水，使用者填的 40 不存——那段時間由 total_time 表達')
+
+  r.section('注水秒數（碼錶量的，2026-12-14）：原樣存、原樣讀，和停水時長分開')
+  const timed = [step('bloom', 40, 32, '', 8), step('pour', 160, 18, '', 10), step('pour', 260, 40, '', 12)]
+  const timedRows = toStepRows(timed)
+  r.check(equal(timedRows.map(x => x.pour_seconds), [8, 10, 12]), '每一段的注水秒數原樣存，最後一段也存（只有停水時長是最後一段不存）')
+  r.check(equal(timedRows.map(x => x.hold_seconds), [32, 18, null]), '停水時長照舊：最後一段 null，沒有和注水秒數相加')
+  r.check(equal(toStepInputs(timedRows).map(x => x.pourSeconds), [8, 10, 12]), '讀回來一致')
+  r.check(equal(toStepRows(ui).map(x => x.pour_seconds), [null, null, null, null]), '沒用碼錶：null')
+  r.check(equal(toStepInputs(rows.map(({ pour_seconds: _, ...rest }) => rest)).map(x => x.pourSeconds), [null, null, null, null]),
+    '查詢沒選 pour_seconds（再沖一次）：讀成 null，不帶上一杯的注水秒數')
+  r.check(toStepRows([{ stepType: 'bloom', cumulativeWater: 40, holdSeconds: null, note: '' } as unknown as Step])[0]!.pour_seconds === null,
+    '碼錶之前的暫存沒有 pourSeconds：存成 null，不是 undefined')
 
   r.section('讀取：欄位一對一')
   const back = toStepInputs(rows)

@@ -499,7 +499,12 @@ export default function run() {
   const header = read('components/PageHeader.vue')
   r.check(/<BackButton/.test(header) && /<slot name="end"/.test(header), 'PageHeader：左 ‹、右側只有一個 slot')
   const endSlots = pages.filter(path => /<template #end>/.test(read(path)))
-  r.check(endSlots.join() === 'pages/index.vue', `右側 slot 只有總覽在用${endSlots.length ? `：${endSlots.join('、')}` : ''}`)
+  // 2026-12-14：新增紀錄的碼錶膠囊（HeaderPill）是第二個例外（《03》§3）
+  r.check(endSlots.join() === 'pages/brews/new.vue,pages/index.vue', `右側 slot 只有總覽與新增紀錄（碼錶）在用${endSlots.length ? `：${endSlots.join('、')}` : ''}`)
+  const newEnd = read('pages/brews/new.vue').match(/<template #end>([\s\S]*?)<\/template>\s*<\/PageHeader>/)?.[1] ?? ''
+  r.check(/<HeaderPill[^>]*icon="play"[^>]*>開始沖煮<\/HeaderPill>/.test(newEnd) && /variant="timer"/.test(newEnd) && !/<(BackButton|NuxtLink|a)\b/.test(newEnd),
+    '新增紀錄的右側只有碼錶的膠囊（開始沖煮／計時），沒有導覽')
+  r.check(!/<template #end>/.test(read('pages/brews/[id]/edit.vue')) && !/stopwatch/i.test(read('pages/brews/[id]/edit.vue')), '編輯頁沒有碼錶')
 
   r.section('浮層佔一筆 history，返回鍵關浮層')
   for (const path of [
@@ -533,7 +538,7 @@ export default function run() {
   r.check(/exitMethod\(previousPage\(\), target\) === 'back'/.test(flowExit), '儲存與刪除仍走 exitTo（落點不變）')
   r.check(/window\.history\.state\?\.back/.test(flowExit), '「上一頁」是路由器記在 history.state.back 的站內上一頁')
   r.check(/const leaveTo = newBrewLeaveTarget\(entry\)/.test(read('pages/brews/new.vue'))
-    && /<PageHeader :title="copiedFrom \? '再沖一次' : '新增紀錄'" :back="leaveTo" back-label="離開" \/>/.test(read('pages/brews/new.vue')),
+    && /<PageHeader :title="copiedFrom \? '再沖一次' : '新增紀錄'" :back="leaveTo" back-label="離開">/.test(read('pages/brews/new.vue')),
     '新增紀錄：沒有上一頁時的目的地照原有規則依網址決定')
   r.check(/beforeNavigate\(\)[\s\S]*?router\.back\(\)/.test(read('composables/useFlowExit.ts')),
     '回上一頁之前先等浮層退完（router.back 不經過導覽守衛）')

@@ -28,6 +28,11 @@ export interface BrewFormValues {
   filter_id: string | null
   server_id: string | null
   total_time: number | null
+  /**
+   * 這一杯的時間是不是用碼錶填入的（brews.stopwatch_used，2026-12-14）。碼錶的「填入紀錄」設成 true，
+   * 新增時寫進資料庫；再沖一次不沿用。編輯頁沒有碼錶，也不寫這一欄（存的值保持原樣）
+   */
+  stopwatch_used: boolean
   brewed_at: string
   rating: number | null
   is_favorite: boolean

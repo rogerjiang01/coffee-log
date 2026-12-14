@@ -316,6 +316,20 @@ function handler(data) {
       res.setHeader('content-range', `0-${rows.length - 1}/${rows.length}`)
       return res.end(JSON.stringify(rows))
     }
+    // 修改（PATCH）：回傳套用修改之後的列（符合條件的）。
+    // 碼錶「填入紀錄」會把記錄停水時長打開（profiles.record_step_times），沒有這段的話 update 回空陣列、開關退回並報錯（2026-12-14）
+    if (url.pathname.startsWith('/rest/v1/') && req.method === 'PATCH') {
+      const table = url.pathname.slice('/rest/v1/'.length)
+      let body = ''
+      req.on('data', c => body += c)
+      req.on('end', () => {
+        const patch = (() => { try { return JSON.parse(body || '{}') } catch { return {} } })()
+        // 不寫回資料：同一輪 shots 共用一份資料，寫回去的話後面的狀態會跟著變（截圖的結果就看跑的順序）
+        const rows = filter(data[uid]?.[table] ?? [], url.searchParams).map(row => ({ ...row, ...patch }))
+        res.end(JSON.stringify(one ? (rows[0] ?? {}) : rows))
+      })
+      return
+    }
     res.end(one ? '{}' : '[]')
   }
 }
