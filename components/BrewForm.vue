@@ -237,7 +237,7 @@ function templateResult() {
   return stepsFromTemplate(method.template, values.dose, method.ratio)
 }
 
-// 選了手法、粉重還沒填：分段卡片說明要等粉重（PourStepsSummary 的 awaitingDose）。
+// 選了手法、粉重還沒填：分段卡片與分段子頁的手法卡片說明要等粉重（PourStepsSummary、PourStepsSheet 的 awaitingDose）。
 // 只看手法有沒有模板可帶；帶入的邏輯本身不動
 const awaitingDose = computed(() => {
   const id = values.brew_method_id
@@ -677,6 +677,7 @@ defineExpose({ clearDraft: () => draft?.clear() })
       :dose="values.dose"
       :methods="methods"
       :method-notice="methodNotice"
+      :awaiting-dose="awaitingDose"
       :show-times="recordStepTimes"
       :times-pending="!stepTimesLoaded || stepTimesSaving"
       :times-error="stepTimesError"
