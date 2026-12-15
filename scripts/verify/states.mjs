@@ -93,10 +93,11 @@ async function openStopwatch(p) {
   await p.locator('dialog[open] .stopwatch__toggle').waitFor()
   await p.waitForTimeout(400)
 }
-/** 準備狀態按大按鈕：倒數 3（2026-12-15）。時鐘固定，停在 3。回傳按下的時間 */
+/** 準備狀態按大按鈕：倒數 3（2026-12-15）。按之前把時鐘固定在現在（radius-audit 沒有固定時鐘：不固定的話按下的時間比這裡記的晚），停在 3。回傳按下的時間 */
 async function beginCountdown(p) {
   await openStopwatch(p)
   const pressed = await p.evaluate(() => Date.now())
+  await p.clock.setFixedTime(pressed)
   await click(p, 'dialog[open] .stopwatch__toggle')
   await p.waitForTimeout(400)
   return pressed
