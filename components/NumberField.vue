@@ -6,6 +6,8 @@
 // 各家瀏覽器要用不同的偽元素才藏得掉，直接不用它更乾淨。
 //
 // 空的時候提示字是「選填」（和下拉列一致，2026-11-16）；必填的欄位由外面傳「輸入＋欄位名」。
+// **取得焦點時游標一律放在最後面**（v-caret-end，2026-12-15，utils/caret.ts）：輸入框佔滿整列、數字靠右，
+// 點在數字左邊的留白時瀏覽器會把游標放在最前面，iPhone 的數字鍵盤只有往回刪。
 // 單位顯示在數字右側，不用 placeholder 表達單位。顏色是 --text-muted：
 // 單位帶有必要資訊，要 4.5:1（Figma 綁的 --text-placeholder 只有 2.45:1）。
 
@@ -52,8 +54,11 @@ function onInput(event: Event) {
       :placeholder="placeholder"
       :aria-label="ariaLabel"
       class="sheet-input tabular-nums"
+      v-caret-end
       @input="onInput"
     >
-    <span v-if="unit" class="sheet-unit">{{ unit }}</span>
+    <!-- 單位也能點：有 id 時是這個欄位的 label（點了取得焦點、游標在最後面，2026-12-15） -->
+    <label v-if="unit && id" :for="id" class="sheet-unit">{{ unit }}</label>
+    <span v-else-if="unit" class="sheet-unit">{{ unit }}</span>
   </div>
 </template>

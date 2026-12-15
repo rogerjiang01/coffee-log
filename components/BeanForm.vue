@@ -63,6 +63,8 @@ const nameError = ref('')
 // 欄位層級的錯誤留在該欄位下方，但按鈕正下方也要有一則總結：
 // 長表單上使用者的視線在按鈕附近，只在上方顯示會讓人以為沒反應。
 const summaryError = ref('')
+// 豆名的提示（欄位下方與標籤旁的驚嘆號）：一填好就消失，不等下一次按儲存（2026-12-15）。總提示照舊
+watch(() => values.name, (name) => { if (name.trim()) nameError.value = '' })
 
 // 產區是自由文字，建議來源是使用者自己填過的值，沒有歷史就沒有建議
 const regionSuggestions = ref<string[]>([])

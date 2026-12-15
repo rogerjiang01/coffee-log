@@ -160,6 +160,7 @@ const optionStyle = { minHeight: 'var(--touch-min)' }
           <input
             ref="searchInput"
             v-model="query"
+            v-caret-end:outside
             type="text"
             placeholder="搜尋"
             class="input-box"

@@ -1,12 +1,14 @@
 // pnpm shots 開跑前的自我檢查（2026-12-02）：檢查本身壞掉時，「沒過 0」就沒有意義。任何一項不對，shots 直接結束、結束碼 1。
 //
 //   1. 溢出檢查（inspect.mjs）的反例與正例：餵一段已知的版面，該抓的要抓到、不該抓的不能抓
+//   1b. 文字顏色檢查（inspect.mjs 的 textColors，2026-12-15）：<dialog> 裡沒有指定顏色的字（瀏覽器預設的 CanvasText）要抓到純黑；
+//       不是 token 的顏色要抓到；token 的顏色、看不到的字不能抓
 //   2. 往外的請求：Google Fonts 以外的外部主機（例如正式的 Supabase）一律擋下、記成「往外的請求」，
 //      而且那一條不在已知清單裡，會算沒過；Google Fonts 由本機的快取供應，不算
 
 import { applyExceptions } from '../../tests/helpers/rule.mjs'
 import { APP } from '../verify/env.mjs'
-import { inspect } from './inspect.mjs'
+import { inspect, textColors } from './inspect.mjs'
 import { KNOWN } from './known.mjs'
 
 // 卡片：320px 寬的頁面、左右 20px，內距 16px（和表單的卡片一樣）
@@ -27,6 +29,20 @@ const CASES = [
   ['position: absolute、包含區塊在裁切的容器外面：不抓', '<div style="position:relative"><div style="overflow:hidden;height:20px"><span style="position:absolute;top:40px">提示</span></div></div>', false],
 ]
 
+// 文字顏色：頁面只有一個 token（--text、--muted），[說明, 內容, 該抓到的種類（null 是不該抓）]
+const TOKENS = '<style>:root{--text:#1c1917;--muted:#6b645c;--gap:8px}html{color:var(--text)}</style>'
+const COLOR_CASES = [
+  ['<dialog> 裡沒有指定顏色的字（瀏覽器的預設 CanvasText）：抓到純黑', '<dialog open style="position:static">總時間 0:00</dialog>', 'black'],
+  ['同一個 <dialog> 補上 color: var(--text)：不抓', '<dialog open style="position:static;color:var(--text)">總時間 0:00</dialog>', null],
+  ['寫死的色碼（不是 token）：抓到', '<p style="color:#123456">提示</p>', 'other'],
+  ['token 的顏色：不抓', '<p style="color:var(--muted)">提示</p>', null],
+  ['輸入框裡的值是瀏覽器預設的 fieldtext：抓到', '<input value="18">', 'black'],
+  ['看不到的純黑（visibility: hidden）：不抓', '<p style="color:#000;visibility:hidden">藏起來的字</p>', null],
+  ['完全透明的字（SheetText 沒在輸入時藏起來的 <input>）：不抓', '<input value="衣索比亞" style="color:transparent">', null],
+  ['半透明的黑（不是 token）：抓到', '<p style="color:rgba(0,0,0,0.5)">提示</p>', 'other'],
+  ['只給螢幕閱讀器的純黑（1px 的框）：不抓', '<p style="color:#000;position:absolute;width:1px;height:1px;overflow:hidden">已複製連結</p>', null],
+]
+
 export async function selfTest(browser, env) {
   const problems = []
   const page = await browser.newPage({ viewport: { width: 320, height: 568 } })
@@ -34,6 +50,13 @@ export async function selfTest(browser, env) {
     await page.setContent(`<!doctype html><body style="margin:0;font:16px sans-serif">${html}</body>`)
     const { overflow } = await page.evaluate(inspect)
     if ((overflow.length > 0) !== expected) problems.push(`溢出檢查：${label}——${expected ? '沒抓到' : `誤抓：${overflow.join('；')}`}`)
+  }
+  for (const [label, html, expected] of COLOR_CASES) {
+    await page.setContent(`<!doctype html>${TOKENS}<body style="margin:0;font:16px sans-serif">${html}</body>`)
+    const { found } = await page.evaluate(textColors, ['--text', '--muted', '--gap'])
+    const kinds = found.map(f => (f.black ? 'black' : 'other'))
+    const ok = expected === null ? kinds.length === 0 : kinds.length === 1 && kinds[0] === expected
+    if (!ok) problems.push(`文字顏色檢查：${label}——${expected === null ? `誤抓：${found.map(f => `${f.el} ${f.color}`).join('；')}` : `沒抓到（抓到的：${kinds.join('、') || '沒有'}）`}`)
   }
   await page.close()
 
@@ -50,5 +73,5 @@ export async function selfTest(browser, env) {
   const { violations } = applyExceptions([{ file: '往外的請求', text: '登入 一般 390：https://abcdefghijklmnop.supabase.co' }], KNOWN.map(k => ({ ...k, file: k.check })))
   if (violations.length !== 1) problems.push('往外的請求：被擋下的請求被已知清單放行了，應該算沒過')
 
-  return { problems, cases: CASES.length + 3 }
+  return { problems, cases: CASES.length + COLOR_CASES.length + 3 }
 }

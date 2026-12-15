@@ -1,5 +1,11 @@
 // 碼錶（2026-12-14，第一階段「記錄」；《02》§5「碼錶」、《03》§4.28）。
 //
+// **三種情況**（2026-12-15 加上準備）：
+//   沒開         null：頁首是「開始沖煮」
+//   準備         STOPWATCH_READY：按了「開始沖煮」、碼錶打開了，**還沒開始計時**（0:00）。按大按鈕才開始。
+//                不寫暫存（stopwatchToStore）：收起就是關掉，重新整理之後也沒有
+//   計時、結束   StopwatchState：開始的時間戳記與切換紀錄，寫進暫存
+//
 // **一律用時間戳記算，不累加計時器。** 狀態只有三樣東西：開始的時間、每一次切換的時間、結束的時間。
 // 畫面上的每一個數字都是從這三樣現算出來的——頁面被關掉、iOS 把分頁收掉、計時器在背景被暫停，
 // 回來時照樣算得出正確的時間。
@@ -16,7 +22,7 @@ import { stepLabel, type StepInput, type StepType } from './brewSteps.ts'
 export type StopwatchPhase = 'pour' | 'hold'
 
 export interface StopwatchState {
-  /** 按下「開始沖煮」的時間（毫秒）。這一刻是總時間 0:00 */
+  /** 準備狀態按下大按鈕（開始注水）的時間（毫秒）。這一刻是總時間 0:00。按「開始沖煮」只打開碼錶，不計時（2026-12-15） */
   startedAt: number
   /** 每一次切換的時間（毫秒），由舊到新 */
   switches: number[]
@@ -45,6 +51,12 @@ export interface StopwatchReading {
   laps: StopwatchLap[]
 }
 
+/** 準備：碼錶打開了、還沒開始計時（2026-12-15） */
+export const STOPWATCH_READY = 'ready' as const
+/** 碼錶打開之後的狀態：準備，或計時（含結束） */
+export type StopwatchMode = typeof STOPWATCH_READY | StopwatchState
+
+/** 開始計時：準備狀態按大按鈕的那一刻是 0:00、第一段的注水中 */
 export function startStopwatch(now: number): StopwatchState {
   return { startedAt: now, switches: [], endedAt: null }
 }
@@ -77,7 +89,12 @@ export function readStopwatch(state: StopwatchState, now: number): StopwatchRead
   }
 }
 
-/** 大按鈕：注水 ↔ 停水。結束之後不能再切 */
+/** 大按鈕：準備時開始計時；計時中注水 ↔ 停水。結束之後不能再切 */
+export function pressMain(mode: StopwatchMode, now: number): StopwatchState {
+  return mode === STOPWATCH_READY ? startStopwatch(now) : switchPhase(mode, now)
+}
+
+/** 注水 ↔ 停水。結束之後不能再切 */
 export function switchPhase(state: StopwatchState, now: number): StopwatchState {
   if (state.endedAt !== null) return state
   // 時鐘往回調時不讓切換點倒退：順序錯了，相減就會出現負的秒數
@@ -85,14 +102,30 @@ export function switchPhase(state: StopwatchState, now: number): StopwatchState 
   return { ...state, switches: [...state.switches, at] }
 }
 
-/** 復原上一動作：撤銷最後一次切換。最多退回到第一次注水，不撤銷開始 */
-export function undoSwitch(state: StopwatchState): StopwatchState {
-  if (!state.switches.length || state.endedAt !== null) return state
+/**
+ * 復原上一動作：撤銷最後一次切換，時間照走（被撤銷的那段時間併回前一個狀態）。
+ * 第一次注水、還沒有任何切換時，回到準備（2026-12-15）：0:00、不計時、暫存清掉——按錯「開始注水」就從這裡退。
+ * 結束之後不能復原（要接著量是「繼續計時」）
+ */
+export function undoSwitch(state: StopwatchState): StopwatchMode {
+  if (state.endedAt !== null) return state
+  if (!state.switches.length) return STOPWATCH_READY
   return { ...state, switches: state.switches.slice(0, -1) }
 }
 
+/** 計時中一律可以復原（沒有切換時是回到準備），所以按鈕不會停用 */
 export function canUndo(state: StopwatchState): boolean {
-  return state.switches.length > 0 && state.endedAt === null
+  return state.endedAt === null
+}
+
+/** 重新計時（沖煮完成的文字按鈕，2026-12-15）：回到準備，這次量的時間不保留 */
+export function restartStopwatch(): StopwatchMode {
+  return STOPWATCH_READY
+}
+
+/** 要寫進暫存的東西：準備狀態不寫（沒開、準備都是 null，暫存的 key 會被移除） */
+export function stopwatchToStore(mode: StopwatchMode | null): StopwatchState | null {
+  return mode === null || mode === STOPWATCH_READY ? null : mode
 }
 
 export function endStopwatch(state: StopwatchState, now: number): StopwatchState {

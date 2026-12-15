@@ -343,11 +343,13 @@ export function shouldRegenerateSteps(current: StepInput[], templateLength: numb
  * 要重算時：
  *   - **沒用過碼錶**（stopwatchUsed false）：整組換成模板的分段，和原本一樣
  *   - **用過碼錶**（2026-12-14，《02》§5「碼錶」）：**只更新累積水量**。
- *     段數、停水時長、注水秒數、備註、第一段的類型都維持碼錶填入的；
- *     模板第 n 段的累積水量給第 n 段，碼錶的段比模板多時多出來的段水量維持原值，比模板少時模板多出來的段不加。
+ *     段數、停水時長、注水秒數、備註、第一段的類型都維持碼錶填入的；模板第 n 段的累積水量給第 n 段。
  *     理由：碼錶量的是這一杯當下的實際時間，蓋掉就補不回來；手法模板提供的是水量的參考值
+ *   - **用過碼錶、段數和模板不一樣時不動水量**（2026-12-15，回傳 null）：照位置帶入的話，最後一段拿到的
+ *     不是總水量（碼錶的段比模板少時是模板中間某一段的水量，多時最後幾段沿用舊值），粉水比會算錯。
+ *     換手法也一樣（換手法原本一律重算，但用過碼錶時段數不是模板決定的）
  *
- * 要不要重算（shouldRegenerateSteps）用過碼錶時也一樣：段數和模板不同、而且已經有水量時，改粉重不動分段。
+ * 要不要重算（shouldRegenerateSteps）沒用過碼錶時照舊：段數和模板不同、而且已經有水量時，改粉重不動分段。
  */
 export function stepsAfterTemplate(
   current: StepInput[],
@@ -356,10 +358,8 @@ export function stepsAfterTemplate(
 ): StepInput[] | null {
   if (options.trigger === 'dose' && !shouldRegenerateSteps(current, template.length)) return null
   if (!options.stopwatchUsed) return template
-  return current.map((step, index) => {
-    const fromTemplate = template[index]
-    return fromTemplate ? { ...step, cumulativeWater: fromTemplate.cumulativeWater } : step
-  })
+  if (current.length !== template.length) return null
+  return current.map((step, index) => ({ ...step, cumulativeWater: template[index]!.cumulativeWater }))
 }
 
 /**

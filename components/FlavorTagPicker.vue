@@ -163,6 +163,7 @@ async function create() {
       <input
         ref="input"
         v-model="draft"
+        v-caret-end:outside
         type="text"
         placeholder="輸入風味詞"
         aria-label="新增風味詞"

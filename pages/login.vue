@@ -11,6 +11,9 @@ const password = ref('')
 const error = ref('')
 // 哪一格沒填好：訊息顯示在那一格的卡片下方，標籤右邊加 circle-alert（表單的列的做法）。其他錯誤（帳密不對、連線）顯示在按鈕上方
 const fieldError = ref<{ email?: string, password?: string }>({})
+// 那一格的提示（卡片下方與標籤旁的驚嘆號）：一填好就消失，不等下一次按送出（2026-12-15）
+watch(email, (v) => { if (v.trim()) fieldError.value = { ...fieldError.value, email: undefined } })
+watch(password, (v) => { if (v) fieldError.value = { ...fieldError.value, password: undefined } })
 const sending = ref(false)
 
 // 已登入者不該停在登入頁

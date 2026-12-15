@@ -31,6 +31,11 @@ function initialValues(): EquipmentFormValues {
 const values = reactive<EquipmentFormValues>(initialValues())
 const selectedCatalog = ref<CatalogRow | null>(null)
 const summaryError = ref('')
+// 自訂名稱標籤旁的驚嘆號：選了型號或填了名稱就消失，不等下一次按儲存（2026-12-15）。按鈕旁的總提示照舊
+const nameMissing = ref(false)
+watch(() => [values.catalog_id, values.custom_name] as const, ([catalog, name]) => {
+  if (catalog || name.trim()) nameMissing.value = false
+})
 
 const scaleSpec = computed<GrindScaleSpec>(() => grindScaleOf(selectedCatalog.value))
 
@@ -61,9 +66,11 @@ function submit() {
   // 但不該讓使用者看到資料庫的錯誤訊息）
   if (!values.catalog_id && !values.custom_name.trim()) {
     summaryError.value = '選擇型號，或填寫名稱'
+    nameMissing.value = true
     return
   }
   summaryError.value = ''
+  nameMissing.value = false
   emit('submit', { ...values })
 }
 
@@ -144,7 +151,7 @@ defineExpose({ clearDraft: () => draft?.clear() })
           <label class="sheet-label" for="equipment-name">
             自訂名稱<span v-if="!values.catalog_id" :style="{ color: 'var(--danger)' }" aria-hidden="true">*</span>
             <span v-if="!values.catalog_id" class="sr-only">必填</span>
-            <AlertIcon v-if="summaryError" class="sheet-label-alert" />
+            <AlertIcon v-if="nameMissing" class="sheet-label-alert" />
           </label>
           <div class="sheet-value">
             <SheetText id="equipment-name" v-model="values.custom_name" :disabled="!!values.catalog_id" :placeholder="values.catalog_id ? '' : '輸入自訂名稱'" />

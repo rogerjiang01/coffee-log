@@ -5,19 +5,23 @@
 // **Android 的返回鍵、iOS 的返回手勢、Esc 都是「收起」**，回到表單、碼錶照樣在走，不是結束。
 // 狀態與計算由 useBrewStopwatch／utils/stopwatch.ts 負責，這裡只畫。
 //
+// 準備（2026-12-15）：按「開始沖煮」只打開碼錶、不計時。和計時中同一個版面，只留
+//   收起、總時間 0:00、第一段的名稱、大按鈕（水滴「開始注水」，下面一行「點一下開始計時」）。
+//   沒有狀態膠囊、這個狀態的秒數、「結束沖煮」、「復原上一動作」。按大按鈕的那一刻是 0:00、注水中
 // 計時中，由上到下：
-//   上排      左「收起」（chevron-down，頁首的圓鈕）；右「結束沖煮」（HeaderPill），下面一行小字「滴完再按結束沖煮」
+//   上排      左「收起」（chevron-down，頁首的圓鈕）；右「結束沖煮」（HeaderPill）
 //   總時間    開始到現在
 //   目前這段  名稱（悶蒸、第 N 段）、狀態膠囊（注水中／停水中）、這個狀態已經過的時間
 //   完成的段  每列「注水 m:ss　停水 m:ss」，太多時這一區自己捲
-//   復原上一動作
+//   復原上一動作（第一次注水時按下去回到準備，所以計時中不會停用）
 //   大按鈕    注水中是「開始停水」、停水中是「開始注水」，下面一行「點一下切換注水和停水」
-// 沖煮完成：總沖煮時間、每段一列（最後一段在停水中結束時寫「滴漏」）、「填入紀錄」「繼續計時」。
+// 沖煮完成：左上「收起」（和計時中同一顆、同一個位置）、總沖煮時間、每段一列（最後一段在停水中結束時寫「滴漏」）、
+//   「填入紀錄」「繼續計時」，下面文字按鈕「重新計時」（先用 ConfirmDialog 確認，確認後回到準備）。
+// **沒有暫停**（2026-12-15，《02》）：停水就是注水的暫停，碼錶記的是這一杯實際經過的時間。
 //
 // **大按鈕是 --accent，不照 Figma 的 accent-soft**（green-400）：上面的 13px 白字在 green-400 上只有 3.78:1，
 // 《03》§2.1 寫明 green-400 不可配白字、§7 要 4.5:1。按下時 --accent-active。
 // 字級下限（《03》§2.4，浮層 14px）：大按鈕下面那一行「點一下切換注水和停水」是 14px，不照 Figma 的 13px。
-// 「滴完再按結束沖煮」是 13px（Roger 2026-12-14 指定，§2.4 的例外）。
 // 大字（總時間 88px、目前這段 56px）與大按鈕的高度依視窗高度縮放：320×568 也放得下，844 高時是 Figma 的數值。
 
 const props = defineProps<{
@@ -35,20 +39,35 @@ const emit = defineEmits<{
 const dialog = ref<HTMLDialogElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 
-// 返回鍵與返回手勢：收起（《03》§3「浮層與返回鍵」）
+// 返回鍵與返回手勢：收起（《03》§3「浮層與返回鍵」）。準備狀態收起是關掉碼錶（useBrewStopwatch）
 useOverlayHistory(() => props.open, () => props.stopwatch.collapse())
 
 watch(() => props.open, (open) => {
   nextTick(() => {
     const el = dialog.value
     if (!el) return
-    if (open && !el.open) el.showModal()
+    if (open && !el.open) {
+      el.showModal()
+      // showModal() 會聚焦第一個按鈕（收起），準備狀態一打開 ⌄ 就有焦點框。改放在 dialog 本身（不畫焦點框），
+      // 和置中對話框把焦點放在標題同一個理由（《03》§4.8）；Tab 照樣從收起開始
+      el.focus({ preventScroll: true })
+    }
     if (!open && el.open) el.close()
   })
 }, { immediate: true })
 
 const reading = computed(() => props.stopwatch.reading.value)
+const ready = computed(() => props.stopwatch.ready.value)
 const ended = computed(() => props.stopwatch.state.value?.endedAt != null)
+/** 大按鈕按下去會切到注水：準備、停水中 */
+const toPour = computed(() => ready.value || reading.value?.phase === 'hold')
+
+// 重新計時：先確認（這次量的時間不保留）
+const confirmRestart = ref(false)
+function restart() {
+  confirmRestart.value = false
+  props.stopwatch.restart()
+}
 const undoable = computed(() => (props.stopwatch.state.value ? canUndo(props.stopwatch.state.value) : false))
 
 const clock = (seconds: number) => secondsToClock(seconds)
@@ -79,13 +98,14 @@ function fill() {
 <template>
   <dialog
     ref="dialog"
-    class="sheet"
+    class="sheet outline-none"
+    tabindex="-1"
     aria-label="碼錶"
     @cancel.prevent="stopwatch.collapse()"
   >
     <div class="flex flex-col" :style="{ background: 'var(--bg)' }">
       <div
-        v-if="reading && !ended"
+        v-if="ready || (reading && !ended)"
         class="stopwatch mx-auto flex min-h-0 w-full flex-1 flex-col"
         :style="{ maxWidth: 'var(--content-max)', paddingInline: 'var(--form-gutter)' }"
       >
@@ -99,23 +119,19 @@ function fill() {
               <path d="m6 9 6 6 6-6" />
             </svg>
           </button>
-          <!-- 「滴完再按結束沖煮」掛在按鈕正下方、右對齊（《03》§4.28）：說的是這顆按鈕什麼時候按，
-               伸手要按的時候正好看得到；放在上排和總時間之間的空白裡（絕對定位，不把總時間往下推），不搶總時間和大按鈕 -->
-          <div class="relative">
-            <HeaderPill @click="stopwatch.end()">結束沖煮</HeaderPill>
-            <p class="stopwatch__hint">滴完再按結束沖煮</p>
-          </div>
+          <!-- 準備狀態沒有「結束沖煮」：還沒開始 -->
+          <HeaderPill v-if="!ready" @click="stopwatch.end()">結束沖煮</HeaderPill>
         </div>
 
         <div class="stopwatch__total shrink-0">
           <p class="text-heading-s text-muted">總時間</p>
-          <p class="stopwatch__total-value">{{ clock(reading.total) }}</p>
+          <p class="stopwatch__total-value">{{ clock(reading?.total ?? 0) }}</p>
         </div>
 
         <div class="stopwatch__current shrink-0">
           <div class="flex items-center" :style="{ gap: '10px' }">
             <p class="text-heading-l font-medium">{{ label(current) }}</p>
-            <p class="stopwatch__status" aria-live="polite">
+            <p v-if="reading" class="stopwatch__status" aria-live="polite">
               <!-- 注水中：Figma 的水滴（3389:1355，不是 Lucide）20px；停水中：Lucide pause 16px，實心 -->
               <svg
                 v-if="reading.phase === 'pour'"
@@ -134,7 +150,7 @@ function fill() {
               {{ reading.phase === 'pour' ? '注水中' : '停水中' }}
             </p>
           </div>
-          <p class="stopwatch__phase-value">{{ clock(reading.phaseSeconds) }}</p>
+          <p v-if="reading" class="stopwatch__phase-value">{{ clock(reading.phaseSeconds) }}</p>
         </div>
 
         <!-- 完成的段：多到放不下時這一區自己捲，大按鈕永遠在原位 -->
@@ -146,7 +162,7 @@ function fill() {
         </div>
 
         <div class="shrink-0">
-          <button type="button" class="stopwatch__undo" :disabled="!undoable" @click="stopwatch.undo()">
+          <button v-if="!ready" type="button" class="stopwatch__undo" :disabled="!undoable" @click="stopwatch.undo()">
             <!-- Lucide undo-2，20px、實際 1.5px -->
             <svg
               width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"
@@ -157,10 +173,10 @@ function fill() {
             </svg>
             復原上一動作
           </button>
-          <button type="button" class="stopwatch__toggle" @click="stopwatch.toggle()">
-            <!-- 注水中：Lucide pause 36px；停水中：Figma 的水滴 36px。兩個都是實心 -->
+          <button type="button" class="stopwatch__toggle" @click="stopwatch.press()">
+            <!-- 注水中：Lucide pause 36px；準備、停水中：Figma 的水滴 36px。兩個都是實心 -->
             <svg
-              v-if="reading.phase === 'pour'"
+              v-if="!toPour"
               width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"
               fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
             >
@@ -173,8 +189,8 @@ function fill() {
             >
               <path fill-rule="evenodd" clip-rule="evenodd" :d="WATER_DROP" />
             </svg>
-            <span class="stopwatch__toggle-label">{{ reading.phase === 'pour' ? '開始停水' : '開始注水' }}</span>
-            <span class="text-body-m">點一下切換注水和停水</span>
+            <span class="stopwatch__toggle-label">{{ toPour ? '開始注水' : '開始停水' }}</span>
+            <span class="text-body-m">{{ ready ? '點一下開始計時' : '點一下切換注水和停水' }}</span>
           </button>
         </div>
       </div>
@@ -185,6 +201,17 @@ function fill() {
         class="stopwatch stopwatch--done mx-auto flex min-h-0 w-full flex-1 flex-col"
         :style="{ maxWidth: 'var(--content-max)', paddingInline: 'var(--form-gutter)', gap: '20px' }"
       >
+        <!-- 收起：和計時中同一顆、同一個位置。收起後頁首膠囊照結束狀態顯示，點了回到這裡 -->
+        <div class="flex shrink-0 items-center">
+          <button type="button" class="header-icon-button" aria-label="收起" @click="stopwatch.collapse()">
+            <svg
+              width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"
+              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        </div>
         <h2 class="stopwatch__title text-heading-l font-medium">沖煮完成</h2>
         <AppCard class="flex shrink-0 flex-col items-center py-5" :style="{ gap: '2px' }">
           <p class="text-body-m text-muted">總沖煮時間</p>
@@ -200,8 +227,18 @@ function fill() {
         <div class="flex shrink-0 flex-col" :style="{ gap: '12px' }">
           <AppButton block @click="fill">填入紀錄</AppButton>
           <AppButton block variant="outline" @click="stopwatch.resume()">繼續計時</AppButton>
+          <AppButton block variant="text" @click="confirmRestart = true">重新計時</AppButton>
         </div>
       </div>
+      <!-- 放在內層：<dialog class="sheet"> 的直接子元素會被撐滿（main.css 的 dialog:modal.sheet > *） -->
+      <ConfirmDialog
+        :open="confirmRestart"
+        title="重新計時"
+        body="重新計時後無法復原。這次量的時間不會保留。"
+        confirm-label="重新計時"
+        @cancel="confirmRestart = false"
+        @confirm="restart"
+      />
     </div>
   </dialog>
 </template>
@@ -222,15 +259,6 @@ const WATER_DROP = 'M 4.631 0.128 C 4.851 -0.043 5.149 -0.043 5.369 0.128 L 5 0.
   padding-top: 8px;
   padding-bottom: 20px;
   font-variant-numeric: tabular-nums;
-}
-.stopwatch__hint {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  font-size: var(--text-body-s);
-  line-height: var(--text-body-s--line-height);
-  color: var(--text-muted);
-  white-space: nowrap;
 }
 .stopwatch__total {
   padding-top: 32px;
@@ -315,9 +343,6 @@ const WATER_DROP = 'M 4.631 0.128 C 4.851 -0.043 5.149 -0.043 5.369 0.128 L 5 0.
   line-height: var(--text-display-s--line-height);
   font-weight: 500;
   font-family: var(--font-body-medium);
-}
-.stopwatch__title {
-  padding-top: 12px;
 }
 .stopwatch__summary-row {
   display: flex;

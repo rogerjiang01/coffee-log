@@ -145,6 +145,13 @@ const flavorTagIds = ref<string[]>(props.initialFlavorTagIds ?? [])
 const beanError = ref('')
 const doseError = ref('')
 const summaryError = ref('')
+// 必填欄位的提示（欄位下方那一行與標籤旁的驚嘆號）：那個欄位一填好值就消失，不等下一次按儲存（2026-12-15）。
+// 按鈕旁的總提示照舊，等下一次按儲存才重算
+// （兩個一起看：手法與粉重的重算只走 watchTemplateTriggers，template-trigger-wiring.test 擋單獨 watch 粉重的寫法）
+watch(() => [values.bean_id, values.dose] as const, ([bean, dose]) => {
+  if (bean !== null) beanError.value = ''
+  if (dose !== null) doseError.value = ''
+})
 
 // 器材：新增時各類型的常用器材自動帶入（規則見 utils/defaultEquipment.ts）
 const equipment = ref<UserEquipmentRow[]>([])
