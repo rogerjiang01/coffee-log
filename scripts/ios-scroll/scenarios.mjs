@@ -18,6 +18,16 @@ const summaryNav = id => `const nuxt = document.querySelector('#__nuxt').__vue_a
 const GROW_TITLE = `const t = document.querySelector('.brew-hero__text'); t.style.paddingBottom = '45px'; setTimeout(() => { t.style.paddingBottom = '' }, 600); return 1`
 
 const BEAN = { url: '/beans/b5', ready: 'main h1' }
+
+// 浮層打開時底下的頁面不能捲（2026-12-15，main.css 的 html:has(dialog:modal)）。nav 等表單或按鈕出現再點開浮層
+const waitFor = test => `for (let i = 0; i < 150 && !(${test}); i++) await new Promise(r => setTimeout(r, 100));`
+const OPEN_STOPWATCH = `${waitFor("document.querySelector('.stopwatch-pill--fixed')")} document.querySelector('.stopwatch-pill--fixed').click(); return 1`
+const deleteButton = "[...document.querySelectorAll('main button')].find(b => b.textContent.trim() === '刪除')"
+const OPEN_DELETE = `${waitFor(deleteButton)} ${deleteButton}.click(); return 1`
+const STOPWATCH = { url: '/brews/new', nav: OPEN_STOPWATCH, ready: 'dialog[open] .stopwatch__toggle', startScroll: 300 }
+// 反例：拿掉鎖定，底下的頁面要捲得動（證明「捲不動」是鎖定造成的，不是這個情境本來就捲不動）
+const UNLOCK = 'html { overflow: visible !important; overscroll-behavior: auto !important } dialog:modal { overscroll-behavior: auto !important }'
+const MOVES = ['正常停住', '彈回（拉過頭）', '彈回（沒有拉過頭）', '被推走']
 const NORMAL = ['正常停住', '彈回（拉過頭）']
 
 export const SCENARIOS = [
@@ -33,6 +43,12 @@ export const SCENARIOS = [
   // ── 結算頁：主圖與捲動時的模糊淡出。從頂端連續滑三次到底
   { id: 'summary-to-bottom', label: '結算頁 有照片：從頂端連續快速滑到底', url: '/brews/r2', nav: summaryNav('r2'), ready: '.brew-hero__text', from: { y: 650 }, distance: 450, duration: 150, hold: 0, count: 3, settle: 600, expect: NORMAL },
   { id: 'summary-drag', label: '結算頁 有照片：從主圖往上拖住再放開', url: '/brews/r2', nav: summaryNav('r2'), ready: '.brew-hero__text', from: { y: 500 }, distance: 300, duration: 300, hold: 200, expect: NORMAL },
+
+  // ── 浮層打開時，底下的頁面不能捲（2026-12-15）。頁面先捲到 300，再從浮層上拖
+  { id: 'stopwatch-drag', label: '新增紀錄 碼錶開著：從總時間往上拖，底下的表單不動', ...STOPWATCH, from: { y: 300 }, distance: 300, duration: 250, hold: 150, expect: ['捲不動'] },
+  { id: 'stopwatch-fling', label: '新增紀錄 碼錶開著：從大按鈕上方快速往下滑（帶慣性）', ...STOPWATCH, from: { y: 400 }, distance: -300, duration: 120, hold: 0, expect: ['捲不動'] },
+  { id: 'stopwatch-unlocked', label: '反例 新增紀錄 碼錶開著、拿掉鎖定：底下的表單會捲', ...STOPWATCH, css: UNLOCK, from: { y: 300 }, distance: 300, duration: 250, hold: 150, expect: MOVES },
+  { id: 'confirm-drag', label: '紀錄詳情 刪除的確認對話框開著：從卡片往上拖，底下的頁面不動', url: '/brews/r8', nav: OPEN_DELETE, ready: 'dialog[open] .dialog-card', startScroll: 300, from: { selector: 'dialog[open] .dialog-card p' }, distance: 300, duration: 250, hold: 150, expect: ['捲不動'] },
 
   // ── 對照組：沒有主圖的一般長頁面
   { id: 'detail-long-drag', label: '紀錄詳情 比較列很多：從中間往上拖住再放開', url: '/brews/r8', ready: 'main h1', from: { y: 500 }, distance: 300, duration: 300, hold: 200, expect: NORMAL },

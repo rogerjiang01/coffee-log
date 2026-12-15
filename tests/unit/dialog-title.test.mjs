@@ -78,17 +78,21 @@ export default function run() {
   r.check(/<h2 class="flex-1 truncate text-heading-m font-medium">/.test(picker), '標題字重 500（font-medium）、Heading M')
   r.check(dialogHeadings(read('components/EquipmentPicker.vue')).length === 0, '不被當成置中對話框檢查')
 
-  r.section('置中對話框的內文：16px（text-heading-s）、text-wrap: pretty（最後一個字不單獨落到下一行）')
+  // 2026-12-15：確認對話框與暫存詢問的內文改成只在標點後面換行（ClauseText，《03》§4.8「內文的換行」）。
+  // text-pretty 會把換行點挪到詞中間，這兩個不再用；分享對話框的豆名是名稱，照舊 text-pretty
+  r.section('置中對話框的內文：16px（text-heading-s）、只在標點後面換行（ClauseText）')
   const bodies = [
-    ['components/ConfirmDialog.vue', /<p class="([^"]*)">\{\{ body \}\}<\/p>/],
-    ['components/DraftOverlay.vue', /<p v-if="note" class="([^"]*)">\{\{ note \}\}<\/p>/],
-    ['components/BrewShare.vue', /<p class="([^"]*)">\{\{ beanName \}\}<\/p>/],
+    ['components/ConfirmDialog.vue', /<p class="([^"]*)"><ClauseText :text="body" \/><\/p>/],
+    ['components/DraftOverlay.vue', /<p v-if="note" class="([^"]*)"><ClauseText :text="note" \/><\/p>/],
   ]
   for (const [path, pattern] of bodies) {
-    const cls = stripComments(read(path)).match(pattern)?.[1] ?? ''
-    r.check(/\btext-pretty\b/.test(cls), `${path}：text-pretty`)
-    if (!path.endsWith('BrewShare.vue')) r.check(/\btext-heading-s\b/.test(cls) && !/\btext-(sm|xs)\b/.test(cls), `${path}：內文 16px（text-heading-s）`)
+    const cls = stripComments(read(path)).match(pattern)?.[1]
+    r.check(cls !== undefined, `${path}：內文用 <ClauseText>（只在標點後面換行）`)
+    r.check(/\btext-heading-s\b/.test(cls ?? '') && !/\btext-(sm|xs)\b/.test(cls ?? ''), `${path}：內文 16px（text-heading-s）`)
+    r.check(!/\btext-pretty\b/.test(cls ?? ''), `${path}：內文不加 text-pretty（會把換行點挪到詞中間）`)
   }
+  const shareName = stripComments(read('components/BrewShare.vue')).match(/<p class="([^"]*)">\{\{ beanName \}\}<\/p>/)?.[1] ?? ''
+  r.check(/\btext-pretty\b/.test(shareName), 'components/BrewShare.vue：豆名 text-pretty')
 
   r.section('確認對話框的按鈕：取消是中性色的外框（tone="neutral"），確認是 --danger 實心')
   const confirm = stripComments(read('components/ConfirmDialog.vue'))

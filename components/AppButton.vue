@@ -71,15 +71,14 @@ const classes = computed(() => [
   line-height: var(--text-heading-s--line-height);
   font-weight: 400;
   text-align: center;
-  transition: background var(--motion-duration) var(--motion-ease);
+  transition-property: background-color, border-color, color;
+  transition-duration: var(--motion-duration);
+  transition-timing-function: var(--motion-ease);
 }
 
 .app-button--filled {
   background: var(--accent);
   color: var(--on-accent);
-}
-.app-button--filled:active:not(:disabled) {
-  background: var(--accent-active);
 }
 .app-button--outline {
   border-color: var(--accent);
@@ -107,6 +106,38 @@ const classes = computed(() => [
 }
 .app-button--danger.app-button--text {
   color: var(--danger);
+}
+
+/* 按下狀態（2026-12-15，《03》§4.29）：同色系深一階，不換色相。實心是底變深；外框與文字按鈕是字和框變深。
+   原本只有實心有，而且一律換成 --accent-active：紅色的確認鈕按下會變綠。
+   :active 在 iOS 要頁面上有 touchstart 的監聽才會套用（plugins/active-state.client.ts）。
+   iOS 的點按高亮（半透明灰框）拿掉：有自己的按下狀態，兩個疊在一起只會髒 */
+.app-button {
+  -webkit-tap-highlight-color: transparent;
+}
+.app-button--filled:active:not(:disabled) {
+  background: var(--accent-active);
+}
+.app-button--outline:active:not(:disabled) {
+  border-color: var(--accent-active);
+  color: var(--accent-text-active);
+}
+.app-button--text:active:not(:disabled) {
+  color: var(--accent-text-active);
+}
+.app-button--danger.app-button--filled:active:not(:disabled) {
+  background: var(--danger-active);
+}
+.app-button--danger.app-button--outline:active:not(:disabled) {
+  border-color: var(--danger-active);
+  color: var(--danger-active);
+}
+.app-button--danger.app-button--text:active:not(:disabled) {
+  color: var(--danger-active);
+}
+.app-button--neutral.app-button--outline:active:not(:disabled) {
+  border-color: var(--border-strong-active);
+  color: var(--text-muted-active);
 }
 
 /* 滿寬的實心與外框按鈕：和沒有膠囊的表單列同高（--sheet-row-h，56px）、圓角是高度的一半（28px），

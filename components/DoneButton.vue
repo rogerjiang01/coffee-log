@@ -3,6 +3,7 @@
 // 結算頁與分段子頁共用。
 // floating：結算頁右上角、浮在主圖與內容上的那一顆，加陰影 --header-button-shadow（和分享鈕、頁首的圓鈕同一個；2026-11-28）。
 // 分段子頁的在標題列裡，不浮，不加。
+// 按下時放大到 1.06 倍（2026-12-15，main.css 的 .header-press，頁首按鈕同一組）；減少動態效果時改成 --accent-active。
 //
 // **名稱是「完成」，不是「儲存」**：它不寫資料庫。分段子頁上按它只是回到表單，改動要等表單的「儲存」才寫進去；
 // 叫「儲存」會讓人以為已經存好，就直接離開表單（2026-11-17）。
@@ -15,8 +16,8 @@ const emit = defineEmits<{ click: [] }>()
   <button
     type="button"
     aria-label="完成"
-    class="flex shrink-0 items-center justify-center rounded-full"
-    :style="{ width: 'var(--touch-min)', height: 'var(--touch-min)', background: 'var(--accent)', color: 'var(--on-accent)', boxShadow: floating ? 'var(--header-button-shadow)' : undefined }"
+    class="header-press flex shrink-0 items-center justify-center rounded-full"
+    :style="{ width: 'var(--touch-min)', height: 'var(--touch-min)', boxShadow: floating ? 'var(--header-button-shadow)' : undefined }"
     @click="emit('click')"
   >
     <svg
@@ -27,3 +28,17 @@ const emit = defineEmits<{ click: [] }>()
     </svg>
   </button>
 </template>
+
+<style scoped>
+/* 底色寫在這裡、不寫在 style：減少動態效果時按下要能換底色。
+   變深寫在這裡、不靠 main.css 的 --press-bg：main.css 的規則在 @layer 裡，蓋不過這裡沒有 layer 的 background */
+button {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  button:active {
+    background: var(--accent-active);
+  }
+}
+</style>

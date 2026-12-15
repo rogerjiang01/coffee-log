@@ -67,7 +67,7 @@ async function save() {
         <GoalStepper v-model="cups" />
       </div>
 
-      <p v-if="error" role="alert" class="mt-4 text-sm" :style="{ color: 'var(--danger)' }">{{ error }}</p>
+      <p v-if="error" role="alert" class="mt-4 text-sm" :style="{ color: 'var(--danger)' }"><ClauseText :text="error" /></p>
 
       <div class="mt-6 flex gap-3">
         <AppButton variant="outline"

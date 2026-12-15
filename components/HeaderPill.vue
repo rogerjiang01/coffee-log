@@ -3,7 +3,7 @@
 // 和 DoneButton、BackButton 同一類。目前只有碼錶用：新增紀錄頁首的「開始沖煮」與計時膠囊、碼錶畫面右上的「結束沖煮」。
 //
 //   44 高、圓角全圓（round：rounded-full，**不套 corner-shape**，和頁首的圓鈕一樣是正圓的延伸）
-//   --accent 底、--on-accent 字，按下時 --accent-active；陰影 --header-button-shadow（頁首按鈕家族，Figma 畫的是 Shadow-light）
+//   --accent 底、--on-accent 字，按下時放大到 1.06 倍（2026-12-15，main.css 的 .header-press；減少動態效果時改成 --accent-active）；陰影 --header-button-shadow（頁首按鈕家族，Figma 畫的是 Shadow-light）
 //   有圖示時左內距 16、右 20（視覺置中），沒有時左右 20，圖示和文字間距 8
 //   timer：計時中收起後的樣子「● 總時間　注水或停水 m:ss」，左 16、右 18（照 Figma 的 timer）
 //
@@ -30,7 +30,7 @@ const emit = defineEmits<{ click: [] }>()
 <template>
   <button
     type="button"
-    class="header-pill"
+    class="header-pill header-press"
     :class="[`header-pill--${variant}`, icon ? 'header-pill--icon' : '']"
     :disabled="disabled"
     @click="emit('click')"
@@ -74,8 +74,12 @@ const emit = defineEmits<{ click: [] }>()
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.header-pill:active:not(:disabled) {
-  background: var(--accent-active);
+/* 按下：放大（main.css 的 .header-press）。減少動態效果時改成變深——寫在這裡、不靠 main.css 的 --press-bg：
+   main.css 的規則在 @layer 裡，蓋不過這裡沒有 layer 的 background（scoped 的樣式不在 layer 裡，一律比較優先） */
+@media (prefers-reduced-motion: reduce) {
+  .header-pill:active:not(:disabled) {
+    background: var(--accent-active);
+  }
 }
 .header-pill:disabled {
   background: var(--control-inactive);

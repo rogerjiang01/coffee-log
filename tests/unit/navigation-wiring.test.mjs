@@ -113,7 +113,8 @@ export default function run() {
     && /:class="floating \? 'header-icon-button--on-media' : '-my-0\.5 ml-auto self-center'"/.test(shareTemplate) && !/-mr-3/.test(shareTemplate),
     '分享：紀錄詳情與結算頁同一個圓，結算頁加模糊；外緣對齊頁面內距')
   r.check(/<header class="flex items-center gap-3"/.test(read('components/PageHeader.vue')), 'PageHeader：‹ 和標題之間 12px')
-  r.check(/boxShadow: floating \? 'var\(--header-button-shadow\)' : undefined/.test(read('components/DoneButton.vue')) && /background: 'var\(--accent\)'/.test(read('components/DoneButton.vue')),
+  // 2026-12-15：底色從 style 搬到 scoped 的 CSS（減少動態效果時按下的 --press-bg 要蓋得過 style）
+  r.check(/boxShadow: floating \? 'var\(--header-button-shadow\)' : undefined/.test(read('components/DoneButton.vue')) && /background: var\(--accent\);/.test(read('components/DoneButton.vue')),
     '完成鈕不在這一套裡：維持 --accent 實心（浮動時陰影和分享一樣是 --header-button-shadow）')
   // 2026-11-27 第二版：器材選擇器標題列的 ＋ 也是圓鈕，不再用負邊距
   const pickerTemplate = read('components/EquipmentPicker.vue')

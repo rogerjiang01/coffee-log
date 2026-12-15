@@ -234,7 +234,11 @@ export const STATES = [
   // 2026-12-15：準備狀態（按「開始沖煮」只打開、不計時）；第一次注水時按「復原上一動作」回到準備
   { page: '新增紀錄', state: '碼錶 準備', url: '/brews/new', screen: true, act: openStopwatch },
   // 2026-12-15：倒數（停在 3，「結束沖煮」停用）；新增紀錄捲到中段時固定在畫面上的「開始沖煮」
-  { page: '新增紀錄', state: '碼錶 倒數', url: '/brews/new', screen: true, act: beginCountdown },
+  // 倒數的數字每秒在後段淡出（2026-12-15）：截圖要等版面穩定，那時 3 已經淡出了。停在這一秒的開頭（完全不透明）再截
+  { page: '新增紀錄', state: '碼錶 倒數', url: '/brews/new', screen: true, act: async (p) => {
+    await beginCountdown(p)
+    await p.evaluate(() => document.querySelector('.stopwatch__countdown')?.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 }))
+  } },
   { page: '新增紀錄', state: '開始沖煮 捲到中段', url: '/brews/new', screen: true, act: async (p) => {
     await p.locator('#brew-dose').evaluate(el => el.scrollIntoView({ block: 'center' }))
     await p.waitForTimeout(400)
