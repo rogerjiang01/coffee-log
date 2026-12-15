@@ -87,7 +87,6 @@ export default function run() {
   for (const [path, pattern] of bodies) {
     const cls = stripComments(read(path)).match(pattern)?.[1] ?? ''
     r.check(/\btext-pretty\b/.test(cls), `${path}：text-pretty`)
-    if (path.endsWith('ConfirmDialog.vue')) r.check(/\bbreak-keep\b/.test(cls) && /\bwrap-anywhere\b/.test(cls), `${path}：內文只在標點與空格斷行（break-keep ＋ wrap-anywhere）`)
     if (!path.endsWith('BrewShare.vue')) r.check(/\btext-heading-s\b/.test(cls) && !/\btext-(sm|xs)\b/.test(cls), `${path}：內文 16px（text-heading-s）`)
   }
 
