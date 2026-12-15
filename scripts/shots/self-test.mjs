@@ -38,6 +38,8 @@ const COLOR_CASES = [
   ['token 的顏色：不抓', '<p style="color:var(--muted)">提示</p>', null],
   ['輸入框裡的值是瀏覽器預設的 fieldtext：抓到', '<input value="18">', 'black'],
   ['看不到的純黑（visibility: hidden）：不抓', '<p style="color:#000;visibility:hidden">藏起來的字</p>', null],
+  ['完全透明的字（SheetText 沒在輸入時藏起來的 <input>）：不抓', '<input value="衣索比亞" style="color:transparent">', null],
+  ['半透明的黑（不是 token）：抓到', '<p style="color:rgba(0,0,0,0.5)">提示</p>', 'other'],
   ['只給螢幕閱讀器的純黑（1px 的框）：不抓', '<p style="color:#000;position:absolute;width:1px;height:1px;overflow:hidden">已複製連結</p>', null],
 ]
 

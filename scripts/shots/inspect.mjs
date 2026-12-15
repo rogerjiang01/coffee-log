@@ -98,7 +98,8 @@ export function inspect() {
 //      12-15 抓到的是 <dialog>：瀏覽器的預設樣式給它寫了 color: CanvasText，蓋掉繼承（main.css 的 dialog 那一條）
 //   2. **不是 tokens.css 裡的顏色**：tokens.css 的每一個變數在這一頁實際算出來的顏色（不是顏色的變數會被瀏覽器丟掉、不算）。
 //      字色是 Tailwind 的預設色、寫死的色碼、瀏覽器的預設色（連結的藍、輸入框的 fieldtext）時抓到
-//   看得到：checkVisibility（visibility、opacity、display、content-visibility）、框大於 1px（.sr-only 不算）。
+//   看得到：checkVisibility（visibility、opacity、display、content-visibility）、框大於 1px（.sr-only 不算）、顏色不是完全透明
+//   （SheetText 沒在輸入時把 <input> 的字設成 transparent，畫的是上面顯示的那一層）。
 //   算文字的：元素自己底下有非空白的文字節點，加上有值的輸入框（值是畫在框裡的文字）。SVG 裡的文字看 fill，不在這裡。
 //   整支自給自足（page.evaluate），tokenNames 由 run.mjs 從 tokens.css 讀出來傳進來
 export function textColors(tokenNames) {
@@ -126,6 +127,8 @@ export function textColors(tokenNames) {
   const seen = new Map()
   const note = (el, text) => {
     const color = getComputedStyle(el).color
+    // 完全透明的字畫不出來：SheetText 沒在輸入時，<input> 的字是 transparent，看到的是上面那一層（2026-12-15 第一次全跑時誤抓）
+    if (/^rgba\(.*,\s*0\)$/.test(color) || color === 'transparent') return
     const black = /^rgba?\(0, 0, 0(, 1)?\)$/.test(color)
     if (!black && palette.has(color)) return
     const key = `${black ? '純黑' : '不是 token'}|${color}|${describe(el)}`
