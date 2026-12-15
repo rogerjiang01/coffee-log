@@ -7,6 +7,9 @@
 //   有圖示時左內距 16、右 20（視覺置中），沒有時左右 20，圖示和文字間距 8
 //   timer：計時中收起後的樣子「● 總時間　注水或停水 m:ss」，左 16、右 18（照 Figma 的 timer）
 //
+//   disabled（2026-12-15，Figma type=filled, state=disabled）：--control-inactive 底、--text-placeholder 字，其他（陰影、尺寸）照舊。
+//     原生的 disabled：按不下去、螢幕閱讀器唸「停用」。碼錶的「結束沖煮」在準備與倒數時用
+//
 // 這一輪只做用得到的 filled 與 timer；Figma 的 surface 不做。
 
 withDefaults(defineProps<{
@@ -17,7 +20,9 @@ withDefaults(defineProps<{
   time?: string
   /** timer：目前的狀態與經過的時間（「停水 0:12」） */
   phase?: string
-}>(), { variant: 'filled', icon: null, time: '', phase: '' })
+  /** 停用：Figma 的 state=disabled */
+  disabled?: boolean
+}>(), { variant: 'filled', icon: null, time: '', phase: '', disabled: false })
 
 const emit = defineEmits<{ click: [] }>()
 </script>
@@ -27,6 +32,7 @@ const emit = defineEmits<{ click: [] }>()
     type="button"
     class="header-pill"
     :class="[`header-pill--${variant}`, icon ? 'header-pill--icon' : '']"
+    :disabled="disabled"
     @click="emit('click')"
   >
     <template v-if="variant === 'timer'">
@@ -68,8 +74,12 @@ const emit = defineEmits<{ click: [] }>()
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.header-pill:active {
+.header-pill:active:not(:disabled) {
   background: var(--accent-active);
+}
+.header-pill:disabled {
+  background: var(--control-inactive);
+  color: var(--text-placeholder);
 }
 .header-pill--icon {
   padding-left: 16px;

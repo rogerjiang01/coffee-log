@@ -3,6 +3,10 @@
 // 規格禁止使用瀏覽器原生的 alert / confirm / prompt。
 // 內文是陳述句：先說「刪除後無法復原。」，有連帶影響再說明；按鈕寫「刪除」，
 // 刪除的對象已經在標題裡。
+//
+// 外觀（2026-12-15，Figma 確認對話框 A 3816:3166）：卡片 .dialog-card（最寬 330、內距 24）；
+// 標題 20px Medium（Heading L）、內文 16px（Heading S），都是 --text；標題到內文 12、內文到按鈕 24；
+// 按鈕兩顆等寬、間距 12、44 高：取消是中性色的外框（tone="neutral"，只用在這裡）、確認是 --danger 實心 16px Medium。
 
 const props = defineProps<{
   open: boolean
@@ -39,15 +43,12 @@ watch(() => props.open, (value) => {
     class="backdrop:bg-[var(--overlay-scrim)]"
     @cancel.prevent="emit('cancel')"
   >
-    <div
-      class="w-full max-w-sm rounded-lg p-6"
-      :style="{ background: 'var(--surface)', color: 'var(--text)', boxShadow: 'var(--overlay-shadow)' }"
-    >
-      <h2 ref="heading" tabindex="-1" class="text-xl font-normal text-balance break-keep wrap-anywhere outline-none">{{ title }}</h2>
-      <p class="mt-3 text-sm text-pretty">{{ body }}</p>
+    <div class="dialog-card w-full">
+      <h2 ref="heading" tabindex="-1" class="text-heading-l font-medium text-balance break-keep wrap-anywhere outline-none">{{ title }}</h2>
+      <p class="mt-3 text-heading-s text-pretty">{{ body }}</p>
 
       <div class="mt-6 flex gap-3">
-        <AppButton variant="outline"
+        <AppButton variant="outline" tone="neutral"
           class="flex-1"
           @click="emit('cancel')"
         >

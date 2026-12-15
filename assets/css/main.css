@@ -328,6 +328,18 @@
     bottom: var(--fab-bottom);
   }
 
+  /* 置中對話框的卡片（2026-12-15，《03》§4.8；Figma 確認對話框 A 3816:3166）：ConfirmDialog、GoalDialog、DraftOverlay、分享對話框共用。
+     最寬 330px（390 寬時左右各 30）；窄螢幕時左右的 20px 由 dialog:modal 的 padding 留；內距 24、圓角 --radius-lg、--surface 底。
+     陰影維持 --overlay-shadow（Figma 畫的是 Shadow-light）。原本是各自的 max-w-sm（384px）＋ p-6 ＋ inline style */
+  .dialog-card {
+    max-width: 330px;
+    padding: 24px;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--overlay-shadow);
+  }
+
   /* 頁首的圖示按鈕一律圓形（2026-11-27，《03》§2.3「邊界」、§3）：44px 的正圓、--surface 底、懸浮按鈕的陰影。
      ‹（所有頁面，含器材選擇器、分段子頁）、紀錄詳情標題旁的分享、結算頁主圖上的分享共用。
      圓的外緣對齊頁面內距，不用負邊距。正圓不套 corner-shape（§2.3）。

@@ -93,11 +93,19 @@ async function openStopwatch(p) {
   await p.locator('dialog[open] .stopwatch__toggle').waitFor()
   await p.waitForTimeout(400)
 }
-/** 按「開始沖煮」、按大按鈕開始計時（0 秒），依序在 switches 的秒數按大按鈕，最後把時鐘撥到 now 秒。回傳開始的時間 */
-async function runStopwatch(p, switches, now) {
+/** 準備狀態按大按鈕：倒數 3（2026-12-15）。時鐘固定，停在 3。回傳按下的時間 */
+async function beginCountdown(p) {
   await openStopwatch(p)
-  const base = await p.evaluate(() => Date.now())
+  const pressed = await p.evaluate(() => Date.now())
   await click(p, 'dialog[open] .stopwatch__toggle')
+  await p.waitForTimeout(400)
+  return pressed
+}
+/** 按「開始沖煮」、按大按鈕、時鐘撥過倒數的 3 秒開始計時（0 秒），依序在 switches 的秒數按大按鈕，最後把時鐘撥到 now 秒。回傳開始的時間 */
+async function runStopwatch(p, switches, now) {
+  const base = (await beginCountdown(p)) + 3000
+  await p.clock.setFixedTime(base)
+  await p.locator('dialog[open] .stopwatch__status').waitFor()
   for (const s of switches) {
     await p.clock.setFixedTime(base + s * 1000)
     await p.waitForTimeout(300)
@@ -175,6 +183,16 @@ export const STATES = [
   { page: '紀錄詳情', state: '對話框 分享', url: '/brews/r2', act: openShare },
   { page: '總覽', state: '對話框 目標', url: '/', act: p => click(p, 'button:has-text("本週目標")') },
   { page: '設定', state: '對話框 登出', url: '/settings', act: p => click(p, 'button:has-text("登出")') },
+  // 暫存詢問（DraftOverlay，2026-12-15 加）：填了豆名、等暫存寫進去，時鐘撥過 30 分鐘（DRAFT_AUTO_RESTORE_MS）再重新整理
+  { page: '新增豆子', state: '對話框 暫存詢問', url: '/beans/new', act: async (p) => {
+    await p.locator('#bean-name').fill('衣索比亞 古吉')
+    await p.waitForTimeout(1200)
+    const now = await p.evaluate(() => Date.now())
+    await p.clock.setFixedTime(now + 31 * 60 * 1000)
+    await p.reload()
+    await p.locator('dialog[open] h2:has-text("上次的內容尚未儲存")').waitFor()
+    await p.waitForTimeout(400)
+  } },
   { page: '紀錄詳情', state: '浮層 照片放大', url: '/brews/r2', act: p => click(p, 'button[aria-label="放大豆袋照片"]') },
   { page: '新增豆子', state: '浮層 裁切', url: '/beans/new', act: p => p.locator('input[type=file]').first().setInputFiles(`${ROOT}public/splash/v1/cover-1.webp`) },
   // 拍豆袋辨識：A 入口是「編輯豆子 一般」、D 還沒有封面是「新增豆子 一般」
@@ -214,6 +232,12 @@ export const STATES = [
   // ── 碼錶（2026-12-14）：開始沖煮在「新增紀錄 一般」
   // 2026-12-15：準備狀態（按「開始沖煮」只打開、不計時）；第一次注水時按「復原上一動作」回到準備
   { page: '新增紀錄', state: '碼錶 準備', url: '/brews/new', screen: true, act: openStopwatch },
+  // 2026-12-15：倒數（停在 3，「結束沖煮」停用）；新增紀錄捲到中段時固定在畫面上的「開始沖煮」
+  { page: '新增紀錄', state: '碼錶 倒數', url: '/brews/new', screen: true, act: beginCountdown },
+  { page: '新增紀錄', state: '開始沖煮 捲到中段', url: '/brews/new', screen: true, act: async (p) => {
+    await p.locator('#brew-dose').evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await p.waitForTimeout(400)
+  } },
   { page: '新增紀錄', state: '碼錶 第一次注水 復原回到準備', url: '/brews/new', screen: true, act: async (p) => {
     await runStopwatch(p, [], 6)
     await click(p, 'dialog[open] button:has-text("復原上一動作")')

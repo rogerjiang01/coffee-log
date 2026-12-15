@@ -1,10 +1,12 @@
 // 碼錶的計算（utils/stopwatch.ts，2026-12-14，《02》§5「碼錶」）。
 //
-// 守住四件事：準備狀態（2026-12-15：「開始沖煮」只打開、按大按鈕才計時、準備狀態不寫暫存）；一律用時間戳記算（不累加計時器）；各段秒數用相鄰兩個「離開始幾秒」的整數相減，
+// 守住五件事：準備狀態（2026-12-15：「開始沖煮」只打開、按大按鈕才計時、準備狀態不寫暫存）；
+// 倒數（2026-12-15：按下到 0:00 剛好 3 秒、倒數中中止回到準備、倒數中不寫暫存）；一律用時間戳記算（不累加計時器）；各段秒數用相鄰兩個「離開始幾秒」的整數相減，
 // 所以加起來一定等於總時間；填入紀錄的規則（段數以碼錶為準、水量與備註保留、最後一段的停水時長是 null）。
 
 import {
-  STOPWATCH_READY, canUndo, endStopwatch, isStopwatchState, pressMain, readStopwatch, restartStopwatch, resumeStopwatch, startStopwatch,
+  COUNTDOWN_SECONDS, STOPWATCH_READY, beginCountdown, canUndo, countdownLeft, endStopwatch, isCountdown, isStopwatchState, pressMain, readStopwatch,
+  restartStopwatch, resumeStopwatch, settleCountdown, startStopwatch,
   stepsFromStopwatch, stopwatchDraftKey, stopwatchLapLabel, stopwatchToStore, switchPhase, undoSwitch,
   type StopwatchMode, type StopwatchState,
 } from '../../utils/stopwatch.ts'
@@ -24,17 +26,48 @@ const step = (stepType: StepInput['stepType'], water: number | null, note = ''):
 export default function run_() {
   const r = createReport('碼錶的計算')
 
-  r.section('準備 → 開始（2026-12-15）')
-  // 「開始沖煮」只打開碼錶，是準備狀態；按大按鈕的那一刻才是 0:00
-  const begun = pressMain(STOPWATCH_READY, at(30))
-  r.check(begun.startedAt === at(30) && begun.switches.length === 0 && begun.endedAt === null,
-    '準備狀態按大按鈕：開始的時間是按下大按鈕的那一刻（不是打開碼錶的時候）')
-  const rb = readStopwatch(begun, at(30))
-  r.check(rb.total === 0 && rb.phase === 'pour' && equal(rb.laps, [{ pour: 0, hold: null }]), '按下的那一刻 0:00、第一段的注水中')
-  r.check(readStopwatch(pressMain(begun, at(38)), at(38)).phase === 'hold', '開始之後大按鈕照舊是切換（注水 → 停水）')
+  r.section('準備 → 倒數 3 秒 → 開始（2026-12-15）')
+  // 「開始沖煮」只打開碼錶，是準備狀態；按大按鈕先倒數 3、2、1，倒數結束的那一刻才是 0:00
+  r.check(COUNTDOWN_SECONDS === 3, '倒數 3 秒')
+  const counting = pressMain(STOPWATCH_READY, at(30))
+  r.check(isCountdown(counting) && counting.countdownAt === at(30), '準備狀態按大按鈕：開始倒數（記下按下的時間），還沒開始計時')
+  if (!isCountdown(counting)) throw new Error('應該是倒數')
+  r.check(equal([0, 999, 1000, 1999, 2000, 2999].map(ms => countdownLeft(counting, at(30) + ms)), [3, 3, 2, 2, 1, 1]),
+    '畫面上的數字：按下的那一刻 3，滿 1 秒 2、滿 2 秒 1')
+  r.check(countdownLeft(counting, at(33)) === 0 && countdownLeft(counting, at(20)) === 3, '滿 3 秒是 0；時鐘往回調不超過 3')
+  r.check(settleCountdown(counting, at(33) - 1) === counting, '還沒滿 3 秒：照樣在倒數')
+  const begun = settleCountdown(counting, at(33)) as StopwatchState
+  r.check(!isCountdown(begun) && begun.startedAt === at(33) && begun.switches.length === 0 && begun.endedAt === null,
+    '按下到 0:00 剛好 3 秒：開始的時間是按下之後 3 秒（不是打開碼錶的時候）')
+  const late = settleCountdown(counting, at(33) + 5400) as StopwatchState
+  r.check(late.startedAt === at(33) && readStopwatch(late, at(33) + 5400).total === 5,
+    '計時器晚了（分頁在背景 5.4 秒才發現）：開始的時間照樣是按下之後剛好 3 秒，總時間從那時算')
+  const rb = readStopwatch(begun, at(33))
+  r.check(rb.total === 0 && rb.phase === 'pour' && equal(rb.laps, [{ pour: 0, hold: null }]), '倒數結束的那一刻 0:00、第一段的注水中')
+  r.check(readStopwatch(pressMain(begun, at(41)) as StopwatchState, at(41)).phase === 'hold', '開始之後大按鈕照舊是切換（注水 → 停水）')
   r.check(stopwatchToStore(STOPWATCH_READY) === null && stopwatchToStore(null) === null, '準備狀態不寫暫存（和沒開一樣是 null，暫存的 key 被移除）')
   r.check(stopwatchToStore(begun) === begun, '開始計時之後才寫暫存')
   r.check(!isStopwatchState(STOPWATCH_READY), '準備狀態不是一份碼錶狀態（讀回來時當作沒有）')
+
+  r.section('倒數中：中止、不寫暫存（2026-12-15）')
+  r.check(pressMain(counting, at(31)) === STOPWATCH_READY, '倒數中按大按鈕＝中止，回到準備')
+  r.check(pressMain(counting, at(32.9)) === STOPWATCH_READY, '剩不到 1 秒時按：照樣是中止')
+  const pressedLate = pressMain(counting, at(35))
+  r.check(!isCountdown(pressedLate) && pressedLate !== STOPWATCH_READY && (pressedLate as StopwatchState).startedAt === at(33)
+    && (pressedLate as StopwatchState).switches.length === 1,
+    '倒數已經到了、畫面還沒換（計時器晚了）時按：算計時中的第一次切換（0:00 照樣是按下之後 3 秒），不是中止')
+  r.check(stopwatchToStore(counting) === null, '倒數中不寫暫存：重新整理＝碼錶關掉，頁首是「開始沖煮」')
+  r.check(!isStopwatchState(counting), '倒數不是一份碼錶狀態（就算寫進去了，讀回來也當作沒有）')
+  r.check(isCountdown(beginCountdown(at(1))) && !isCountdown(STOPWATCH_READY) && !isCountdown(null) && !isCountdown(begun), 'isCountdown 只認倒數')
+
+  r.section('倒數之後的各段秒數加總照舊等於總時間')
+  {
+    const settled = settleCountdown(pressMain(STOPWATCH_READY, at(-3)), at(0)) as StopwatchState
+    const afterCountdown = [8, 40, 50, 68, 80].reduce((state, s) => switchPhase(state, at(s)), settled)
+    const reading = readStopwatch(endStopwatch(afterCountdown, at(168)), at(200))
+    r.check(settled.startedAt === T0 && reading.total === 168 && sum(reading.laps) === 168,
+      `按下之後 3 秒是 0:00，各段加總 ${sum(reading.laps)} ＝ 總時間 ${reading.total}（倒數的 3 秒不算進總時間）`)
+  }
 
   r.section('開始')
   const fresh = startStopwatch(T0)
@@ -62,7 +95,7 @@ export default function run_() {
 
   r.section('復原上一動作：可以連按；第一次注水時回到準備（2026-12-15）')
   const running = (mode: StopwatchMode): StopwatchState => {
-    if (mode === STOPWATCH_READY) throw new Error('不該回到準備')
+    if (mode === STOPWATCH_READY || isCountdown(mode)) throw new Error('不該回到準備')
     return mode
   }
   let u = run([8, 40, 50])
@@ -75,7 +108,8 @@ export default function run_() {
   r.check(canUndo(u), '第一次注水時「復原上一動作」照樣可以按（計時中不會停用）')
   const back0 = undoSwitch(u)
   r.check(back0 === STOPWATCH_READY && stopwatchToStore(back0) === null, '第一次注水、沒有切換時按復原：回到準備（不計時、暫存清掉）')
-  r.check(readStopwatch(pressMain(back0, at(90)), at(90)).total === 0, '回到準備之後再按大按鈕：從 0:00 重新開始')
+  r.check(back0 === STOPWATCH_READY && isCountdown(pressMain(back0, at(90))), '回到準備（不倒數）；再按大按鈕才重新倒數')
+  r.check(readStopwatch(settleCountdown(pressMain(back0, at(90)), at(93)) as StopwatchState, at(93)).total === 0, '倒數完從 0:00 重新開始')
 
   r.section('結束：在注水中、在停水中')
   const endPour = endStopwatch(run([8, 40, 50, 68, 80, 100]), at(112))

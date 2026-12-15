@@ -3,6 +3,9 @@
 //
 // 三種外觀：filled（主要動作）、outline（次要）、text（文字按鈕）。
 // tone="danger" 是 Figma 沒有畫的：確認刪除（filled）與頁面上的刪除（text）沿用同一個結構，只換顏色。
+// 確認對話框的危險確認鈕（danger 的 filled）是 16px Medium（2026-12-15，Figma 確認對話框 A 3816:3166）；其他按鈕照舊 400。
+// tone="neutral"（2026-12-15）：中性色的 outline，--border-strong 外框、--text-muted 字。**只用在確認對話框（ConfirmDialog）的「取消」**
+// （Figma 確認對話框 A）：取消不是主要動作，不該和右邊的危險確認鈕搶顏色。
 //
 // busy（Figma 的 sending）**不照 Figma 換成 green-400 底**：那上面的白字只有 3.78:1，
 // 而《03》§2.1 明寫 green-400 不可配白字。底色維持不變、按鈕停用，
@@ -17,7 +20,7 @@
 
 const props = withDefaults(defineProps<{
   variant?: 'filled' | 'outline' | 'text'
-  tone?: 'accent' | 'danger'
+  tone?: 'accent' | 'danger' | 'neutral'
   type?: 'button' | 'submit'
   /** 進行中：停用，外觀不變 */
   busy?: boolean
@@ -30,7 +33,7 @@ const props = withDefaults(defineProps<{
 const classes = computed(() => [
   'app-button',
   `app-button--${props.variant}`,
-  props.tone === 'danger' ? 'app-button--danger' : '',
+  props.tone === 'accent' ? '' : `app-button--${props.tone}`,
   props.block ? 'w-full' : '',
   props.block && props.variant !== 'text' ? 'app-button--block' : '',
 ])
@@ -89,6 +92,14 @@ const classes = computed(() => [
 .app-button--danger.app-button--filled {
   background: var(--danger);
   color: var(--on-danger);
+  /* 確認對話框的危險確認鈕：16px Medium（Noto Sans TC Medium，《03》§2.4 的 500 一律換字體） */
+  font-weight: 500;
+  font-family: var(--font-body-medium);
+}
+/* 中性色的 outline：只用在確認對話框的「取消」 */
+.app-button--neutral.app-button--outline {
+  border-color: var(--border-strong);
+  color: var(--text-muted);
 }
 .app-button--danger.app-button--outline {
   border-color: var(--danger);
