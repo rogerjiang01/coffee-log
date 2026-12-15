@@ -1,4 +1,6 @@
 // 新增紀錄的碼錶（2026-12-14，《02》§5「碼錶」）。計算全在 utils/stopwatch.ts，這裡只管：
+//   準備           按「開始沖煮」只打開碼錶（mode = STOPWATCH_READY），按大按鈕才開始計時（2026-12-15）。
+//                  準備狀態不寫暫存；在準備狀態收起就是關掉（mode 回到 null，頁首維持「開始沖煮」）
 //   狀態放哪裡     localStorage，key 跟著那一張表單的暫存（stopwatchDraftKey），再經過 useScopedDraftKey 加上使用者 id。
 //                  每一次切換都立刻寫進去：重新整理、App 被關掉之後，照開始的時間戳記與切換紀錄恢復，碼錶接著走、不歸零。
 //                  恢復時是收起的（頁首的計時膠囊），不自己展開
@@ -11,17 +13,25 @@
 // 只跟著使用者的動作清，不跟著 useFormDraft 的 onClear：那個在「暫存和初始狀態一樣」時也會觸發，會把正在跑的碼錶清掉。
 
 export interface BrewStopwatch {
-  state: Ref<StopwatchState | null>
+  /** 計時中或結束的狀態；沒開、準備都是 null */
+  state: ComputedRef<StopwatchState | null>
+  /** 準備：碼錶打開了、還沒開始計時 */
+  ready: ComputedRef<boolean>
   /** 碼錶畫面打開（true）或收起成頁首的膠囊（false） */
   expanded: Ref<boolean>
   reading: ComputedRef<StopwatchReading | null>
   running: ComputedRef<boolean>
+  /** 「開始沖煮」：打開碼錶，準備狀態（不計時） */
   start: () => void
-  toggle: () => void
+  /** 大按鈕：準備時開始計時，之後切換注水與停水 */
+  press: () => void
   undo: () => void
   end: () => void
   resume: () => void
+  /** 重新計時：回到準備，這次量的時間不保留（暫存清掉） */
+  restart: () => void
   expand: () => void
+  /** 收起：計時中、結束時回到表單（頁首的計時膠囊）；準備時是關掉碼錶 */
   collapse: () => void
   /** 關掉碼錶、清掉暫存的狀態（填入紀錄之後、表單暫存被放棄、儲存成功） */
   clear: () => void
@@ -32,7 +42,9 @@ interface WakeLockSentinelLike { released: boolean, release: () => Promise<void>
 export function useBrewStopwatch(formDraftKey: string): BrewStopwatch {
   const storageKey = useScopedDraftKey(stopwatchDraftKey(formDraftKey))
 
-  const state = ref<StopwatchState | null>(null)
+  const mode = ref<StopwatchMode | null>(null)
+  const state = computed(() => stopwatchToStore(mode.value))
+  const ready = computed(() => mode.value === STOPWATCH_READY)
   const expanded = ref(false)
   const now = ref(Date.now())
 
@@ -42,6 +54,7 @@ export function useBrewStopwatch(formDraftKey: string): BrewStopwatch {
   function persist() {
     if (!storageKey) return
     try {
+      // 準備狀態不寫（stopwatchToStore 是 null）：重新整理之後沒有碼錶，頁首是「開始沖煮」
       if (state.value) localStorage.setItem(storageKey, packDraft(state.value))
       else localStorage.removeItem(storageKey)
     }
@@ -50,8 +63,8 @@ export function useBrewStopwatch(formDraftKey: string): BrewStopwatch {
     }
   }
 
-  function update(next: StopwatchState | null) {
-    state.value = next
+  function update(next: StopwatchMode | null) {
+    mode.value = next
     now.value = Date.now()
     persist()
   }
@@ -102,7 +115,7 @@ export function useBrewStopwatch(formDraftKey: string): BrewStopwatch {
     if (storageKey) {
       try {
         const saved = unpackDraft<unknown>(localStorage.getItem(storageKey))
-        if (isStopwatchState(saved)) state.value = saved
+        if (isStopwatchState(saved)) mode.value = saved
         else localStorage.removeItem(storageKey)
       }
       catch {}
@@ -125,19 +138,25 @@ export function useBrewStopwatch(formDraftKey: string): BrewStopwatch {
 
   return {
     state,
+    ready,
     expanded,
     reading,
     running,
     start: () => {
-      update(startStopwatch(Date.now()))
+      update(STOPWATCH_READY)
       expanded.value = true
     },
-    toggle: () => { if (state.value) update(switchPhase(state.value, Date.now())) },
+    press: () => { if (mode.value) update(pressMain(mode.value, Date.now())) },
     undo: () => { if (state.value) update(undoSwitch(state.value)) },
     end: () => { if (state.value) update(endStopwatch(state.value, Date.now())) },
     resume: () => { if (state.value) update(resumeStopwatch(state.value)) },
-    expand: () => { if (state.value) expanded.value = true },
-    collapse: () => { expanded.value = false },
+    restart: () => { if (state.value) update(restartStopwatch()) },
+    expand: () => { if (mode.value) expanded.value = true },
+    collapse: () => {
+      expanded.value = false
+      // 準備狀態收起＝關掉：沒有東西要留（2026-12-15）
+      if (mode.value === STOPWATCH_READY) update(null)
+    },
     clear: () => {
       expanded.value = false
       update(null)

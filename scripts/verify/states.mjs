@@ -87,11 +87,17 @@ async function pickMethodInSheet(p) {
 }
 
 // ── 碼錶（2026-12-14，《02》§5「碼錶」）：瀏覽器的時鐘固定（shots 的 setFixedTime），切換時把時鐘撥到指定的秒數 ──
-/** 按「開始沖煮」，依序在 switches 的秒數按大按鈕，最後把時鐘撥到 now 秒。回傳開始的時間 */
-async function runStopwatch(p, switches, now) {
-  const base = await p.evaluate(() => Date.now())
+/** 按「開始沖煮」打開碼錶（準備狀態，2026-12-15） */
+async function openStopwatch(p) {
   await click(p, 'button:has-text("開始沖煮")')
   await p.locator('dialog[open] .stopwatch__toggle').waitFor()
+  await p.waitForTimeout(400)
+}
+/** 按「開始沖煮」、按大按鈕開始計時（0 秒），依序在 switches 的秒數按大按鈕，最後把時鐘撥到 now 秒。回傳開始的時間 */
+async function runStopwatch(p, switches, now) {
+  await openStopwatch(p)
+  const base = await p.evaluate(() => Date.now())
+  await click(p, 'dialog[open] .stopwatch__toggle')
   for (const s of switches) {
     await p.clock.setFixedTime(base + s * 1000)
     await p.waitForTimeout(300)
@@ -142,6 +148,10 @@ export const STATES = [
   // ── 六張表單與錯誤狀態
   ...['/beans/new', '/beans/b1/edit', '/brews/new', '/brews/r2/edit', '/equipment/new', '/equipment/e1/edit'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
   ...['/beans/new', '/brews/new', '/equipment/new'].map(url => ({ page: PAGE_OF[url], state: '欄位錯誤', url, act: p => click(p, 'button[type=submit]') })),
+  // 2026-12-15：必填提示一填好就消失（按鈕旁的總提示照舊）。紀錄：填了粉重；豆子：填了豆名；器材：填了自訂名稱
+  { page: '新增紀錄', state: '欄位錯誤 填了粉重', url: '/brews/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#brew-dose').fill('18'); await p.waitForTimeout(300) } },
+  { page: '新增豆子', state: '欄位錯誤 填了豆名', url: '/beans/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#bean-name').fill('衣索比亞 古吉'); await p.waitForTimeout(300) } },
+  { page: '新增器材', state: '欄位錯誤 填了名稱', url: '/equipment/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#equipment-name').fill('我的磨豆機'); await p.waitForTimeout(300) } },
   // 子頁
   { page: '編輯紀錄', state: '分段子頁', url: '/brews/r2/edit', act: p => click(p, 'button:has-text("編輯分段")') },
   // 選了沖煮手法、粉重還沒填：分段卡片說明「填入粉重後帶入分段」；填了粉重就帶入、說明消失（2026-12-12）
@@ -202,6 +212,13 @@ export const STATES = [
   { page: '新增豆子', state: '辨識完成 配方 切回單品', url: '/beans/new', act: async (p) => { await readFlow(p, ok(READ_BLEND), { crop: 'confirm', wait: 2500 }); await pickType(p, '單品'); await p.waitForTimeout(2000) } },
   { page: '新增豆子', state: '辨識完成 單品 切到配方', url: '/beans/new', act: async (p) => { await readFlow(p, ok(), { crop: 'confirm', wait: 2500 }); await pickType(p, '配方'); await p.waitForTimeout(2000) } },
   // ── 碼錶（2026-12-14）：開始沖煮在「新增紀錄 一般」
+  // 2026-12-15：準備狀態（按「開始沖煮」只打開、不計時）；第一次注水時按「復原上一動作」回到準備
+  { page: '新增紀錄', state: '碼錶 準備', url: '/brews/new', screen: true, act: openStopwatch },
+  { page: '新增紀錄', state: '碼錶 第一次注水 復原回到準備', url: '/brews/new', screen: true, act: async (p) => {
+    await runStopwatch(p, [], 6)
+    await click(p, 'dialog[open] button:has-text("復原上一動作")')
+    await p.waitForTimeout(400)
+  } },
   { page: '新增紀錄', state: '碼錶 注水中', url: '/brews/new', screen: true, act: p => runStopwatch(p, [8, 40], 46) },
   { page: '新增紀錄', state: '碼錶 停水中 完成兩段', url: '/brews/new', screen: true, act: p => runStopwatch(p, TWO_LAPS, 92) },
   { page: '新增紀錄', state: '碼錶 收起 捲到中段', url: '/brews/new', screen: true, act: async (p) => {
@@ -212,6 +229,24 @@ export const STATES = [
     await p.waitForTimeout(400)
   } },
   { page: '新增紀錄', state: '碼錶 沖煮完成', url: '/brews/new', screen: true, act: endStopwatch },
+  // 2026-12-15：沖煮完成的收起（頁首膠囊照結束狀態）、重新計時的確認、確認之後回到準備
+  { page: '新增紀錄', state: '碼錶 沖煮完成 收起', url: '/brews/new', screen: true, act: async (p) => {
+    await endStopwatch(p)
+    await click(p, 'dialog[open] button[aria-label="收起"]')
+    await p.waitForTimeout(400)
+  } },
+  { page: '新增紀錄', state: '碼錶 重新計時的確認', url: '/brews/new', screen: true, act: async (p) => {
+    await endStopwatch(p)
+    await click(p, 'dialog[open] button:has-text("重新計時")')
+    await p.waitForTimeout(400)
+  } },
+  { page: '新增紀錄', state: '碼錶 重新計時之後', url: '/brews/new', screen: true, act: async (p) => {
+    await endStopwatch(p)
+    await click(p, 'dialog[open] button:has-text("重新計時")')
+    await p.waitForTimeout(400)
+    await p.locator('dialog[open] .app-button--danger').click()
+    await p.waitForTimeout(400)
+  } },
   { page: '新增紀錄', state: '碼錶 填入後的分段子頁', url: '/brews/new', screen: true, act: async (p) => {
     await endStopwatch(p)
     await click(p, 'dialog[open] button:has-text("填入紀錄")')

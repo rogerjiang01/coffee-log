@@ -44,8 +44,8 @@ const ICONS = [
   ['完成（結算頁與分段子頁的勾勾）', 'components/DoneButton.vue', 'M20 6 9 17l-5-5', 2, 1],
   // 2026-12-10：拍豆袋辨識按鈕的 sparkles-2（Tabler Icons，《03》§3「圖示的來源」）。24px、主要動作那一級
   ['拍豆袋辨識的 sparkles-2', 'components/SparklesIcon.vue', 'M14 6a9.3 9.3 0 0 0 1.516', 2, 1],
-  // 2026-12-14：碼錶的「收起」（Lucide chevron-down，24px），頁首的圓鈕
-  ['碼錶的收起 ⌄', 'components/BrewStopwatch.vue', 'm6 9 6 6 6-6', 2, 1],
+  // 2026-12-14：碼錶的「收起」（Lucide chevron-down，24px），頁首的圓鈕。2026-12-15 起計時中與沖煮完成各一顆（同一個位置）
+  ['碼錶的收起 ⌄', 'components/BrewStopwatch.vue', 'm6 9 6 6 6-6', 2, 2],
   // 內容區的小圖示：1.5px
   // 2026-12-14：碼錶的「復原上一動作」（Lucide undo-2，20px，stroke-width 1.8）
   ['碼錶的復原（undo-2）', 'components/BrewStopwatch.vue', 'M9 14 4 9l5-5', 1.5, 1],
@@ -234,20 +234,17 @@ export default function run() {
     .filter(name => String(name).endsWith('.vue')).map(name => `${dir}/${name}`)
   const all = [...vue('components'), ...vue('pages'), 'app.vue', 'error.vue']
   r.check(all.length > 40, `掃了 ${all.length} 個 .vue`)
-  // 碼錶（BrewStopwatch）另外檢查：只准「滴完再按結束沖煮」那一行（見下面）
   const offenders = all.filter((path) => {
-    if (path === 'components/BrewStopwatch.vue') return false
     const src = read(path).replace(/<!--[\s\S]*?-->/g, '')
     return SMALL.test(src) && (HAS_INPUT.test(src) || KEEP_14.includes(path))
   })
   r.check(offenders.length === 0, `有輸入欄位或浮層的檔案、結算頁、目標設定頁、登入、註冊都沒有小於 14px 的樣式${offenders.length ? `（違反：${offenders.join('、')}）` : ''}`)
   for (const path of KEEP_14) r.check(all.includes(path), `${path} 存在（明列的畫面沒有被改名）`)
-  // 碼錶畫面（全螢幕浮層）的例外（2026-12-14，《03》§2.4）：只有「滴完再按結束沖煮」一行是 13px，Roger 指定；
-  // 其他小字照浮層的 14px（「點一下切換注水和停水」不照 Figma 的 13px）。多一處就失敗
+  // 碼錶畫面（全螢幕浮層）：2026-12-14 的例外「滴完再按結束沖煮」（13px）在 2026-12-15 整行拿掉，
+  // 碼錶回到浮層的 14px，和其他檔案同一條（上面的 offenders）。CSS 變數寫法另外擋：上面只看 class
   const stopwatch = read('components/BrewStopwatch.vue')
   const smallVars = stopwatch.match(/var\(--text-(body-s|label-l|label-m)\)/g) ?? []
-  r.check(smallVars.length === 1 && /\.stopwatch__hint \{[^}]*font-size: var\(--text-body-s\)/.test(stopwatch),
-    `碼錶：小於 14px 的只有「滴完再按結束沖煮」（找到 ${smallVars.length} 處）`)
+  r.check(smallVars.length === 0, `碼錶：沒有小於 14px 的字（找到 ${smallVars.length} 處）`)
 
   return r.finish()
 }

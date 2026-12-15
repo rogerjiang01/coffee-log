@@ -525,6 +525,15 @@
      padding 是浮層與螢幕邊緣的間距，取 20px 與頁面內距一致。
      內層自己捲，不讓超長內容把卡片頂出視窗——而且捲軸出現在卡片內，
      不是在透明的容器上。 */
+  /* 浮層的文字色（2026-12-15）：瀏覽器的預設樣式給 <dialog> 寫了 `color: CanvasText`（和 `background: Canvas`），
+     那是**自己的值、不是繼承**，所以 html 的 --text 傳不進來，浮層裡沒有自己指定顏色的字一律是純黑 #000
+     （碼錶的總時間、分段子頁與器材選擇器的內容都是）。在這裡把它接回 --text：之後新增的浮層也自動正確。
+     置中的對話框原本在內層卡片補了 color: var(--text)，那是同一件事的個別修補，留著不影響。
+     不寫 inherit：<dialog> 在 DOM 裡放在哪裡不一定（可能在 text-muted 的容器裡），但它畫在最上層，和那個位置無關 */
+  dialog {
+    color: var(--text);
+  }
+
   dialog:modal {
     position: fixed;
     inset: 0;

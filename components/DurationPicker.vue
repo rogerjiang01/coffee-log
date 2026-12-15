@@ -60,14 +60,15 @@
 <template>
     <!-- 表單列的右側：分、秒各一個膠囊形的輸入框。
          外層的 label 是 44px 高，膠囊本身 34px——點到上下的空白也會聚焦（《03》§7）。
+         取得焦點時游標一律在最後面（v-caret-end，2026-12-15）：置中的數字，點在左邊的留白時游標會跑到最前面。
          提示字「0」「00」只是範例，用比較淡的 --text-placeholder（.placeholder-example）。 -->
     <div class="flex items-center justify-end gap-1">
         <label class="flex items-center" :style="boxStyle">
-            <input :id="id" :value="minutes" type="text" inputmode="numeric" placeholder="0" aria-label="分" class="sheet-pill placeholder-example w-14 text-center tabular-nums" @input="onMinutes" />
+            <input :id="id" :value="minutes" type="text" inputmode="numeric" placeholder="0" aria-label="分" class="sheet-pill placeholder-example w-14 text-center tabular-nums" v-caret-end @input="onMinutes" />
         </label>
         <span aria-hidden="true" :style="{ color: 'var(--text-muted)' }">:</span>
         <label class="flex items-center" :style="boxStyle">
-            <input :value="seconds" type="text" inputmode="numeric" placeholder="00" aria-label="秒" class="sheet-pill placeholder-example w-14 text-center tabular-nums" @input="onSeconds" @blur="onSecondsBlur" />
+            <input :value="seconds" type="text" inputmode="numeric" placeholder="00" aria-label="秒" class="sheet-pill placeholder-example w-14 text-center tabular-nums" v-caret-end @input="onSeconds" @blur="onSecondsBlur" />
         </label>
         <span class="ml-1 text-sm" :style="{ color: 'var(--text-muted)' }">分 : 秒</span>
     </div>

@@ -9,6 +9,9 @@
 // 空的時候提示字是「選填」（和下拉列一致，2026-11-16）；必填的欄位由外面傳「輸入＋欄位名」。
 // 用 <input> 而不是 textarea：要支援 datalist（產區的建議），也不必處理換行。
 //
+// 游標（v-caret-end:outside，2026-12-15，utils/caret.ts）：直接點在文字上維持原生；點在標籤、留白處取得焦點時放在最後面。
+// 沒在輸入時字藏在顯示的那一層底下，但 <input> 裡的字照樣排在同一個位置（靠右、一行），點的位置照它判斷。
+//
 // type：登入、註冊用 email 與 password（2026-11-23）。**密碼不畫顯示用的那一層**——那一層是明文，
 // 沒在輸入時會把密碼整串露出來；密碼一律只有 <input> 本身（瀏覽器畫圓點）。
 
@@ -30,6 +33,7 @@ const hasValue = computed(() => !!model.value && props.type !== 'password')
       v-model="model"
       :type="type"
       :placeholder="($attrs.placeholder as string | undefined) ?? '選填'"
+      v-caret-end:outside
       class="sheet-input sheet-text__input"
       :class="hasValue && !focused ? 'sheet-text__input--hidden' : ''"
       @focus="focused = true"

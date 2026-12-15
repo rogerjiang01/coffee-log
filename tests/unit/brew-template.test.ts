@@ -204,24 +204,22 @@ export default function run() {
   r.check(equal(redose.map(x => x.cumulativeWater), three18.map(x => x.cumulativeWater)), '改粉重：累積水量換成新粉重的模板值')
   r.check(equal(times(redose), [[32, 8], [18, 10], [null, 12]]) && redose[0]!.note === '自己寫的', '改粉重：秒數與備註都不動')
 
-  // 換手法：第一段的類型維持碼錶填入的（四六法第一段是 pour，這裡維持悶蒸）
-  const to46 = stepsFromTemplate(templates.四六!, 20, 15)!.steps // 50/120/180/240/300
-  const switched = stepsAfterTemplate(filled, to46, used('method'))!
-  r.check(switched.length === 3 && equal(switched.map(x => x.cumulativeWater), [50, 120, 180]),
-    '換手法、碼錶的段比模板少：前三段換水量，模板多出來的兩段不加')
-  r.check(switched[0]!.stepType === 'bloom' && equal(times(switched), [[32, 8], [18, 10], [null, 12]]), '換手法：第一段的類型、秒數維持碼錶的')
+  // 換手法、段數一樣：第一段的類型維持碼錶填入的
+  const to3 = stepsFromTemplate(templates.三段式!, 18, 16)!.steps
+  const switched3 = stepsAfterTemplate(filled, to3, used('method'))!
+  r.check(equal(switched3.map(x => x.cumulativeWater), to3.map(x => x.cumulativeWater)) && switched3[0]!.stepType === 'bloom'
+    && equal(times(switched3), [[32, 8], [18, 10], [null, 12]]), '換手法、段數一樣：換水量，第一段的類型、秒數維持碼錶的')
 
-  // 碼錶的段比模板多：多出來的段水量維持原值（空的還是空的）
+  r.section('用過碼錶、段數和模板不一樣：不動水量（2026-12-15）')
+  // 照位置帶入時最後一段拿到的不是總水量，粉水比會算錯
+  const to46 = stepsFromTemplate(templates.四六!, 20, 15)!.steps // 50/120/180/240/300
+  r.check(stepsAfterTemplate(filled, to46, used('method')) === null,
+    '換手法、碼錶三段、模板五段：不動（照位置帶入的話最後一段是 180，不是總水量 300）')
   const fiveLaps = [...laps.slice(0, 2), { pour: 9, hold: 20 }, { pour: 8, hold: 15 }, { pour: 7, hold: 60 }]
   const five = stepsFromStopwatch([step3('bloom', 40), step3('pour', 150), step3('pour', 200), step3('pour', 260)], fiveLaps)
-  const more = stepsAfterTemplate(five, three20, used('method'))!
-  r.check(more.length === 5 && equal(more.map(x => x.cumulativeWater), [40, 196, 300, 260, null]),
-    '碼錶的段比模板多：前三段換水量，第 4 段維持 260、第 5 段維持空白')
-  r.check(equal(more.map(x => x.pourSeconds), [8, 10, 9, 8, 7]), '碼錶的段比模板多：注水秒數全部維持')
-
-  // 「要不要重算」用過碼錶時也照 shouldRegenerateSteps：段數不同、而且已經有水量時，改粉重不動
-  r.check(stepsAfterTemplate(five, three18, used('dose')) === null, '用過碼錶、段數和模板不同、已經有水量：改粉重不動分段')
-  r.check(stepsAfterTemplate(late, to46, used('dose'))!.length === 3, '用過碼錶、水量全空、段數和模板不同：粉重晚填照樣帶水量，段數不變')
+  r.check(stepsAfterTemplate(five, three20, used('method')) === null, '換手法、碼錶五段、模板三段：不動（第 4、5 段不會沿用舊值、總水量不會停在 260）')
+  r.check(stepsAfterTemplate(five, three18, used('dose')) === null, '改粉重、段數和模板不同、已經有水量：不動')
+  r.check(stepsAfterTemplate(late, to46, used('dose')) === null, '粉重晚填、水量全空、段數和模板不同：不動（水量照舊空著，使用者到分段子頁補）')
 
   return r.finish()
 }

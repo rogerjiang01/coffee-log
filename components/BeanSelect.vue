@@ -289,6 +289,7 @@ async function create() {
             <input
               ref="searchInput"
               v-model="query"
+              v-caret-end:outside
               type="text"
               placeholder="搜尋"
               class="input-box"
@@ -347,6 +348,7 @@ async function create() {
           <input
             id="new-bean-name"
             v-model="draftName"
+            v-caret-end:outside
             type="text"
             class="mt-1 input-box"
           >
