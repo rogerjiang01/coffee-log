@@ -37,6 +37,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 填入紀錄：總時間與每一段 */
   fill: [result: { total: number, laps: StopwatchLap[] }]
+  /** 收起之後滑出結束、<dialog> 關上了：父層可以把它拿掉 */
+  closed: []
 }>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -54,7 +56,9 @@ let closing: Animation | null = null
 function slide(el: HTMLElement, direction: 'in' | 'out'): Animation | null {
   if (typeof el.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
   const root = getComputedStyle(document.documentElement)
-  const duration = Number.parseFloat(root.getPropertyValue('--motion-duration')) || 175
+  // 建置之後 175ms 會被壓成 .175s：照單位換成毫秒
+  const raw = root.getPropertyValue('--motion-duration').trim()
+  const duration = (raw.endsWith('ms') ? Number.parseFloat(raw) : Number.parseFloat(raw) * 1000) || 175
   const easing = root.getPropertyValue('--motion-ease').trim() || 'ease-out'
   const frames = [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }]
   return el.animate(direction === 'in' ? frames : frames.reverse(), { duration, easing, fill: direction === 'out' ? 'forwards' : 'none' })
@@ -81,6 +85,7 @@ watch(() => props.open, (open) => {
     const animation = slide(el, 'out')
     if (!animation) {
       el.close()
+      emit('closed')
       return
     }
     closing = animation
@@ -94,6 +99,7 @@ watch(() => props.open, (open) => {
     closing = null
     el.close()
     animation.cancel() // 拿掉 fill: forwards 留下的位移，下次打開從頭滑
+    emit('closed')
   })
 }, { immediate: true })
 

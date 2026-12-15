@@ -45,7 +45,7 @@ watch(() => props.open, (value) => {
   >
     <div class="dialog-card w-full">
       <h2 ref="heading" tabindex="-1" class="text-heading-l font-medium text-balance break-keep wrap-anywhere outline-none">{{ title }}</h2>
-      <p class="mt-3 text-heading-s text-pretty">{{ body }}</p>
+      <p class="mt-3 text-heading-s text-pretty break-keep wrap-anywhere">{{ body }}</p>
 
       <div class="mt-6 flex gap-3">
         <AppButton variant="outline" tone="neutral"
