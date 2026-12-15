@@ -119,7 +119,7 @@ export default function run() {
     '攪拌段怎麼處理只有 withoutStir 一個入口（併進相鄰的段，規則的斷言在 brew-steps.test.ts）')
   r.check(/const baseSteps = \(\) => withoutStir\(props\.initialSteps \?\? initialSteps\(\)\)/.test(form) && /steps: baseSteps\(\),/.test(form),
     '轉換算表單的初始狀態（暫存的 initial 用同一份），不觸發暫存')
-  r.check(/steps\.value = withoutStir\(data\.steps\)/.test(form), '還原暫存時也轉換（舊的暫存裡可能還有攪拌段）')
+  r.check(/steps\.value = withoutStir\(data\.steps\.map\(/.test(form), '還原暫存時也轉換（舊的暫存裡可能還有攪拌段）')
   // 2026-11-25：兩頁的分段在 BrewReadonlySections 裡，用記錄表單的摘要（PourStepsSummary）的唯讀版
   const sections = read('components/BrewReadonlySections.vue')
   r.check(/<PourStepsSummary v-if="hasSteps" :steps="steps" :method-name="methodName" readonly \/>/.test(sections)

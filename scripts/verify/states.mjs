@@ -9,6 +9,7 @@
 //   hang    資料表的請求永遠不回：載入中的骨架
 //   share   'fail' 讓建立分享失敗
 //   hero    有主圖的頁面（結算頁、豆子詳情）：shots 另外截第一屏
+//   screen  另外截一張「畫面」：停在 act 做完的捲動位置、視窗大小（全螢幕浮層、捲到一半時固定在畫面上的東西）
 // --only 比對的是「page state」。
 
 import { APP, ROOT, openSummary } from './env.mjs'
@@ -83,6 +84,29 @@ async function pickMethodInSheet(p) {
   await p.waitForTimeout(400)
   await p.locator('dialog[open] #brew-method').selectOption('m1')
   await p.waitForTimeout(600)
+}
+
+// ── 碼錶（2026-12-14，《02》§5「碼錶」）：瀏覽器的時鐘固定（shots 的 setFixedTime），切換時把時鐘撥到指定的秒數 ──
+/** 按「開始沖煮」，依序在 switches 的秒數按大按鈕，最後把時鐘撥到 now 秒。回傳開始的時間 */
+async function runStopwatch(p, switches, now) {
+  const base = await p.evaluate(() => Date.now())
+  await click(p, 'button:has-text("開始沖煮")')
+  await p.locator('dialog[open] .stopwatch__toggle').waitFor()
+  for (const s of switches) {
+    await p.clock.setFixedTime(base + s * 1000)
+    await p.waitForTimeout(300)
+    await click(p, 'dialog[open] .stopwatch__toggle')
+  }
+  await p.clock.setFixedTime(base + now * 1000)
+  await p.waitForTimeout(600)
+  return base
+}
+/** 停水中、完成兩段：悶蒸（注水 8 停水 32）、第 1 段（注水 10 停水 18）、第 2 段注水 12，停水中 */
+const TWO_LAPS = [8, 40, 50, 68, 80]
+async function endStopwatch(p) {
+  await runStopwatch(p, TWO_LAPS, 168)
+  await click(p, 'dialog[open] button:has-text("結束沖煮")')
+  await p.waitForTimeout(500)
 }
 
 export const STATES = [
@@ -177,6 +201,25 @@ export const STATES = [
   // 切換類型時沿用最近一次辨識的產地（Roger 2026-12-11 審 PR #4）：切過去那個類型的空白欄位用辨識的產地填
   { page: '新增豆子', state: '辨識完成 配方 切回單品', url: '/beans/new', act: async (p) => { await readFlow(p, ok(READ_BLEND), { crop: 'confirm', wait: 2500 }); await pickType(p, '單品'); await p.waitForTimeout(2000) } },
   { page: '新增豆子', state: '辨識完成 單品 切到配方', url: '/beans/new', act: async (p) => { await readFlow(p, ok(), { crop: 'confirm', wait: 2500 }); await pickType(p, '配方'); await p.waitForTimeout(2000) } },
+  // ── 碼錶（2026-12-14）：開始沖煮在「新增紀錄 一般」
+  { page: '新增紀錄', state: '碼錶 注水中', url: '/brews/new', screen: true, act: p => runStopwatch(p, [8, 40], 46) },
+  { page: '新增紀錄', state: '碼錶 停水中 完成兩段', url: '/brews/new', screen: true, act: p => runStopwatch(p, TWO_LAPS, 92) },
+  { page: '新增紀錄', state: '碼錶 收起 捲到中段', url: '/brews/new', screen: true, act: async (p) => {
+    await runStopwatch(p, TWO_LAPS, 92)
+    await click(p, 'dialog[open] button[aria-label="收起"]')
+    await p.waitForTimeout(400)
+    await p.locator('#brew-dose').evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await p.waitForTimeout(400)
+  } },
+  { page: '新增紀錄', state: '碼錶 沖煮完成', url: '/brews/new', screen: true, act: endStopwatch },
+  { page: '新增紀錄', state: '碼錶 填入後的分段子頁', url: '/brews/new', screen: true, act: async (p) => {
+    await endStopwatch(p)
+    await click(p, 'dialog[open] button:has-text("填入紀錄")')
+    await p.waitForTimeout(800)
+    await p.locator('button:has-text("新增分段"), button:has-text("編輯分段")').first().click()
+    await p.locator('dialog[open] #brew-method').waitFor()
+    await p.waitForTimeout(600)
+  } },
   // ── 豆名加上咖啡店名（2026-12-11，《03》§4.5.3）：很長的全英文豆名＋很長的店名、沒有店名、豆名普通＋店名很長、沒有空格的長豆名
   { page: '總覽', state: '長名稱', url: '/', user: 'long' },
   { page: '總覽', state: '長名稱 上週最高分', url: '/', user: 'longlast' },

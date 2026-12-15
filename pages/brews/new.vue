@@ -38,6 +38,19 @@ const draftKey = newBrewDraftKey(entry)
 // 複製回來源紀錄、指定豆子回那支豆子、都沒有回總覽
 const leaveTo = newBrewLeaveTarget(entry)
 
+// 碼錶（2026-12-14，《02》§5「碼錶」）：只有新增（含再沖一次）有，編輯頁沒有。狀態跟著這一張表單的暫存走
+const stopwatch = useBrewStopwatch(draftKey)
+const timerPhase = computed(() => {
+  const reading = stopwatch.reading.value
+  if (!reading) return ''
+  // 結束之後收起（重新整理、返回手勢）：最後一段在停水中結束是滴漏，在注水中結束是注水
+  if (stopwatch.state.value?.endedAt != null) {
+    const last = reading.laps.at(-1)!
+    return last.hold === null ? `注水 ${secondsToClock(last.pour)}` : `滴漏 ${secondsToClock(last.hold)}`
+  }
+  return `${reading.phase === 'pour' ? '注水' : '停水'} ${secondsToClock(reading.phaseSeconds)}`
+})
+
 onMounted(async () => {
   try {
     sweepExpiredDrafts(localStorage)
@@ -94,7 +107,8 @@ onMounted(async () => {
       copiedFrom.value = copyId
 
       const rows = (stepResult.data ?? []) as unknown as StepRow[]
-      // 完整分段，含備註與攪拌標記
+      // 完整分段，含備註與攪拌標記。注水秒數不帶（上面沒有選 pour_seconds，toStepInputs 給 null）：
+      // 那是上一杯碼錶量的，這一杯還沒沖；stopwatch_used 也從 false 開始（2026-12-14）
       if (rows.length) {
         initialSteps.value = toStepInputs(rows)
       }
@@ -147,6 +161,8 @@ async function onSubmit(payload: {
     filter_id: values.filter_id,
     server_id: values.server_id,
     total_time: values.total_time,
+    // 碼錶的「填入紀錄」按過才是 true（《01》§3.5）
+    stopwatch_used: values.stopwatch_used,
     rating: values.rating,
     is_favorite: values.is_favorite,
     tasting_notes: values.tasting_notes.trim() || null,
@@ -212,7 +228,7 @@ async function onSubmit(payload: {
     duration: { total: formDurationSeconds, params: paramsDurationSeconds, tasting: tastingDurationSeconds },
   })
 
-  // 存成功了，這份暫存沒有用了
+  // 存成功了，這份暫存沒有用了（碼錶的狀態一起清，BrewForm 的 clearDraft）
   form.value?.clearDraft()
   cache.invalidateAfter({ kind: 'brew' })
   // 結算頁（《02》§5「結算頁」）：取代表單那一筆，返回時不會回到表單。
@@ -226,7 +242,24 @@ async function onSubmit(payload: {
   <main class="mx-auto pt-10 pb-16" :style="{ maxWidth: 'var(--content-max)', paddingInline: 'var(--form-gutter)' }">
     <!-- ‹ 是「離開」不是「取消」：暫存留著，回來還在（《04》）。
          會丟掉內容的動作才叫取消，這一頁沒有 -->
-    <PageHeader :title="copiedFrom ? '再沖一次' : '新增紀錄'" :back="leaveTo" back-label="離開" />
+    <PageHeader :title="copiedFrom ? '再沖一次' : '新增紀錄'" :back="leaveTo" back-label="離開">
+      <!-- 頁首右側的例外（《03》§3）：碼錶的膠囊。還沒開始是「開始沖煮」；開始之後是計時膠囊，點了展開碼錶。
+           **計時中這顆膠囊固定在畫面上**（.stopwatch-pill--fixed）：在頁首原本的位置，捲動表單時一直看得到；
+           頁首其他東西照舊跟著頁面捲（《03》§3「頁首的膠囊鈕」）。表單還在讀取時不放：按下去要能填回表單 -->
+      <template #end>
+        <template v-if="ready">
+          <HeaderPill v-if="!stopwatch.state.value" icon="play" @click="stopwatch.start()">開始沖煮</HeaderPill>
+          <HeaderPill
+            v-else
+            variant="timer"
+            class="stopwatch-pill--fixed"
+            :time="secondsToClock(stopwatch.reading.value?.total ?? 0)"
+            :phase="timerPhase"
+            @click="stopwatch.expand()"
+          />
+        </template>
+      </template>
+    </PageHeader>
 
     <!-- 骨架：表單的分組卡片先佔位，等資料回來換成真的表單。
          §6 不做進場動畫，所以是靜態色塊。 -->
@@ -247,6 +280,7 @@ async function onSubmit(payload: {
       <BrewForm
         ref="form"
         :draft-key="draftKey"
+        :stopwatch="stopwatch"
         :initial="initial"
         :initial-steps="initialSteps"
         :default-equipment="!copiedFrom"
@@ -258,3 +292,14 @@ async function onSubmit(payload: {
     </div>
   </main>
 </template>
+
+<style scoped>
+/* 計時中的膠囊：固定在頁首原本的位置（頁首離頂端是安全區 + 40px，右緣對齊內容欄），捲動時不跟著走。
+   不在計時就回到頁首裡、跟著頁面捲 */
+.stopwatch-pill--fixed {
+  position: fixed;
+  z-index: 20;
+  top: calc(env(safe-area-inset-top) + 40px);
+  right: var(--fixed-right);
+}
+</style>

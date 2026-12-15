@@ -44,7 +44,11 @@ const ICONS = [
   ['完成（結算頁與分段子頁的勾勾）', 'components/DoneButton.vue', 'M20 6 9 17l-5-5', 2, 1],
   // 2026-12-10：拍豆袋辨識按鈕的 sparkles-2（Tabler Icons，《03》§3「圖示的來源」）。24px、主要動作那一級
   ['拍豆袋辨識的 sparkles-2', 'components/SparklesIcon.vue', 'M14 6a9.3 9.3 0 0 0 1.516', 2, 1],
+  // 2026-12-14：碼錶的「收起」（Lucide chevron-down，24px），頁首的圓鈕
+  ['碼錶的收起 ⌄', 'components/BrewStopwatch.vue', 'm6 9 6 6 6-6', 2, 1],
   // 內容區的小圖示：1.5px
+  // 2026-12-14：碼錶的「復原上一動作」（Lucide undo-2，20px，stroke-width 1.8）
+  ['碼錶的復原（undo-2）', 'components/BrewStopwatch.vue', 'M9 14 4 9l5-5', 1.5, 1],
   // 2026-11-13：分段的移除從 × 改成垃圾桶（Lucide trash-2，《03》§3）
   ['分段的垃圾桶', 'components/PourStepsSheet.vue', 'M3 6h18', 1.5, 1],
   ['⌄ 收合區', 'components/CollapsibleSection.vue', 'm6 9 6 6 6-6', 1.5, 1],
@@ -128,6 +132,11 @@ export default function run() {
     ['components/BrewShare.vue', 'M20 6 9 17l-5-5'],
     ['components/SharedBrewView.vue', HEART],
     ['components/CollapsibleSection.vue', 'm6 9 6 6 6-6'],
+    ['components/BrewStopwatch.vue', 'm6 9 6 6 6-6'],
+    ['components/BrewStopwatch.vue', 'M9 14 4 9l5-5'],
+    // 實心的 play、pause（填色加同色 2 的線條，和 PourStepList 的水滴同一種做法，不套線寬兩級）
+    ['components/HeaderPill.vue', 'M5 5a2 2 0 0 1 3.008-1.728'],
+    ['components/BrewStopwatch.vue', 'x="14" y="3" width="5" height="18"'],
   ]
   for (const [file, marker] of LUCIDE) {
     const svgs = svgsWith(read(file), marker)
@@ -225,12 +234,20 @@ export default function run() {
     .filter(name => String(name).endsWith('.vue')).map(name => `${dir}/${name}`)
   const all = [...vue('components'), ...vue('pages'), 'app.vue', 'error.vue']
   r.check(all.length > 40, `掃了 ${all.length} 個 .vue`)
+  // 碼錶（BrewStopwatch）另外檢查：只准「滴完再按結束沖煮」那一行（見下面）
   const offenders = all.filter((path) => {
+    if (path === 'components/BrewStopwatch.vue') return false
     const src = read(path).replace(/<!--[\s\S]*?-->/g, '')
     return SMALL.test(src) && (HAS_INPUT.test(src) || KEEP_14.includes(path))
   })
   r.check(offenders.length === 0, `有輸入欄位或浮層的檔案、結算頁、目標設定頁、登入、註冊都沒有小於 14px 的樣式${offenders.length ? `（違反：${offenders.join('、')}）` : ''}`)
   for (const path of KEEP_14) r.check(all.includes(path), `${path} 存在（明列的畫面沒有被改名）`)
+  // 碼錶畫面（全螢幕浮層）的例外（2026-12-14，《03》§2.4）：只有「滴完再按結束沖煮」一行是 13px，Roger 指定；
+  // 其他小字照浮層的 14px（「點一下切換注水和停水」不照 Figma 的 13px）。多一處就失敗
+  const stopwatch = read('components/BrewStopwatch.vue')
+  const smallVars = stopwatch.match(/var\(--text-(body-s|label-l|label-m)\)/g) ?? []
+  r.check(smallVars.length === 1 && /\.stopwatch__hint \{[^}]*font-size: var\(--text-body-s\)/.test(stopwatch),
+    `碼錶：小於 14px 的只有「滴完再按結束沖煮」（找到 ${smallVars.length} 處）`)
 
   return r.finish()
 }

@@ -20,6 +20,8 @@ const props = defineProps<{
    * 複製沿用來源那一筆、編輯不覆蓋當初的選擇，都不給
    */
   defaultEquipment?: boolean
+  /** 碼錶（useBrewStopwatch）。只有新增頁給，編輯頁沒有碼錶（《02》§5「碼錶」） */
+  stopwatch?: BrewStopwatch
 }>()
 
 const emit = defineEmits<{
@@ -55,6 +57,7 @@ const baseValues: BrewFormValues = {
   filter_id: props.initial?.filter_id ?? null,
   server_id: props.initial?.server_id ?? null,
   total_time: props.initial?.total_time ?? null,
+  stopwatch_used: props.initial?.stopwatch_used ?? false,
   brewed_at: props.initial?.brewed_at ?? toLocalInput(new Date()),
   rating: props.initial?.rating ?? null,
   is_favorite: props.initial?.is_favorite ?? false,
@@ -246,11 +249,19 @@ const awaitingDose = computed(() => {
   return Boolean(method?.template?.steps?.length && method.ratio)
 })
 
-function applyTemplate() {
+// 換手法與改粉重都走 stepsAfterTemplate：沒用過碼錶時整組換成模板；
+// 用過碼錶（values.stopwatch_used）時只換累積水量，碼錶量的停水、注水秒數與段數不動（《02》§5「碼錶」）
+function regenerate(trigger: 'method' | 'dose') {
   const result = templateResult()
   if (!result) return
-  steps.value = result.steps
+  const next = stepsAfterTemplate(steps.value, result.steps, { trigger, stopwatchUsed: values.stopwatch_used })
+  if (!next) return
+  steps.value = next
   methodNotice.value = result.notice ?? ''
+}
+
+function applyTemplate() {
+  regenerate('method')
 }
 
 // 選了手法就整組帶入；粉重還沒填時 templateResult 回 null，等粉重填好再套用。
@@ -258,6 +269,7 @@ function applyTemplate() {
 // 粉重變動時整組重算——總水量由粉重決定，不重算等於留著舊粉重的分段。
 // 這會蓋掉使用者手動改過的值，是刻意的取捨：規則要能被預測。
 // 理由與被撤掉的逐段機制寫在 shouldRegenerateSteps 的註解裡。
+// 例外：用過碼錶的這一杯只換累積水量（stepsAfterTemplate）。
 //
 // 兩者都只在「使用者改的」時候觸發；暫存還原與全部清除走 writeBack，不重算
 // （規則與原因見 utils/templateTrigger.ts）
@@ -267,11 +279,7 @@ const { writeBack } = watchTemplateTriggers({
   onMethodChange: applyTemplate,
   onDoseChange: () => {
     if (!values.brew_method_id) return
-    const result = templateResult()
-    if (!result) return
-    if (!shouldRegenerateSteps(steps.value, result.steps.length)) return
-    steps.value = result.steps
-    methodNotice.value = result.notice ?? ''
+    regenerate('dose')
   },
 })
 
@@ -398,7 +406,8 @@ const draft = draftStorageKey
         if (data.duration) interactionTime.carryOver(data.duration)
         writeBack(() => {
           Object.assign(values, data.values)
-          if (data.steps?.length) steps.value = withoutStir(data.steps)
+          // 碼錶之前（2026-12-14 以前）的暫存沒有 pourSeconds：補成 null
+          if (data.steps?.length) steps.value = withoutStir(data.steps.map(step => ({ ...step, pourSeconds: step.pourSeconds ?? null })))
           flavorTagIds.value = data.flavorTagIds ?? []
         })
       },
@@ -428,8 +437,35 @@ const draft = draftStorageKey
     })
   : null
 
+// ── 碼錶的「填入紀錄」（2026-12-14，《02》§5「碼錶」）──────────────
+// 規則在 utils/stopwatch.ts 的 stepsFromStopwatch：段數以碼錶為準，同位置的累積水量與備註保留，
+// 停水時長、注水秒數用碼錶的，最後一段的停水時長照舊是 null。沖煮時間是按「結束沖煮」的時間。
+// 「記錄停水時長」關著就打開（偏好，寫進 profiles）：填進去的停水時長要看得到。
+// 不經過 writeBack：沖煮時間與分段都不是手法模板的觸發條件，填進去之後照常寫入暫存
+function fillFromStopwatch({ total, laps }: { total: number, laps: StopwatchLap[] }) {
+  steps.value = stepsFromStopwatch(steps.value, laps)
+  values.total_time = total
+  values.stopwatch_used = true
+  if (!recordStepTimes.value) void setRecordStepTimes(true)
+  // 關掉碼錶，頁首回到「開始沖煮」；再用一次時照同樣的規則覆蓋
+  props.stopwatch?.clear()
+}
+
+// 表單暫存被放棄（「重新開始」「全部清除」）或儲存成功時，碼錶的狀態一起清掉（《02》§5「碼錶」）
+function discardDraft() {
+  draft?.discard()
+  props.stopwatch?.clear()
+}
+function clearAllDraft() {
+  draft?.clearAll()
+  props.stopwatch?.clear()
+}
+
 // 儲存成功後由頁面呼叫，清掉這份暫存
-defineExpose({ clearDraft: () => draft?.clear() })
+defineExpose({ clearDraft: () => {
+  draft?.clear()
+  props.stopwatch?.clear()
+} })
 
 </script>
 
@@ -440,7 +476,7 @@ defineExpose({ clearDraft: () => draft?.clear() })
     <DraftBanner
       v-if="draft?.recovered.value"
       :note="draftNote"
-      @clear-all="draft.clearAll()"
+      @clear-all="clearAllDraft"
     />
 
     <p
@@ -456,7 +492,7 @@ defineExpose({ clearDraft: () => draft?.clear() })
       v-if="draft"
       :open="draft.pending.value !== null"
       @accept="draft.accept()"
-      @discard="draft.discard()"
+      @discard="discardDraft"
     />
     <!--
       data-section 是記錄耗時的分段依據（《01》§9），不是樣式，也不影響任何顯示。
@@ -557,7 +593,8 @@ defineExpose({ clearDraft: () => draft?.clear() })
 
     <!-- 分段緊接粉重與水溫：手法選定後會依粉重換算並填入分段，兩者相隔太遠使用者看不到這件事發生。
          沖煮時間在分段正下方：最後一注之後的時間不由分段表達（最後一段沒有停水時長），
-         它就是沖煮時間的一部分。Figma 在這個位置畫的是「開啟碼錶」，碼錶這一輪不做，改放沖煮時間。 -->
+         它就是沖煮時間的一部分。Figma 早期在這個位置畫過「開啟碼錶」；碼錶的入口後來放在新增紀錄頁首右側的
+         「開始沖煮」（2026-12-14，pages/brews/new.vue），這裡維持沖煮時間。 -->
     <FormSection title="沖煮" data-section="params">
       <FormCard>
         <FormRow>
@@ -667,6 +704,15 @@ defineExpose({ clearDraft: () => draft?.clear() })
       :type="pickerType"
       @close="pickerType = null"
       @created="loadEquipment"
+    />
+
+    <!-- 碼錶畫面（新增頁才有）。收起時不在 DOM 裡，碼錶照樣在走（狀態在 useBrewStopwatch） -->
+    <BrewStopwatch
+      v-if="stopwatch && stopwatch.expanded.value"
+      :open="stopwatch.expanded.value"
+      :stopwatch="stopwatch"
+      :first-step-type="steps[0]?.stepType ?? 'bloom'"
+      @fill="fillFromStopwatch"
     />
 
     <PourStepsSheet

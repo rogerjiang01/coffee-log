@@ -96,6 +96,10 @@ try {
           files.push(fileOf(s, viewport.width, '_第一屏'))
           await page.screenshot({ path: `${OUT}/${files[0]}` })
         }
+        if (s.screen) {
+          files.push(fileOf(s, viewport.width, '_畫面'))
+          await page.screenshot({ path: `${OUT}/${files.at(-1)}` })
+        }
         // 整頁：先把視窗拉到整頁的高度再截。WebKit 的 fullPage 會把固定在畫面底部的東西（分頁列、浮動按鈕）
         // 畫在第一屏的位置、壓在內容中間；拉高之後它們落在頁面的最下面，和手機上捲到底時看到的一樣
         let height = viewport.height

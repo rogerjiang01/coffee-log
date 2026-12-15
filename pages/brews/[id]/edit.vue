@@ -50,7 +50,8 @@ async function load() {
         .maybeSingle(),
       supabase
         .from('brew_steps')
-        .select('step_index, hold_seconds, cumulative_water, step_type, note')
+        // pour_seconds 一定要讀：儲存是整份分段刪掉再寫，沒讀進來就會把碼錶量的注水秒數洗掉（2026-12-14）
+        .select('step_index, hold_seconds, pour_seconds, cumulative_water, step_type, note')
         .eq('brew_id', id.value)
         .order('step_index'),
       supabase.from('brew_flavor_tags').select('flavor_tag_id').eq('brew_id', id.value),
