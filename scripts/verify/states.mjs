@@ -66,6 +66,38 @@ async function readFlow(p, reply, { crop, wait = 800, file } = {}) {
   await p.waitForTimeout(wait)
 }
 
+/** 按下效果（2026-12-16）：把元素捲到畫面中間；held 時在它上面送一個手指的 pointerdown、按住不放，等過了延遲。
+ *  沒有變深（data-pressed 不在那一列、卡片或膠囊上）就丟錯，截圖不會假裝成功 */
+async function pressHold(p, selector, held) {
+  const el = p.locator(selector).first()
+  await el.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  await p.waitForTimeout(400)
+  if (!held) return
+  await el.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    node.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0,
+      clientX: box.left + box.width / 2, clientY: box.top + box.height / 2,
+    }))
+  })
+  await p.waitForTimeout(400)
+  const pressed = await p.evaluate(() => document.querySelectorAll('[data-pressed]').length)
+  if (pressed !== 1) throw new Error(`按住 ${selector}：data-pressed 有 ${pressed} 個（應該是 1 個）`)
+}
+/** 頁面、網址、名稱、要按的元素、按之前要做的事 */
+const PRESS_CASES = [
+  ['紀錄列表', '/brews', '紀錄卡片', '.brew-card'],
+  ['總覽', '/', '卡片', 'a.app-card'],
+  ['豆子列表', '/beans', '列', '.two-line-row a'],
+  ['編輯紀錄', '/brews/r2/edit', '豆子的列', '#brew-bean'],
+  ['編輯紀錄', '/brews/r2/edit', '日期的列', '#brew-at'],
+  ['編輯紀錄', '/brews/r2/edit', '器材的列', '.sheet-trigger:not(#brew-bean)'],
+  ['編輯紀錄', '/brews/r2/edit', '分段摘要', 'button:has-text("編輯分段")'],
+  ['編輯紀錄', '/brews/r2/edit', '風味標籤 未選', '.choice-chip[aria-pressed="false"]'],
+  // r2 沒有選風味：先選第一個
+  ['編輯紀錄', '/brews/r2/edit', '風味標籤 已選', '.choice-chip[aria-pressed="true"]', async (p) => { await click(p, '.choice-chip[aria-pressed="false"]'); await p.waitForTimeout(400) }],
+]
+
 /** 頁面捲到中段（可捲距離的一半），等上緣漸層淡入（2026-12-16） */
 async function scrollMid(p) {
   await p.evaluate(() => window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) / 2))
@@ -300,6 +332,11 @@ export const STATES = [
     await p.locator('dialog[open] .overflow-y-auto').first().evaluate((el) => { el.scrollTop = (el.scrollHeight - el.clientHeight) / 2 })
     await p.waitForTimeout(500)
   } },
+  // ── 卡片、可以點的列、選項膠囊的按下效果（2026-12-16，《03》§4.29）：同一個位置各截一張沒按與按住的畫面。
+  // 按住是送真的 pointerdown（touch），等過了延遲（utils/pressState.ts 的 90ms）再截——走的是和手指一樣的路，不是直接加 data-pressed
+  ...PRESS_CASES.flatMap(([page, url, name, selector, before]) => [false, true].map(held => ({
+    page, state: `${held ? '按住' : '按下前'} ${name}`, url, screen: true, act: async (p) => { await before?.(p); await pressHold(p, selector, held) },
+  }))),
   // ── 豆名加上咖啡店名（2026-12-11，《03》§4.5.3）：很長的全英文豆名＋很長的店名、沒有店名、豆名普通＋店名很長、沒有空格的長豆名
   { page: '總覽', state: '長名稱', url: '/', user: 'long' },
   { page: '總覽', state: '長名稱 上週最高分', url: '/', user: 'longlast' },

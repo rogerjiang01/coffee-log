@@ -9,6 +9,7 @@ const suites = [
   ['unit/brew-steps.test.ts', '分段注水的單位轉換'],
   ['unit/stopwatch.test.ts', '碼錶的計算'],
   ['unit/caret.test.ts', '輸入欄位取得焦點時的游標'],
+  ['unit/press-state.test.ts', '卡片與列的按下效果'],
   ['unit/brew-template.test.ts', '手法的分段模板'],
   ['unit/template-trigger.test.ts', '手法模板的重算時機'],
   ['unit/template-trigger-wiring.test.mjs', '模板重算的接線'],

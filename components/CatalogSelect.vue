@@ -130,6 +130,7 @@ function pick(row: CatalogRow | null) {
         :aria-expanded="open"
         :disabled="loading"
         class="sheet-trigger"
+        data-press="row"
         @click="toggle"
       >
         <SheetPill :empty="!selected" :active="open">{{ selected ? catalogDisplayName(selected) : '選填' }}</SheetPill>

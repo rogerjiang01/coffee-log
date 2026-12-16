@@ -17,8 +17,8 @@
 // 有 start（縮圖）時上下內距是 --sheet-pad-thumb（12px，照 Figma），列高由縮圖決定：64 的縮圖是 88，只有一行字也一樣。
 //
 // to：整列是連結（NuxtLink）。無障礙名稱由呼叫端給（aria-label，會落在連結上，不在 <li>）。
-// 按下時沒有另外的回饋，和其他整張可點的卡片（紀錄卡片、總覽的卡片）一樣；鍵盤焦點框畫在列的內側，
-// 不會被卡片的圓角裁掉。
+// 按下時整列變深一階（2026-12-16，data-press="row"，《03》§4.29；變深的是 <li>，分隔線照樣畫在上面）；鍵盤焦點框畫在列的內側，
+// 不會被卡片的圓角裁掉。卡片的第一列與最後一列由卡片的 overflow-hidden 裁成卡片的圓角。
 
 defineOptions({ inheritAttrs: false })
 defineProps<{ to?: string }>()
@@ -29,7 +29,7 @@ const NuxtLink = resolveComponent('NuxtLink')
 <template>
   <li class="two-line-row">
     <component
-      :is="to ? NuxtLink : 'div'" :to="to" class="two-line-row__body card-pad-x"
+      :is="to ? NuxtLink : 'div'" :to="to" :data-press="to ? 'row' : undefined" class="two-line-row__body card-pad-x"
       :class="{ 'two-line-row__body--thumb': !!$slots.start }" v-bind="$attrs"
     >
       <slot name="start" />

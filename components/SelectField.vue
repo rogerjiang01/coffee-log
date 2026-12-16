@@ -14,6 +14,7 @@
 //
 // 這一層是 44px 高的 label：膠囊本身只有 34px，點到上下的空白也會聚焦（《03》§7）。
 // 沒有下拉箭頭：照 Figma，膠囊本身就是「這裡可以選」的線索。
+// 按下時整列變深一階（data-press="row"，《03》§4.29；utils/pressState.ts）。
 
 defineProps<{
   /** 膠囊上的文字（已選的選項名稱、日期，或沒選時的「選填」）。不給時顯示原生控制項 */
@@ -31,6 +32,7 @@ const keyboardFocus = computed(() => focused.value && modality.value === 'keyboa
   <label
     class="select-field relative flex min-w-0 items-center justify-end"
     :data-overlay="text !== undefined || undefined"
+    :data-press="text !== undefined ? 'row' : undefined"
     :data-keyboard-focus="keyboardFocus || undefined"
     :style="{ minHeight: 'var(--touch-min)' }"
     @focusin="focused = true"
