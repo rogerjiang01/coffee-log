@@ -21,7 +21,8 @@ const BEAN = { url: '/beans/b5', ready: 'main h1' }
 
 // 浮層打開時底下的頁面不能捲（2026-12-15，main.css 的 html:has(dialog:modal)）。nav 等表單或按鈕出現再點開浮層
 const waitFor = test => `for (let i = 0; i < 150 && !(${test}); i++) await new Promise(r => setTimeout(r, 100));`
-const OPEN_STOPWATCH = `${waitFor("document.querySelector('.stopwatch-pill--fixed')")} document.querySelector('.stopwatch-pill--fixed').click(); return 1`
+// 頁首右側的碼錶膠囊（2026-12-16 起由 PageHeader 固定，.header-float__layer--end；原本是新增紀錄自己的 .stopwatch-pill--fixed）
+const OPEN_STOPWATCH = `${waitFor("document.querySelector('.header-float__layer--end .header-pill')")} document.querySelector('.header-float__layer--end .header-pill').click(); return 1`
 const deleteButton = "[...document.querySelectorAll('main button')].find(b => b.textContent.trim() === '刪除')"
 const OPEN_DELETE = `${waitFor(deleteButton)} ${deleteButton}.click(); return 1`
 const STOPWATCH = { url: '/brews/new', nav: OPEN_STOPWATCH, ready: 'dialog[open] .stopwatch__toggle', startScroll: 300 }

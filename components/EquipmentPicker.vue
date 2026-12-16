@@ -61,6 +61,10 @@ const title = computed(() => `選擇${equipmentLabels[props.type]}`)
 // 沒有焦點鎖定也沒有 Esc——鍵盤使用者一旦 tab 出去就回不來。
 const dialog = ref<HTMLDialogElement | null>(null)
 
+// 清單與新增共用一個捲動區（標題列也在裡面，2026-12-16）：切換模式時回到頂端，和以前各自一個捲動區時一樣
+const scroller = ref<HTMLElement | null>(null)
+watch(mode, () => nextTick(() => { if (scroller.value) scroller.value.scrollTop = 0 }))
+
 // 返回鍵：新增畫面先回到清單（與標題列的 ‹ 相同，填到一半的內容留著），
 // 清單畫面再按一次才關掉選擇器。新增畫面是疊在清單上的第二層
 useOverlayHistory(() => props.open, () => emit('close'))
@@ -234,12 +238,17 @@ async function create() {
     @cancel.prevent="emit('close')"
   >
     <div class="flex flex-col" :style="{ background: 'var(--bg)' }">
+      <!-- 標題列與內容在同一個捲動區：標題跟著捲走，‹ 與 ＋ 固定浮在原位（2026-12-16，《03》§3「頁首」；HeaderFloat）。
+           離開頂端之後上緣有漸層（HeaderFade）。兩種模式共用這個捲動區，切換時回到頂端（watch mode） -->
+      <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto">
       <!-- 標題列 -->
       <header
-        class="flex shrink-0 items-center gap-3 border-b px-5 py-2"
+        class="page-header page-header--overlay flex items-center gap-3 border-b px-5 py-2"
         :style="{ borderColor: 'var(--border)' }"
       >
+        <HeaderFade />
         <!-- ‹ 是頁首的圓形圖示按鈕（2026-11-27，main.css 的 .header-icon-button），外緣對齊左右 20 的內距 -->
+        <HeaderFloat side="start">
         <button
           type="button"
           class="header-icon-button"
@@ -253,6 +262,7 @@ async function create() {
             <path d="M15.5 4 7.5 12l8 8" />
           </svg>
         </button>
+        </HeaderFloat>
 
         <h2 class="flex-1 truncate text-heading-m font-medium">
           {{ mode === 'create' ? `新增${equipmentLabels[type]}` : title }}
@@ -260,6 +270,7 @@ async function create() {
 
         <!-- ＋ 也是頁首的圓形圖示按鈕（2026-11-27 第二版）：外緣對齊右側 20 的內距，不再用負邊距；
              圖示顏色跟著 .header-icon-button 是 --text，和 ‹ 一致（原本是 --accent） -->
+        <HeaderFloat side="end">
         <button
           v-if="mode === 'list'"
           type="button"
@@ -275,10 +286,11 @@ async function create() {
             <path d="M12 5v14" />
           </svg>
         </button>
+        </HeaderFloat>
       </header>
 
       <!-- 清單 -->
-      <div v-if="mode === 'list'" class="min-h-0 flex-1 overflow-y-auto">
+      <div v-if="mode === 'list'">
         <p v-if="loadError" role="alert" class="px-5 py-4 text-sm" :style="{ color: 'var(--danger)' }">
           {{ loadError }}
         </p>
@@ -337,7 +349,7 @@ async function create() {
       </div>
 
       <!-- 就地新增：留在同一個覆蓋層裡，沖煮表單完全不動 -->
-      <div v-else class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div v-else class="px-5 py-4">
         <!-- 與器材表單同一套：卡片裡一列一列，標籤在左、值在右 -->
         <FormCard>
           <FormRow>
@@ -372,6 +384,7 @@ async function create() {
         <p v-if="formError" role="alert" class="mt-4 rounded-sm border px-3 py-3 text-sm" :style="{ color: 'var(--danger)', borderColor: 'var(--danger)' }">
           {{ formError }}
         </p>
+      </div>
       </div>
 
       <!-- 底部動作。清單畫面沒有「取消」：不選就離開是標題列的 ‹，
