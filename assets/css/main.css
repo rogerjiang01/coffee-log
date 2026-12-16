@@ -367,6 +367,67 @@
     backdrop-filter: blur(6px);
   }
 
+  /* 頁首的按鈕固定浮在上方（2026-12-16，《03》§3「頁首」）：‹ 與右側的動作（人頭、碼錶膠囊、分享）捲動時留在原位，標題跟著頁面捲走。
+     **只由這裡和 HeaderFloat／HeaderFade 決定**，頁面不自己寫 position: fixed。
+     位置是捲到頂端時頁首原本的位置：
+       一般頁面  安全區 + 40px（main 的 pt-10／py-10），左右是內容欄的文字線（--fixed-left／--fixed-right，寬螢幕時跟著內容欄）
+       全螢幕浮層（分段子頁、器材選擇器，.page-header--overlay）  安全區 + 8px（標題列的 py-2），左右是安全區 + 20px（標題列的 px-5）
+     層級：內容 < 上緣漸層（z 10）< 按鈕（z 20）< 分頁列與浮動新增按鈕（30）< 下拉與提示（40） */
+  .page-header {
+    --header-top: 40px;
+    --header-left: var(--fixed-left);
+    --header-right: var(--fixed-right);
+  }
+  .page-header--overlay {
+    --header-top: 8px;
+    --header-left: calc(env(safe-area-inset-left) + 1.25rem);
+    --header-right: calc(env(safe-area-inset-right) + 1.25rem);
+  }
+  /* 排版裡留下的位置：‹ 移出排版之後，標題左邊照樣空出 ‹（44）和間距。右側不留（HeaderFloat 的註解） */
+  .header-float {
+    flex-shrink: 0;
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+  .header-float--end {
+    display: contents;
+  }
+  .header-float__layer {
+    position: fixed;
+    z-index: 20;
+    top: calc(env(safe-area-inset-top) + var(--header-top));
+    display: flex;
+    align-items: center;
+  }
+  .header-float__layer--start {
+    left: var(--header-left);
+  }
+  .header-float__layer--end {
+    right: var(--header-right);
+  }
+  /* 上緣漸層（2026-12-16，Figma 3829:3289「上緣漸層 B」）：有浮動按鈕的頁面，內容經過按鈕底下時淡掉。
+     從頂端到按鈕上緣之上 2px 是實色 --bg，之後到按鈕下緣之下 28px 漸漸變透明：一般頁面是安全區 + 38px 實色、整層安全區 + 112px。
+     全螢幕浮層用同樣的相對位置（安全區 + 6px 實色、整層安全區 + 80px）。
+     **只在離開頂端之後出現**（Figma C1：捲到頂端時沒有這一層）：捲到頂端的版面和以前完全一樣，標題不被蓋淡。
+     出現與消失是透明度，--motion-duration；減少動態效果時由全域規則變成直接切換。
+     只有背景圖、沒有底色：iOS 26 的 Safari 拿貼頂的 fixed 元素的「底色」填狀態列（BrewHero 的註解），這一層的底色是透明，
+     漸層的頂端又是 --bg，不論 Safari 略過它或取到它，狀態列都是頁面原本的 --bg。綠底模式跟著 --bg */
+  .header-fade {
+    position: fixed;
+    z-index: 10;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(env(safe-area-inset-top) + var(--header-top) + var(--touch-min) + 28px);
+    background-image: linear-gradient(to bottom, var(--bg) calc(env(safe-area-inset-top) + var(--header-top) - 2px), transparent);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--motion-duration) var(--motion-ease);
+  }
+  .header-fade.is-shown {
+    opacity: 1;
+  }
+
   /* 浮在頁面上的按鈕按下時放大（2026-12-15，《03》§4.29；2026-12-16 加入浮動新增按鈕，class 從 header-press 改名 press-grow：不只用在頁首）：
      頁首的圓鈕（.header-icon-button：‹、⌄、分享）、「完成」（DoneButton）、
      頁首的膠囊（HeaderPill：開始沖煮、結束沖煮、計時膠囊）、浮動新增按鈕（總覽、紀錄、豆子、器材分頁的 .fab-position）。

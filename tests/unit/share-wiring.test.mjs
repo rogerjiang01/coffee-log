@@ -160,12 +160,11 @@ export default function run() {
 
   r.section('紀錄詳情頁的入口')
   const detail = read('pages/brews/[id]/index.vue')
-  const titleRow = detail.match(/<div class="flex items-baseline gap-2"[^>]*>[\s\S]*?<\/div>/)?.[0] ?? ''
-  r.check(/<BrewShare\b/.test(titleRow), '分享圖示在標題列（豆名那一行）')
-  r.check(titleRow.indexOf('<BrewShare') > titleRow.indexOf('</h1>'), '在最右端（豆名之後）')
-  r.check(/aria-label="分享"[\s\S]*?self-center|self-center[\s\S]*?aria-label="分享"/.test(panel.split('<dialog')[0]),
-    '圖示自己垂直置中，不跟著標題對齊基線')
-  r.check(/ml-auto/.test(panel.split('<dialog')[0]) && /class="header-icon-button"/.test(panel.split('<dialog')[0]) && /\.header-icon-button \{[^}]*flex-shrink: 0;/.test(read('assets/css/main.css')), '靠右、不讓位給長豆名')
+  // 2026-12-16（《03》§4.13.1）：分享從豆名旁邊移到頁首右側，和 ‹ 同一排、同樣固定浮在上方
+  const header = detail.match(/<PageHeader :back="BREW_BACK_FALLBACK">[\s\S]*?<\/PageHeader>/)?.[0] ?? ''
+  r.check(/<template #end>\s*(<!--[\s\S]*?-->\s*)?<BrewShare\b/.test(header), '分享圖示在頁首右側（PageHeader 的 end，和 ‹ 同一排）')
+  r.check((detail.match(/<BrewShare\b/g) || []).length === 1, '只有一個入口（豆名那一行不再有）')
+  r.check(/class="header-icon-button"/.test(panel.split('<dialog')[0]) && /\.header-icon-button \{[^}]*flex-shrink: 0;/.test(read('assets/css/main.css')), '44px 的圓，不被擠壓')
 
   return r.finish()
 }

@@ -66,6 +66,12 @@ async function readFlow(p, reply, { crop, wait = 800, file } = {}) {
   await p.waitForTimeout(wait)
 }
 
+/** 頁面捲到中段（可捲距離的一半），等上緣漸層淡入（2026-12-16） */
+async function scrollMid(p) {
+  await p.evaluate(() => window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) / 2))
+  await p.waitForTimeout(500)
+}
+
 // 新增紀錄：打開分段子頁、選 4:6 法、按「完成」回到表單，捲到分段卡片
 async function pickMethod(p) {
   await click(p, 'button:has-text("新增分段")')
@@ -283,6 +289,16 @@ export const STATES = [
     await p.locator('button:has-text("新增分段"), button:has-text("編輯分段")').first().click()
     await p.locator('dialog[open] #brew-method').waitFor()
     await p.waitForTimeout(600)
+  } },
+  // ── 頁首的按鈕固定浮在上方、上緣漸層（2026-12-16，《03》§3「頁首」）：捲到中段時按鈕留在原位、內容經過按鈕底下時淡掉。
+  // 捲到頂端是各頁的「一般」（版面和以前一樣、沒有漸層）
+  { page: '紀錄詳情', state: '捲到中段', url: '/brews/r8', screen: true, act: p => scrollMid(p) },
+  { page: '總覽', state: '捲到中段', url: '/', screen: true, act: p => scrollMid(p) },
+  { page: '編輯豆子', state: '捲到中段', url: '/beans/b1/edit', screen: true, act: p => scrollMid(p) },
+  { page: '新增紀錄', state: '分段子頁 捲到中段', url: '/brews/new', screen: true, act: async (p) => {
+    await pickMethodInSheet(p)
+    await p.locator('dialog[open] .overflow-y-auto').first().evaluate((el) => { el.scrollTop = (el.scrollHeight - el.clientHeight) / 2 })
+    await p.waitForTimeout(500)
   } },
   // ── 豆名加上咖啡店名（2026-12-11，《03》§4.5.3）：很長的全英文豆名＋很長的店名、沒有店名、豆名普通＋店名很長、沒有空格的長豆名
   { page: '總覽', state: '長名稱', url: '/', user: 'long' },
