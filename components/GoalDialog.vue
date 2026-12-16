@@ -60,17 +60,14 @@ async function save() {
     class="backdrop:bg-[var(--overlay-scrim)]"
     @cancel.prevent="emit('close')"
   >
-    <div
-      class="w-full max-w-sm rounded-lg p-6"
-      :style="{ background: 'var(--surface)', color: 'var(--text)', boxShadow: 'var(--overlay-shadow)' }"
-    >
-      <h2 ref="heading" tabindex="-1" class="text-xl font-normal text-balance break-keep wrap-anywhere outline-none">每週記錄目標</h2>
+    <div class="dialog-card w-full">
+      <h2 ref="heading" tabindex="-1" class="text-heading-l font-medium text-balance break-keep wrap-anywhere outline-none">每週記錄目標</h2>
 
       <div class="mt-6">
         <GoalStepper v-model="cups" />
       </div>
 
-      <p v-if="error" role="alert" class="mt-4 text-sm" :style="{ color: 'var(--danger)' }">{{ error }}</p>
+      <p v-if="error" role="alert" class="mt-4 text-sm" :style="{ color: 'var(--danger)' }"><ClauseText :text="error" /></p>
 
       <div class="mt-6 flex gap-3">
         <AppButton variant="outline"

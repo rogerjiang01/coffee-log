@@ -113,7 +113,8 @@ export default function run() {
     && /:class="floating \? 'header-icon-button--on-media' : '-my-0\.5 ml-auto self-center'"/.test(shareTemplate) && !/-mr-3/.test(shareTemplate),
     '分享：紀錄詳情與結算頁同一個圓，結算頁加模糊；外緣對齊頁面內距')
   r.check(/<header class="flex items-center gap-3"/.test(read('components/PageHeader.vue')), 'PageHeader：‹ 和標題之間 12px')
-  r.check(/boxShadow: floating \? 'var\(--header-button-shadow\)' : undefined/.test(read('components/DoneButton.vue')) && /background: 'var\(--accent\)'/.test(read('components/DoneButton.vue')),
+  // 2026-12-15：底色從 style 搬到 scoped 的 CSS（減少動態效果時按下的 --press-bg 要蓋得過 style）
+  r.check(/boxShadow: floating \? 'var\(--header-button-shadow\)' : undefined/.test(read('components/DoneButton.vue')) && /background: var\(--accent\);/.test(read('components/DoneButton.vue')),
     '完成鈕不在這一套裡：維持 --accent 實心（浮動時陰影和分享一樣是 --header-button-shadow）')
   // 2026-11-27 第二版：器材選擇器標題列的 ＋ 也是圓鈕，不再用負邊距
   const pickerTemplate = read('components/EquipmentPicker.vue')
@@ -172,8 +173,14 @@ export default function run() {
   r.section('浮動新增按鈕在分頁列上方（2026-11-25）')
   for (const path of ['pages/index.vue', 'pages/brews/index.vue', 'pages/beans/index.vue', 'pages/equipment/index.vue']) {
     const src = read(path)
-    r.check(/class="fab-position flex size-14 items-center justify-center rounded-full"/.test(src) && !/bottom-20|right-5 bottom/.test(src), `${path}：位置用 .fab-position`)
+    r.check(/class="fab-position press-grow flex size-14 items-center justify-center rounded-full"/.test(src) && !/bottom-20|right-5 bottom/.test(src), `${path}：位置用 .fab-position`)
+    // 按下時放大（2026-12-16，《03》§4.29）：底色寫在 main.css 的 .fab-position，不寫 inline——inline 會蓋過減少動態效果時的變深
+    r.check(/fab-position[^>]*:style="\{ color: 'var\(--on-accent\)', boxShadow: 'var\(--float-shadow\)' \}"/.test(src) && !/fab-position[^>]*background:/.test(src),
+      `${path}：浮動新增按鈕的底色不寫在 inline style（main.css 的 .fab-position）`)
   }
+  r.check(/\.fab-position \{\s*background: var\(--accent\);\s*--press-bg: var\(--accent-active\);\s*\}/.test(read('assets/css/main.css'))
+    && /\.press-grow:active:not\(:disabled\) \{\s*transform: scale\(1\.06\);/.test(read('assets/css/main.css')),
+    '浮動新增按鈕：--accent 底、按下放大 1.06 倍，減少動態效果時 --accent-active（《03》§4.29）')
   r.check(/\.fab-position \{\s*position: fixed;\s*z-index: 30;\s*right: var\(--fixed-right\);\s*bottom: var\(--fab-bottom\);/.test(read('assets/css/main.css')),
     '.fab-position：右緣對齊分頁列、下緣在分頁列之上')
   r.check(tokens.includes('--fab-bottom: calc(var(--tab-bar-top) + 12px);'), '按鈕離分頁列 12px')

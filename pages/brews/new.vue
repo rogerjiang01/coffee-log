@@ -244,11 +244,12 @@ async function onSubmit(payload: {
          會丟掉內容的動作才叫取消，這一頁沒有 -->
     <PageHeader :title="copiedFrom ? '再沖一次' : '新增紀錄'" :back="leaveTo" back-label="離開">
       <!-- 頁首右側的例外（《03》§3）：碼錶的膠囊。還沒開始是「開始沖煮」；開始之後是計時膠囊，點了展開碼錶。
-           **計時中這顆膠囊固定在畫面上**（.stopwatch-pill--fixed）：在頁首原本的位置，捲動表單時一直看得到；
-           頁首其他東西照舊跟著頁面捲（《03》§3「頁首的膠囊鈕」）。表單還在讀取時不放：按下去要能填回表單 -->
+           **兩顆都固定在畫面上**（.stopwatch-pill--fixed；「開始沖煮」2026-12-15 起也是）：在頁首原本的位置，
+           一進新增紀錄（含再沖一次）就在，捲動表單時一直看得到；頁首其他東西照舊跟著頁面捲（《03》§3「頁首的膠囊鈕」）。
+           表單還在讀取時不放：按下去要能填回表單 -->
       <template #end>
         <template v-if="ready">
-          <HeaderPill v-if="!stopwatch.state.value" icon="play" @click="stopwatch.start()">開始沖煮</HeaderPill>
+          <HeaderPill v-if="!stopwatch.state.value" icon="play" class="stopwatch-pill--fixed" @click="stopwatch.start()">開始沖煮</HeaderPill>
           <HeaderPill
             v-else
             variant="timer"
@@ -294,8 +295,8 @@ async function onSubmit(payload: {
 </template>
 
 <style scoped>
-/* 計時中的膠囊：固定在頁首原本的位置（頁首離頂端是安全區 + 40px，右緣對齊內容欄），捲動時不跟著走。
-   不在計時就回到頁首裡、跟著頁面捲 */
+/* 碼錶的膠囊（「開始沖煮」與計時膠囊）：固定在頁首原本的位置（頁首離頂端是安全區 + 40px，右緣對齊內容欄），
+   捲動時不跟著走。2026-12-15 起「開始沖煮」也固定（原本只有計時中的膠囊） */
 .stopwatch-pill--fixed {
   position: fixed;
   z-index: 20;

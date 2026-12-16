@@ -3,6 +3,9 @@
 //
 // 三種外觀：filled（主要動作）、outline（次要）、text（文字按鈕）。
 // tone="danger" 是 Figma 沒有畫的：確認刪除（filled）與頁面上的刪除（text）沿用同一個結構，只換顏色。
+// 確認對話框的危險確認鈕（danger 的 filled）是 16px Medium（2026-12-15，Figma 確認對話框 A 3816:3166）；其他按鈕照舊 400。
+// tone="neutral"（2026-12-15）：中性色的 outline，--border-strong 外框、--text-muted 字。**只用在確認對話框（ConfirmDialog）的「取消」**
+// （Figma 確認對話框 A）：取消不是主要動作，不該和右邊的危險確認鈕搶顏色。
 //
 // busy（Figma 的 sending）**不照 Figma 換成 green-400 底**：那上面的白字只有 3.78:1，
 // 而《03》§2.1 明寫 green-400 不可配白字。底色維持不變、按鈕停用，
@@ -17,7 +20,7 @@
 
 const props = withDefaults(defineProps<{
   variant?: 'filled' | 'outline' | 'text'
-  tone?: 'accent' | 'danger'
+  tone?: 'accent' | 'danger' | 'neutral'
   type?: 'button' | 'submit'
   /** 進行中：停用，外觀不變 */
   busy?: boolean
@@ -30,7 +33,7 @@ const props = withDefaults(defineProps<{
 const classes = computed(() => [
   'app-button',
   `app-button--${props.variant}`,
-  props.tone === 'danger' ? 'app-button--danger' : '',
+  props.tone === 'accent' ? '' : `app-button--${props.tone}`,
   props.block ? 'w-full' : '',
   props.block && props.variant !== 'text' ? 'app-button--block' : '',
 ])
@@ -68,15 +71,14 @@ const classes = computed(() => [
   line-height: var(--text-heading-s--line-height);
   font-weight: 400;
   text-align: center;
-  transition: background var(--motion-duration) var(--motion-ease);
+  transition-property: background-color, border-color, color;
+  transition-duration: var(--motion-duration);
+  transition-timing-function: var(--motion-ease);
 }
 
 .app-button--filled {
   background: var(--accent);
   color: var(--on-accent);
-}
-.app-button--filled:active:not(:disabled) {
-  background: var(--accent-active);
 }
 .app-button--outline {
   border-color: var(--accent);
@@ -89,6 +91,14 @@ const classes = computed(() => [
 .app-button--danger.app-button--filled {
   background: var(--danger);
   color: var(--on-danger);
+  /* 確認對話框的危險確認鈕：16px Medium（Noto Sans TC Medium，《03》§2.4 的 500 一律換字體） */
+  font-weight: 500;
+  font-family: var(--font-body-medium);
+}
+/* 中性色的 outline：只用在確認對話框的「取消」 */
+.app-button--neutral.app-button--outline {
+  border-color: var(--border-strong);
+  color: var(--text-muted);
 }
 .app-button--danger.app-button--outline {
   border-color: var(--danger);
@@ -96,6 +106,38 @@ const classes = computed(() => [
 }
 .app-button--danger.app-button--text {
   color: var(--danger);
+}
+
+/* 按下狀態（2026-12-15，《03》§4.29）：同色系深一階，不換色相。實心是底變深；外框與文字按鈕是字和框變深。
+   原本只有實心有，而且一律換成 --accent-active：紅色的確認鈕按下會變綠。
+   :active 在 iOS 要頁面上有 touchstart 的監聽才會套用（plugins/active-state.client.ts）。
+   iOS 的點按高亮（半透明灰框）拿掉：有自己的按下狀態，兩個疊在一起只會髒 */
+.app-button {
+  -webkit-tap-highlight-color: transparent;
+}
+.app-button--filled:active:not(:disabled) {
+  background: var(--accent-active);
+}
+.app-button--outline:active:not(:disabled) {
+  border-color: var(--accent-active);
+  color: var(--accent-text-active);
+}
+.app-button--text:active:not(:disabled) {
+  color: var(--accent-text-active);
+}
+.app-button--danger.app-button--filled:active:not(:disabled) {
+  background: var(--danger-active);
+}
+.app-button--danger.app-button--outline:active:not(:disabled) {
+  border-color: var(--danger-active);
+  color: var(--danger-active);
+}
+.app-button--danger.app-button--text:active:not(:disabled) {
+  color: var(--danger-active);
+}
+.app-button--neutral.app-button--outline:active:not(:disabled) {
+  border-color: var(--border-strong-active);
+  color: var(--text-muted-active);
 }
 
 /* 滿寬的實心與外框按鈕：和沒有膠囊的表單列同高（--sheet-row-h，56px）、圓角是高度的一半（28px），

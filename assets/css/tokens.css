@@ -109,6 +109,12 @@
     --accent: var(--green-500);
     --accent-hover: var(--green-400);
     --accent-active: var(--green-600);
+    /* 按下狀態（2026-12-15，《03》§4.29）：同色系深一階，不換色相。外框與文字按鈕的字、框用這幾個；實心的底用 --accent-active、--danger-active。
+       對比（--bg／--surface 上）：--accent-text-active 7.61／7.73、--text-muted-active 7.31／7.43、
+       --danger-active 12.47（字）、--on-danger 在它上面 12.77；--border-strong-active 在 --surface 上 3.47（框，§7 的 3:1） */
+    --accent-text-active: var(--green-600);
+    --text-muted-active: var(--stone-700);
+    --border-strong-active: var(--stone-500);
     --accent-soft: var(--green-400); /* 圖示、次要狀態 */
     --accent-wash: var(--green-50); /* 選取項目底色 */
     --on-accent: var(--white); /* 疊在 --accent 上的文字，5.74:1 */
@@ -172,6 +178,7 @@
     /* 狀態 */
     --favorite: var(--coral-500); /* 愛心 */
     --danger: var(--coral-700); /* 刪除、錯誤 */
+    --danger-active: var(--coral-800); /* 按下狀態（2026-12-15）：危險按鈕的底、外框與文字按鈕的字 */
     /* 錯誤的圖示（circle-alert）。預設和 --danger 一樣；綠底模式另外指定（圖示只需要 3:1，2026-11-23） */
     --danger-icon: var(--danger);
     --on-danger: var(--white); /* 疊在 --danger 上的文字，9.43:1 */
@@ -455,6 +462,13 @@
     /* 有起點也有終點的位移（登入頁的開場：漸層升上來、logo 移到上方，《03》§6.1）。
        --motion-ease 是回應操作用的：一開始就很快、尾巴拖長；整段位移要慢慢起步、慢慢停穩，用這一條（2026-11-26） */
     --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    /* 整個畫面大小的浮層打開與收起（碼錶，2026-12-16，《03》§6、§4.28）：短距離位移（40px）＋淡入淡出，不從螢幕底滑上來——
+       Safari 的網頁最多每秒約 60 格，整個畫面高度的位移每一格跳得很大，看得到一格一格（2026-12-16 實機確認）。
+       打開 250ms、--motion-ease（快進、慢停）；收起 200ms、--motion-ease-in（慢起、快離）。
+       2026-12-15 是 translateY(100%) 的滑入滑出、兩個方向都是 300ms */
+    --motion-duration-sheet: 250ms;
+    --motion-duration-sheet-out: 200ms;
+    --motion-ease-in: cubic-bezier(0.3, 0, 0.8, 0.15);
 }
 
 /* ══ Tailwind 內建主題沒有的名字 ═══════════════════════════
@@ -548,6 +562,11 @@
     --accent: var(--sand-50);
     --accent-hover: var(--stone-100);
     --accent-active: var(--sand-100);
+    /* 按下狀態：同樣往色階下一階。--accent-text-active（sand-200）在 --bg 上 3.88:1、--surface 上 5.26:1——
+       --bg 上低於 4.5:1，和 hover 落在 green-400 同一個理由：按著的那一下是過渡狀態，不會停在那裡讀字（綠底只有登入、註冊的文字按鈕） */
+    --accent-text-active: var(--sand-200);
+    --text-muted-active: var(--stone-200);
+    --border-strong-active: var(--stone-300);
     --accent-soft: var(--sand-100);
     --accent-wash: var(--green-700);
     --on-accent: var(--green-800);
@@ -558,6 +577,7 @@
 
     --favorite: var(--coral-50);
     --danger: var(--coral-50);
+    --danger-active: var(--coral-100);
     --on-danger: var(--coral-900);
     /* 錯誤的圖示（2026-11-23）：文字維持 coral-50，圖示用 coral-200，由圖示表達「錯誤」。
        green-600（卡片）上 4.62:1、green-500（頁面）上 3.40:1，都過非文字元素的 3:1 */

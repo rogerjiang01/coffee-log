@@ -17,6 +17,7 @@ const suites = [
   ['unit/brew-diff.test.ts', '差異計算'],
   ['unit/value-slash.test.ts', '畫面上的斜線（比較區的輸出格式）'],
   ['unit/name-break.test.ts', '名稱的斷行'],
+  ['unit/clause-break.test.ts', '對話框內文的斷行'],
   ['unit/compare-feedback.test.ts', '比較對象與回饋句'],
   ['unit/weekly-goal.test.ts', '每週記錄目標與總覽卡片'],
   ['unit/summary.test.ts', '結算頁的第一筆紀錄與第一杯'],

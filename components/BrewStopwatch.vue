@@ -7,7 +7,12 @@
 //
 // 準備（2026-12-15）：按「開始沖煮」只打開碼錶、不計時。和計時中同一個版面，只留
 //   收起、總時間 0:00、第一段的名稱、大按鈕（水滴「開始注水」，下面一行「點一下開始計時」）。
-//   沒有狀態膠囊、這個狀態的秒數、「結束沖煮」、「復原上一動作」。按大按鈕的那一刻是 0:00、注水中
+//   沒有狀態膠囊、這個狀態的秒數、「復原上一動作」；「結束沖煮」在原位、停用。
+// 倒數（2026-12-15）：準備狀態按大按鈕先倒數 3、2、1，倒數結束的那一刻是 0:00、注水中。
+//   畫面照 Figma「碼錶草稿 v2－2 沖煮中（倒數）」3825:3148：上排（收起、停用的「結束沖煮」）和大按鈕之間只有一個大數字，
+//   128px Bold、--text，水平置中、垂直放在那一段空間的正中間。不顯示「總時間」、段名、狀態膠囊、「復原上一動作」（都不佔位）。
+//   大按鈕是「停止倒數」，按了回到準備。每個數字出現後停一下、在這一秒的後段淡出，下一個數字接著出現（減少動態效果時直接換）。
+//   倒數結束、到 0:00 時回到計時中的版面。不發聲、不震動
 // 計時中，由上到下：
 //   上排      左「收起」（chevron-down，頁首的圓鈕）；右「結束沖煮」（HeaderPill）
 //   總時間    開始到現在
@@ -20,7 +25,7 @@
 // **沒有暫停**（2026-12-15，《02》）：停水就是注水的暫停，碼錶記的是這一杯實際經過的時間。
 //
 // **大按鈕是 --accent，不照 Figma 的 accent-soft**（green-400）：上面的 13px 白字在 green-400 上只有 3.78:1，
-// 《03》§2.1 寫明 green-400 不可配白字、§7 要 4.5:1。按下時 --accent-active。
+// 《03》§2.1 寫明 green-400 不可配白字、§7 要 4.5:1。按下時 --accent-active（《03》§4.29，同色系深一階）。
 // 字級下限（《03》§2.4，浮層 14px）：大按鈕下面那一行「點一下切換注水和停水」是 14px，不照 Figma 的 13px。
 // 大字（總時間 88px、目前這段 56px）與大按鈕的高度依視窗高度縮放：320×568 也放得下，844 高時是 Figma 的數值。
 
@@ -34,6 +39,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 填入紀錄：總時間與每一段 */
   fill: [result: { total: number, laps: StopwatchLap[] }]
+  /** 收起之後動畫結束、<dialog> 關上了：父層可以把它拿掉 */
+  closed: []
 }>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -42,22 +49,71 @@ const list = ref<HTMLElement | null>(null)
 // 返回鍵與返回手勢：收起（《03》§3「浮層與返回鍵」）。準備狀態收起是關掉碼錶（useBrewStopwatch）
 useOverlayHistory(() => props.open, () => props.stopwatch.collapse())
 
+// 打開：從下方 40px 往上移到定位、同時淡入；收起：往下 40px、同時淡出（2026-12-16，《03》§6、§4.28）。
+// 打開 --motion-duration-sheet（250ms）、--motion-ease（快進、慢停）；收起 --motion-duration-sheet-out（200ms）、--motion-ease-in（慢起、快離）。
+// 不做整個畫面高度的位移：Safari 的網頁最多每秒約 60 格，長距離的位移每一格跳得很大，看得到一格一格（2026-12-16 實機確認）。
+// 減少動態效果時不動，直接出現與消失。
+// **收起時 <dialog> 等動畫結束才 close()**：history 那一筆在收起的當下就退掉（useOverlayHistory 跟著 open，flush: 'sync'），
+// 畫面只是晚 200ms 消失。收起的途中又打開（再點一次頁首的膠囊）：停掉收起的動畫、不 close，留在原位
+let closing: Animation | null = null
+
+function slide(el: HTMLElement, direction: 'in' | 'out'): Animation | null {
+  if (typeof el.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
+  const root = getComputedStyle(document.documentElement)
+  // 建置之後 250ms 可能被壓成 .25s：照單位換成毫秒
+  const raw = root.getPropertyValue(direction === 'in' ? '--motion-duration-sheet' : '--motion-duration-sheet-out').trim()
+  const duration = (raw.endsWith('ms') ? Number.parseFloat(raw) : Number.parseFloat(raw) * 1000) || (direction === 'in' ? 250 : 200)
+  const easing = root.getPropertyValue(direction === 'in' ? '--motion-ease' : '--motion-ease-in').trim() || (direction === 'in' ? 'ease-out' : 'ease-in')
+  const frames = [{ transform: 'translateY(40px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }]
+  return el.animate(direction === 'in' ? frames : frames.reverse(), { duration, easing, fill: direction === 'out' ? 'forwards' : 'none' })
+}
+
 watch(() => props.open, (open) => {
-  nextTick(() => {
+  nextTick(async () => {
     const el = dialog.value
     if (!el) return
-    if (open && !el.open) {
+    if (open) {
+      if (closing) {
+        closing.cancel()
+        closing = null
+      }
+      if (el.open) return
       el.showModal()
       // showModal() 會聚焦第一個按鈕（收起），準備狀態一打開 ⌄ 就有焦點框。改放在 dialog 本身（不畫焦點框），
       // 和置中對話框把焦點放在標題同一個理由（《03》§4.8）；Tab 照樣從收起開始
       el.focus({ preventScroll: true })
+      slide(el, 'in')
+      return
     }
-    if (!open && el.open) el.close()
+    if (!el.open || closing) return
+    const animation = slide(el, 'out')
+    if (!animation) {
+      el.close()
+      emit('closed')
+      return
+    }
+    closing = animation
+    try {
+      await animation.finished
+    }
+    catch {
+      return // 被 cancel：收起途中又打開了
+    }
+    if (closing !== animation) return
+    closing = null
+    el.close()
+    animation.cancel() // 拿掉 fill: forwards 留下的位移，下次打開從頭滑
+    emit('closed')
   })
 }, { immediate: true })
 
 const reading = computed(() => props.stopwatch.reading.value)
 const ready = computed(() => props.stopwatch.ready.value)
+/** 倒數中的數字（3、2、1）；不在倒數是 null */
+const countdown = computed(() => props.stopwatch.countdown.value)
+const counting = computed(() => countdown.value !== null)
+/** 還沒開始計時：準備、倒數。「結束沖煮」停用 */
+const notStarted = computed(() => ready.value || counting.value)
 const ended = computed(() => props.stopwatch.state.value?.endedAt != null)
 /** 大按鈕按下去會切到注水：準備、停水中 */
 const toPour = computed(() => ready.value || reading.value?.phase === 'hold')
@@ -105,7 +161,7 @@ function fill() {
   >
     <div class="flex flex-col" :style="{ background: 'var(--bg)' }">
       <div
-        v-if="ready || (reading && !ended)"
+        v-if="notStarted || (reading && !ended)"
         class="stopwatch mx-auto flex min-h-0 w-full flex-1 flex-col"
         :style="{ maxWidth: 'var(--content-max)', paddingInline: 'var(--form-gutter)' }"
       >
@@ -119,10 +175,18 @@ function fill() {
               <path d="m6 9 6 6 6-6" />
             </svg>
           </button>
-          <!-- 準備狀態沒有「結束沖煮」：還沒開始 -->
-          <HeaderPill v-if="!ready" @click="stopwatch.end()">結束沖煮</HeaderPill>
+          <!-- 準備、倒數：「結束沖煮」在原位、停用（還沒開始計時，沒有東西可以結束） -->
+          <HeaderPill :disabled="notStarted" @click="stopwatch.end()">結束沖煮</HeaderPill>
         </div>
 
+        <!-- 倒數：只有一個大數字，放在上排和大按鈕之間的正中間（Figma 3825:3148）。key 跟著數字換，每個數字重新播一次淡出 -->
+        <div v-if="counting" class="stopwatch__countdown-area flex min-h-0 flex-1 items-center justify-center">
+          <p class="stopwatch__countdown-value" role="timer" aria-live="assertive">
+            <span :key="countdown!" class="stopwatch__countdown">{{ countdown }}</span>
+          </p>
+        </div>
+
+        <template v-else>
         <div class="stopwatch__total shrink-0">
           <p class="text-heading-s text-muted">總時間</p>
           <p class="stopwatch__total-value">{{ clock(reading?.total ?? 0) }}</p>
@@ -132,7 +196,8 @@ function fill() {
           <div class="flex items-center" :style="{ gap: '10px' }">
             <p class="text-heading-l font-medium">{{ label(current) }}</p>
             <p v-if="reading" class="stopwatch__status" aria-live="polite">
-              <!-- 注水中：Figma 的水滴（3389:1355，不是 Lucide）20px；停水中：Lucide pause 16px，實心 -->
+              <!-- 圖示的框一律 20×20（2026-12-15）。注水中：Figma 的水滴（3389:1355，不是 Lucide）；停水中：Lucide pause，實心。
+                   圖形在框裡的比例照各自的圖示（viewBox 不改），不拉伸 -->
               <svg
                 v-if="reading.phase === 'pour'"
                 width="20" height="20" viewBox="-3 -1 16 16" aria-hidden="true" fill="currentColor"
@@ -141,7 +206,7 @@ function fill() {
               </svg>
               <svg
                 v-else
-                width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"
+                width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"
                 fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
               >
                 <rect x="14" y="3" width="5" height="18" rx="1" />
@@ -160,9 +225,10 @@ function fill() {
             <span>{{ lapText(lap, false) }}</span>
           </div>
         </div>
+        </template>
 
         <div class="shrink-0">
-          <button v-if="!ready" type="button" class="stopwatch__undo" :disabled="!undoable" @click="stopwatch.undo()">
+          <button v-if="reading" type="button" class="stopwatch__undo" :disabled="!undoable" @click="stopwatch.undo()">
             <!-- Lucide undo-2，20px、實際 1.5px -->
             <svg
               width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"
@@ -174,9 +240,11 @@ function fill() {
             復原上一動作
           </button>
           <button type="button" class="stopwatch__toggle" @click="stopwatch.press()">
-            <!-- 注水中：Lucide pause 36px；準備、停水中：Figma 的水滴 36px。兩個都是實心 -->
+            <!-- 注水中：Lucide pause 36px；準備、停水中：Figma 的水滴 36px。兩個都是實心。
+                 倒數中沒有圖示（「停止倒數」沒有對應的圖示，§3 的圖示是封閉清單），位置留著、按鈕不跳 -->
+            <span v-if="counting" class="block" :style="{ width: '36px', height: '36px' }" aria-hidden="true" />
             <svg
-              v-if="!toPour"
+              v-else-if="!toPour"
               width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"
               fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
             >
@@ -189,8 +257,8 @@ function fill() {
             >
               <path fill-rule="evenodd" clip-rule="evenodd" :d="WATER_DROP" />
             </svg>
-            <span class="stopwatch__toggle-label">{{ toPour ? '開始注水' : '開始停水' }}</span>
-            <span class="text-body-m">{{ ready ? '點一下開始計時' : '點一下切換注水和停水' }}</span>
+            <span class="stopwatch__toggle-label">{{ counting ? '停止倒數' : toPour ? '開始注水' : '開始停水' }}</span>
+            <span class="text-body-m">{{ counting ? '倒數結束後開始計時' : ready ? '點一下開始計時' : '點一下切換注水和停水' }}</span>
           </button>
         </div>
       </div>
@@ -234,7 +302,7 @@ function fill() {
       <ConfirmDialog
         :open="confirmRestart"
         title="重新計時"
-        body="重新計時後無法復原。這次量的時間不會保留。"
+        body="重新計時後無法復原，本次的計時紀錄不會保留。"
         confirm-label="重新計時"
         @cancel="confirmRestart = false"
         @confirm="restart"
@@ -280,6 +348,37 @@ const WATER_DROP = 'M 4.631 0.128 C 4.851 -0.043 5.149 -0.043 5.369 0.128 L 5 0.
   line-height: 1.14;
   font-weight: 700;
 }
+/* 倒數的數字（Figma 3825:3148）：128px、Taipei Sans TC Beta Bold（700 就是台北黑體的 Bold，--font-body）、--text。
+   行高 96px 照 Figma 的文字框。上排和大按鈕之間的空間由 .stopwatch__countdown-area（flex-1）撐開，數字在裡面置中 */
+.stopwatch__countdown-value {
+  font-size: 128px;
+  line-height: 96px;
+  font-weight: 700;
+  color: var(--text);
+}
+/* 每一秒：出現（不淡入）→ 停到這一秒的 50% → 淡出到 90% → 留白，下一個數字接著出現。1000ms 一輪、--motion-ease-in（慢起、快離），
+   forwards：下一個數字晚一點出來（計時器 100ms 一次）時停在透明，不會再閃回來。減少動態效果時不淡出，直接換數字 */
+.stopwatch__countdown {
+  display: inline-block;
+  animation: stopwatch-countdown 1000ms linear forwards;
+}
+@keyframes stopwatch-countdown {
+  0%,
+  50% {
+    opacity: 1;
+    /* --motion-ease-in 的值（keyframes 裡不用 var()：舊版 WebKit 不吃） */
+    animation-timing-function: cubic-bezier(0.3, 0, 0.8, 0.15);
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stopwatch__countdown {
+    animation: none;
+  }
+}
 /* 狀態膠囊：疊在 --accent-wash 上的字與圖示用 --on-accent-wash（Figma 寫 accent/text，對比不夠，《03》§2.2） */
 .stopwatch__status {
   display: inline-flex;
@@ -314,10 +413,15 @@ const WATER_DROP = 'M 4.631 0.128 C 4.851 -0.043 5.149 -0.043 5.369 0.128 L 5 0.
   gap: 6px;
   min-height: var(--touch-min);
   color: var(--text-muted);
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--motion-duration) var(--motion-ease);
   font-size: var(--text-body-m);
   line-height: var(--text-body-m--line-height);
   font-weight: 500;
   font-family: var(--font-body-medium);
+}
+.stopwatch__undo:active:not(:disabled) {
+  color: var(--text-muted-active);
 }
 .stopwatch__undo:disabled {
   color: var(--text-placeholder);
@@ -334,6 +438,8 @@ const WATER_DROP = 'M 4.631 0.128 C 4.851 -0.043 5.149 -0.043 5.369 0.128 L 5 0.
   background: var(--accent);
   color: var(--on-accent);
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--motion-duration) var(--motion-ease);
 }
 .stopwatch__toggle:active {
   background: var(--accent-active);
