@@ -23,7 +23,7 @@
 
 import type { Component } from 'vue'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   title?: string
   /** 標題列右端的 ›。只在整張卡片可點、而且規格指定要放的時候用（《03》§1） */
   arrow?: boolean
@@ -31,6 +31,9 @@ withDefaults(defineProps<{
   as?: string | Component
   borderInside?: boolean
 }>(), { radius: 'md', as: 'div', borderInside: false })
+
+// 整張可以點（連結或按鈕）：按下時底色變深一階（《03》§4.29，data-press 的說明在 utils/pressState.ts）
+const pressable = computed(() => typeof props.as !== 'string' || props.as === 'a' || props.as === 'button')
 </script>
 
 <template>
@@ -38,9 +41,9 @@ withDefaults(defineProps<{
     :is="as"
     class="app-card"
     :class="[`app-card--${radius}`, borderInside ? '' : 'border']"
+    :data-press="pressable ? 'card' : undefined"
     :style="{
       borderColor: 'var(--card-border, var(--border))',
-      background: 'var(--surface)',
       boxShadow: borderInside ? 'inset 0 0 0 1px var(--card-border, var(--border)), var(--shadow-light)' : 'var(--shadow-light)',
     }"
   >
@@ -61,6 +64,10 @@ withDefaults(defineProps<{
 </template>
 
 <style scoped>
+/* 底色寫在這裡、不寫在 style 屬性：按下時的變深（main.css「按下效果」）要蓋得過它 */
+.app-card {
+  background: var(--surface);
+}
 .app-card--ml {
   border-radius: var(--radius-card-ml);
   corner-shape: var(--corner-card-ml);

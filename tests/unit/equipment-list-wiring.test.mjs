@@ -25,7 +25,7 @@ export default function run() {
     '每一列是通往 /equipment/:id/edit 的連結，無障礙名稱由 equipmentRowLabel 組')
   r.check(!/>\s*編輯\s*</.test(tpl), '畫面上沒有「編輯」兩個字')
   const row = read('components/TwoLineRow.vue')
-  r.check(/<li class="two-line-row">/.test(row) && /<component\s+:is="to \? NuxtLink : 'div'" :to="to" class="two-line-row__body card-pad-x"\s+:class="\{ 'two-line-row__body--thumb': !!\$slots\.start \}" v-bind="\$attrs"\s*>/.test(row)
+  r.check(/<li class="two-line-row">/.test(row) && /<component\s+:is="to \? NuxtLink : 'div'" :to="to" :data-press="to \? 'row' : undefined" class="two-line-row__body card-pad-x"\s+:class="\{ 'two-line-row__body--thumb': !!\$slots\.start \}" v-bind="\$attrs"\s*>/.test(row)
     && /defineOptions\(\{ inheritAttrs: false \}\)/.test(row),
     'TwoLineRow：<li> 裡整列是連結，aria-label 落在連結上')
   r.check(/padding-block: var\(--sheet-pad-two-line\);/.test(row) && /--sheet-pad-two-line: 14px;/.test(read('assets/css/tokens.css')),

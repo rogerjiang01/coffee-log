@@ -138,6 +138,7 @@ const optionStyle = { minHeight: 'var(--touch-min)' }
           :aria-expanded="open"
           :disabled="loading"
           class="sheet-trigger"
+          data-press="row"
           @click="toggle"
         >
           <SheetPill :empty="!selected" :active="open">{{ selected?.name_zh ?? '選填' }}</SheetPill>

@@ -46,6 +46,7 @@ const hasSteps = computed(() => props.steps.some(step => step.cumulativeWater !=
       v-if="!readonly"
       type="button"
       class="card-pad-x sheet-row w-full text-left"
+      data-press="row"
       :class="{ 'summary-action--below-steps': hasSteps }"
       :style="{ color: 'var(--accent-text)' }"
       @click="emit('open')"
