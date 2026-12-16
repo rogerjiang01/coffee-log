@@ -137,7 +137,7 @@
 
         <!-- 列表頁的新增入口一律是右下角浮動按鈕（§3 導覽），而且都導向新增頁——
              這裡原本是 href="#" 加頁內表單，外觀相同、行為不同。陰影是懸浮按鈕的 --float-shadow（2026-11-27） -->
-        <NuxtLink to="/equipment/new" aria-label="新增器材" class="fab-position flex size-14 items-center justify-center rounded-full" :style="{ background: 'var(--accent)', color: 'var(--on-accent)', boxShadow: 'var(--float-shadow)' }">
+        <NuxtLink to="/equipment/new" aria-label="新增器材" class="fab-position press-grow flex size-14 items-center justify-center rounded-full" :style="{ color: 'var(--on-accent)', boxShadow: 'var(--float-shadow)' }">
             <svg
                 width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"
                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"

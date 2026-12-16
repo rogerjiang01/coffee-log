@@ -39,7 +39,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 填入紀錄：總時間與每一段 */
   fill: [result: { total: number, laps: StopwatchLap[] }]
-  /** 收起之後滑出結束、<dialog> 關上了：父層可以把它拿掉 */
+  /** 收起之後動畫結束、<dialog> 關上了：父層可以把它拿掉 */
   closed: []
 }>()
 
@@ -49,20 +49,22 @@ const list = ref<HTMLElement | null>(null)
 // 返回鍵與返回手勢：收起（《03》§3「浮層與返回鍵」）。準備狀態收起是關掉碼錶（useBrewStopwatch）
 useOverlayHistory(() => props.open, () => props.stopwatch.collapse())
 
-// 打開從下方滑入、收起往下滑出（2026-12-15，《03》§6、§4.28）：--motion-duration-sheet（300ms）；
-// 滑入 --motion-ease（快進、慢停），滑出 --motion-ease-in（慢起、快離）。減少動態效果時不滑，直接出現與消失。
-// **收起時 <dialog> 等滑出結束才 close()**：history 那一筆在收起的當下就退掉（useOverlayHistory 跟著 open，flush: 'sync'），
-// 畫面只是晚 300ms 消失。滑出的途中又打開（再點一次頁首的膠囊）：停掉滑出、不 close，留在原位
+// 打開：從下方 40px 往上移到定位、同時淡入；收起：往下 40px、同時淡出（2026-12-16，《03》§6、§4.28）。
+// 打開 --motion-duration-sheet（250ms）、--motion-ease（快進、慢停）；收起 --motion-duration-sheet-out（200ms）、--motion-ease-in（慢起、快離）。
+// 不做整個畫面高度的位移：Safari 的網頁最多每秒約 60 格，長距離的位移每一格跳得很大，看得到一格一格（2026-12-16 實機確認）。
+// 減少動態效果時不動，直接出現與消失。
+// **收起時 <dialog> 等動畫結束才 close()**：history 那一筆在收起的當下就退掉（useOverlayHistory 跟著 open，flush: 'sync'），
+// 畫面只是晚 200ms 消失。收起的途中又打開（再點一次頁首的膠囊）：停掉收起的動畫、不 close，留在原位
 let closing: Animation | null = null
 
 function slide(el: HTMLElement, direction: 'in' | 'out'): Animation | null {
   if (typeof el.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
   const root = getComputedStyle(document.documentElement)
-  // 建置之後 300ms 可能被壓成 .3s：照單位換成毫秒
-  const raw = root.getPropertyValue('--motion-duration-sheet').trim()
-  const duration = (raw.endsWith('ms') ? Number.parseFloat(raw) : Number.parseFloat(raw) * 1000) || 300
+  // 建置之後 250ms 可能被壓成 .25s：照單位換成毫秒
+  const raw = root.getPropertyValue(direction === 'in' ? '--motion-duration-sheet' : '--motion-duration-sheet-out').trim()
+  const duration = (raw.endsWith('ms') ? Number.parseFloat(raw) : Number.parseFloat(raw) * 1000) || (direction === 'in' ? 250 : 200)
   const easing = root.getPropertyValue(direction === 'in' ? '--motion-ease' : '--motion-ease-in').trim() || (direction === 'in' ? 'ease-out' : 'ease-in')
-  const frames = [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }]
+  const frames = [{ transform: 'translateY(40px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }]
   return el.animate(direction === 'in' ? frames : frames.reverse(), { duration, easing, fill: direction === 'out' ? 'forwards' : 'none' })
 }
 
@@ -95,7 +97,7 @@ watch(() => props.open, (open) => {
       await animation.finished
     }
     catch {
-      return // 被 cancel：滑出途中又打開了
+      return // 被 cancel：收起途中又打開了
     }
     if (closing !== animation) return
     closing = null

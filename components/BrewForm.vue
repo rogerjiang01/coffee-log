@@ -449,7 +449,7 @@ const draft = draftStorageKey
 // 停水時長、注水秒數用碼錶的，最後一段的停水時長照舊是 null。沖煮時間是按「結束沖煮」的時間。
 // 「記錄停水時長」關著就打開（偏好，寫進 profiles）：填進去的停水時長要看得到。
 // 不經過 writeBack：沖煮時間與分段都不是手法模板的觸發條件，填進去之後照常寫入暫存
-/** 碼錶畫面在 DOM 裡：展開時放進來，滑出結束（BrewStopwatch 的 closed）才拿掉 */
+/** 碼錶畫面在 DOM 裡：展開時放進來，收起的動畫結束（BrewStopwatch 的 closed）才拿掉 */
 const stopwatchShown = ref(false)
 watch(() => props.stopwatch?.expanded.value, (expanded) => {
   if (expanded) stopwatchShown.value = true
@@ -720,7 +720,7 @@ defineExpose({ clearDraft: () => {
     />
 
     <!-- 碼錶畫面（新增頁才有）。收起後不在 DOM 裡，碼錶照樣在走（狀態在 useBrewStopwatch）。
-         收起時等它滑出結束（closed）才拿掉，否則滑出的動畫還沒開始就被卸載（2026-12-15） -->
+         收起時等收起的動畫結束（closed）才拿掉，否則動畫還沒開始就被卸載（2026-12-15） -->
     <BrewStopwatch
       v-if="stopwatch && stopwatchShown"
       :open="stopwatch.expanded.value"

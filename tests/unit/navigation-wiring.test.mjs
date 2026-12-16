@@ -173,8 +173,14 @@ export default function run() {
   r.section('浮動新增按鈕在分頁列上方（2026-11-25）')
   for (const path of ['pages/index.vue', 'pages/brews/index.vue', 'pages/beans/index.vue', 'pages/equipment/index.vue']) {
     const src = read(path)
-    r.check(/class="fab-position flex size-14 items-center justify-center rounded-full"/.test(src) && !/bottom-20|right-5 bottom/.test(src), `${path}：位置用 .fab-position`)
+    r.check(/class="fab-position press-grow flex size-14 items-center justify-center rounded-full"/.test(src) && !/bottom-20|right-5 bottom/.test(src), `${path}：位置用 .fab-position`)
+    // 按下時放大（2026-12-16，《03》§4.29）：底色寫在 main.css 的 .fab-position，不寫 inline——inline 會蓋過減少動態效果時的變深
+    r.check(/fab-position[^>]*:style="\{ color: 'var\(--on-accent\)', boxShadow: 'var\(--float-shadow\)' \}"/.test(src) && !/fab-position[^>]*background:/.test(src),
+      `${path}：浮動新增按鈕的底色不寫在 inline style（main.css 的 .fab-position）`)
   }
+  r.check(/\.fab-position \{\s*background: var\(--accent\);\s*--press-bg: var\(--accent-active\);\s*\}/.test(read('assets/css/main.css'))
+    && /\.press-grow:active:not\(:disabled\) \{\s*transform: scale\(1\.06\);/.test(read('assets/css/main.css')),
+    '浮動新增按鈕：--accent 底、按下放大 1.06 倍，減少動態效果時 --accent-active（《03》§4.29）')
   r.check(/\.fab-position \{\s*position: fixed;\s*z-index: 30;\s*right: var\(--fixed-right\);\s*bottom: var\(--fab-bottom\);/.test(read('assets/css/main.css')),
     '.fab-position：右緣對齊分頁列、下緣在分頁列之上')
   r.check(tokens.includes('--fab-bottom: calc(var(--tab-bar-top) + 12px);'), '按鈕離分頁列 12px')

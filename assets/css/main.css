@@ -320,7 +320,7 @@
   }
 
   /* 瀏覽型右下角的浮動新增按鈕（《03》§3）：分頁列之上 12px，右緣對齊分頁列的右緣（內容欄）。
-     四個列表頁共用這個位置；按鈕本身（56px 的正圓、--accent 底）留在各頁 */
+     四個列表頁共用這個位置；按鈕本身（56px 的正圓、字色、陰影）留在各頁。底色與按下狀態在下面的 .press-grow 那一段 */
   .fab-position {
     position: fixed;
     z-index: 30;
@@ -345,7 +345,7 @@
      圓的外緣對齊頁面內距，不用負邊距。正圓不套 corner-shape（§2.3）。
      不在這一套裡的：結算頁與分段子頁的「完成」（--accent 實心，DoneButton）、總覽的人頭佔位（自己就是那個圓）、
      分頁列、浮動新增按鈕、列裡的小圖示 */
-  /* 按下狀態在下面（和 .header-press 同一組規則） */
+  /* 按下狀態在下面（和 .press-grow 同一組規則） */
   .header-icon-button {
     display: flex;
     flex-shrink: 0;
@@ -367,26 +367,28 @@
     backdrop-filter: blur(6px);
   }
 
-  /* 頁首按鈕的按下狀態（2026-12-15，《03》§4.29）：頁首的圓鈕（.header-icon-button：‹、⌄、分享）、「完成」（DoneButton）、
-     頁首的膠囊（HeaderPill：開始沖煮、結束沖煮、計時膠囊）。圓鈕直接吃這組規則，其他兩個加 class header-press。按著的時候放大到 1.06 倍，放開縮回，兩個方向都是 --motion-duration、--motion-ease（§6）。
+  /* 浮在頁面上的按鈕按下時放大（2026-12-15，《03》§4.29；2026-12-16 加入浮動新增按鈕，class 從 header-press 改名 press-grow：不只用在頁首）：
+     頁首的圓鈕（.header-icon-button：‹、⌄、分享）、「完成」（DoneButton）、
+     頁首的膠囊（HeaderPill：開始沖煮、結束沖煮、計時膠囊）、浮動新增按鈕（總覽、紀錄、豆子、器材分頁的 .fab-position）。
+     圓鈕直接吃這組規則，其他的加 class press-grow。按著的時候放大到 1.06 倍，放開縮回，兩個方向都是 --motion-duration、--motion-ease（§6）。
      放大不改顏色：這幾顆浮在頁面上、有陰影，放大比變色更像「被按起來」。
-     減少動態效果時不放大，改成底色變深：圓鈕在這裡用 --press-bg（--surface-muted）；HeaderPill、DoneButton 的底色寫在元件的 scoped 樣式裡
-     （不在 layer，這裡的規則蓋不過），變深（--accent-active）也寫在元件裡。
+     減少動態效果時不放大，改成底色變深：圓鈕（--surface-muted）與浮動新增按鈕（--accent-active）在這裡用 --press-bg；
+     HeaderPill、DoneButton 的底色寫在元件的 scoped 樣式裡（不在 layer，這裡的規則蓋不過），變深（--accent-active）也寫在元件裡。
      iOS 的點按高亮拿掉（有自己的按下狀態）。:active 在 iOS 要有 touchstart 的監聽（plugins/active-state.client.ts） */
   .header-icon-button,
-  .header-press {
+  .press-grow {
     -webkit-tap-highlight-color: transparent;
     transition-property: transform, background-color;
     transition-duration: var(--motion-duration);
     transition-timing-function: var(--motion-ease);
   }
   .header-icon-button:active:not(:disabled),
-  .header-press:active:not(:disabled) {
+  .press-grow:active:not(:disabled) {
     transform: scale(1.06);
   }
   @media (prefers-reduced-motion: reduce) {
     .header-icon-button:active:not(:disabled),
-    .header-press:active:not(:disabled) {
+    .press-grow:active:not(:disabled) {
       transform: none;
       background: var(--press-bg);
     }
@@ -396,6 +398,12 @@
   }
   .header-icon-button--on-media {
     --press-bg: color-mix(in srgb, var(--surface-muted) 78%, transparent);
+  }
+  /* 浮動新增按鈕的底色寫在這裡、不寫在各頁的 inline style（2026-12-16）：inline 會蓋過上面減少動態效果時的變深。
+     四個分頁同一個值，寫一次 */
+  .fab-position {
+    background: var(--accent);
+    --press-bg: var(--accent-active);
   }
 
   /* 卡片的左右內距：列、收合區的標題列、強度的每一列共用 */
@@ -630,7 +638,7 @@
      全部跳過，最後捲的是頁面本身。iOS Safari 因此捲動底下的表單、網址列跟著縮放，視窗高度一變（dvh），浮層的版面跟著上下跳。
      內層那條 overscroll-behavior: contain 擋不到：它只在那個容器真的能捲、捲到底的時候才有作用。
      做法：有開著的 modal 時，頁面（html）不能捲、也不回彈；浮層內容真的超出時照樣在浮層裡捲（上面那條）。
-     overflow: hidden 不會改變頁面的捲動位置，關掉之後停在原處。碼錶滑出的期間 dialog 還開著，鎖到滑出結束 */
+     overflow: hidden 不會改變頁面的捲動位置，關掉之後停在原處。碼錶收起的動畫期間 dialog 還開著，鎖到動畫結束 */
   html:has(dialog:modal) {
     overflow: hidden;
     overscroll-behavior: none;
