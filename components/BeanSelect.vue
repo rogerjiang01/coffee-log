@@ -264,6 +264,7 @@ async function create() {
         :aria-expanded="open"
         :disabled="loading"
         class="sheet-trigger"
+        data-press="row"
         @click="toggle"
       >
         <!-- 豆子是必填（《02》§0），不寫「選填」：那是選填欄位還沒選時的字，

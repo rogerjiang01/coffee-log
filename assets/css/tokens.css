@@ -143,6 +143,15 @@
     --text-placeholder: var(--stone-400);
     --icon-muted: var(--stone-500); /* 卡片標題列的 › 這類不是主要動作的圖示。--surface 上 3.47:1 */
     --surface-muted: var(--stone-100); /* 停用的輸入框、下拉的膠囊 */
+    /* 按下效果（2026-12-16，《03》§4.29）：卡片、可以點的列、選項膠囊按著的時候，底色往下一階，不換色相。
+       --surface-pressed        卡片與列（--surface 的下一階）、未選的選項膠囊。和 --surface-muted 同一個值，語意分開：
+                                這個是「按著」，那個是停用與膠囊。上面的字：--text 9.21:1、--icon-muted 3.00:1（› ，非文字 3:1）；
+                                --text-muted 4.35:1，低於 4.5:1——按著的那一下是過渡狀態，不會停在那裡讀字（和 --accent-text-active 同一個理由）
+       --surface-muted-pressed  列變深時列裡的膠囊（不然和列同色）。--text 7.28:1；下拉開著的強調色字（--accent-text）3.88:1，同上是過渡狀態
+       --accent-wash-pressed    已選的選項膠囊（--accent-wash 的下一階）。--on-accent-wash 6.77:1 */
+    --surface-pressed: var(--stone-100);
+    --surface-muted-pressed: var(--stone-200);
+    --accent-wash-pressed: var(--green-100);
     --control-inactive: var(--stone-200); /* 停用的按鈕、開關關閉的軌道、未選的強度圓點與星等（實心） */
     --control-thumb: var(--white); /* 開關的圓鈕 */
     --border: var(--stone-100); /* 分隔線、一般邊界。--surface 上 1.16:1 */
@@ -569,6 +578,10 @@
     --border-strong-active: var(--stone-300);
     --accent-soft: var(--sand-100);
     --accent-wash: var(--green-700);
+    /* 按下效果：同樣往色階下一階（深色底上是更深）。--text 在 --surface-pressed 上 10.14:1、--text-muted 8.68:1；
+       --on-accent-wash 在 --accent-wash-pressed 上 12.86:1。--surface-muted-pressed 不重新定義（--surface-muted 兩種模式相同，綠底沒有用到膠囊） */
+    --surface-pressed: var(--green-700);
+    --accent-wash-pressed: var(--green-800);
     --on-accent: var(--green-800);
     --on-accent-wash: var(--sand-50);
     --on-accent-wash-muted: var(--stone-100); /* green-700 上 8.68:1 */

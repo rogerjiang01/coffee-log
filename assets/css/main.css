@@ -754,3 +754,36 @@
     to { opacity: 1; }
   }
 }
+
+/* 按下效果：卡片、可以點的列、選項膠囊（2026-12-16，《03》§4.29）。
+   **不用 :active**：這些佔滿畫面，捲動時手指一定先碰到它們，iOS 一碰到就套用 :active，捲動列表會一路閃。
+   什麼時候加上 data-pressed 由 plugins/active-state.client.ts 決定（按住 90ms 才變深、開始捲動就取消、快速點一下放開時補上，
+   數值在 utils/pressState.ts）；元件只標 data-press（card、row、chip）。
+   變深的元素：
+     card  整張卡片（AppCard 是連結或按鈕時）
+     row   整列：.form-row（FormRow）或 .two-line-row（TwoLineRow）；不在這兩種裡面的（分段摘要的「編輯分段」）是它自己。
+           第一列與最後一列由卡片的 overflow-hidden 裁成卡片的圓角
+     chip  選項膠囊的顏色寫在 ChoiceChip 的 scoped 樣式（未選與已選各自深一階）
+   不放在 @layer：AppCard 的底色在元件的 scoped 樣式裡，layer 裡的規則蓋不過。
+   iOS 的點按高亮拿掉（-webkit-tap-highlight-color 會繼承，標在可以點的元素與那一列的標籤上），不要兩個疊在一起 */
+[data-press],
+.form-row:has([data-press]) .sheet-label {
+  -webkit-tap-highlight-color: transparent;
+}
+.app-card[data-press],
+.form-row,
+.two-line-row,
+[data-press="row"],
+.form-row .sheet-pill {
+  transition: background-color var(--motion-duration) var(--motion-ease);
+}
+.app-card[data-press][data-pressed],
+.form-row[data-pressed],
+.two-line-row[data-pressed],
+[data-press="row"][data-pressed] {
+  background-color: var(--surface-pressed);
+}
+/* 列變深之後，列裡的膠囊（--surface-muted）會和列同色、看不見：膠囊跟著深一階 */
+.form-row[data-pressed] .sheet-pill:not([data-empty]) {
+  background-color: var(--surface-muted-pressed);
+}
