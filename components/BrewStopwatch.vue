@@ -50,62 +50,9 @@ const list = ref<HTMLElement | null>(null)
 useOverlayHistory(() => props.open, () => props.stopwatch.collapse())
 
 // 打開：從下方 40px 往上移到定位、同時淡入；收起：往下 40px、同時淡出（2026-12-16，《03》§6、§4.28）。
-// 打開 --motion-duration-sheet（250ms）、--motion-ease（快進、慢停）；收起 --motion-duration-sheet-out（200ms）、--motion-ease-in（慢起、快離）。
-// 不做整個畫面高度的位移：Safari 的網頁最多每秒約 60 格，長距離的位移每一格跳得很大，看得到一格一格（2026-12-16 實機確認）。
-// 減少動態效果時不動，直接出現與消失。
-// **收起時 <dialog> 等動畫結束才 close()**：history 那一筆在收起的當下就退掉（useOverlayHistory 跟著 open，flush: 'sync'），
-// 畫面只是晚 200ms 消失。收起的途中又打開（再點一次頁首的膠囊）：停掉收起的動畫、不 close，留在原位
-let closing: Animation | null = null
-
-function slide(el: HTMLElement, direction: 'in' | 'out'): Animation | null {
-  if (typeof el.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
-  const root = getComputedStyle(document.documentElement)
-  // 建置之後 250ms 可能被壓成 .25s：照單位換成毫秒
-  const raw = root.getPropertyValue(direction === 'in' ? '--motion-duration-sheet' : '--motion-duration-sheet-out').trim()
-  const duration = (raw.endsWith('ms') ? Number.parseFloat(raw) : Number.parseFloat(raw) * 1000) || (direction === 'in' ? 250 : 200)
-  const easing = root.getPropertyValue(direction === 'in' ? '--motion-ease' : '--motion-ease-in').trim() || (direction === 'in' ? 'ease-out' : 'ease-in')
-  const frames = [{ transform: 'translateY(40px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }]
-  return el.animate(direction === 'in' ? frames : frames.reverse(), { duration, easing, fill: direction === 'out' ? 'forwards' : 'none' })
-}
-
-watch(() => props.open, (open) => {
-  nextTick(async () => {
-    const el = dialog.value
-    if (!el) return
-    if (open) {
-      if (closing) {
-        closing.cancel()
-        closing = null
-      }
-      if (el.open) return
-      el.showModal()
-      // showModal() 會聚焦第一個按鈕（收起），準備狀態一打開 ⌄ 就有焦點框。改放在 dialog 本身（不畫焦點框），
-      // 和置中對話框把焦點放在標題同一個理由（《03》§4.8）；Tab 照樣從收起開始
-      el.focus({ preventScroll: true })
-      slide(el, 'in')
-      return
-    }
-    if (!el.open || closing) return
-    const animation = slide(el, 'out')
-    if (!animation) {
-      el.close()
-      emit('closed')
-      return
-    }
-    closing = animation
-    try {
-      await animation.finished
-    }
-    catch {
-      return // 被 cancel：收起途中又打開了
-    }
-    if (closing !== animation) return
-    closing = null
-    el.close()
-    animation.cancel() // 拿掉 fill: forwards 留下的位移，下次打開從頭滑
-    emit('closed')
-  })
-}, { immediate: true })
+// 動畫與 <dialog> 的開關由 useModalSheet 負責（2026-12-20 抽出來，選擇頁共用同一套，數值在 utils/sheetMotion.ts）。
+// showModal() 會聚焦第一個按鈕（收起），準備狀態一打開 ⌄ 就有焦點框；useModalSheet 把焦點放在 dialog 本身（不畫焦點框）
+useModalSheet(dialog, () => props.open, { onClosed: () => emit('closed') })
 
 const reading = computed(() => props.stopwatch.reading.value)
 const ready = computed(() => props.stopwatch.ready.value)

@@ -6,7 +6,7 @@
 //
 // 2. 卡片、可以點的列、選項膠囊的按下效果（2026-12-16）：延遲、捲動時取消、快速點一下的補上，規則與數值在 utils/pressState.ts。
 //    元件只標 data-press，這裡是唯一決定什麼時候加上 data-pressed 的地方。監聽都是 passive，不擋捲動
-import { PRESS_SLOP_PX, createPressController, pressSurface, type PressNode } from '~/utils/pressState'
+import { PRESS_SLOP_PX, createPressController, pressKindOf, pressSurface, type PressNode } from '~/utils/pressState'
 
 export default defineNuxtPlugin(() => {
   document.addEventListener('touchstart', () => {}, { passive: true })
@@ -24,7 +24,7 @@ export default defineNuxtPlugin(() => {
     const surface = pressSurface(event.target instanceof Element ? event.target as unknown as PressNode : null)
     if (!surface) return
     start = { id: event.pointerId, x: event.clientX, y: event.clientY }
-    press.down(surface as unknown as HTMLElement, event.pointerType)
+    press.down(surface as unknown as HTMLElement, event.pointerType, pressKindOf(surface))
   }, opts)
   document.addEventListener('pointermove', (event) => {
     if (!start || event.pointerId !== start.id) return
