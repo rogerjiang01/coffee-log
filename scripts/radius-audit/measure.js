@@ -64,6 +64,9 @@
     let a = el.parentElement
     while (a && a !== document.body) {
       if (seen(a) && painted(a) && Object.values(radii(a).eff).some(v => v >= 0.5)) break
+      // showModal() 開的 <dialog> 在 top layer，畫面上不在 DOM 的祖先裡面（2026-12-20：選擇頁的 <dialog> 寫在表單卡片裡，
+      // 往上找會把表單卡片當成外層）。找到 modal 的 dialog 就停，它以外的祖先不算
+      if (a.tagName === 'DIALOG' && a.matches(':modal')) { a = null; break }
       a = a.parentElement
     }
     if (!a || a === document.body) continue

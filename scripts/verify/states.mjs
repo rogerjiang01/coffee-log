@@ -217,10 +217,17 @@ export const STATES = [
   // ── 六張表單與錯誤狀態
   ...['/beans/new', '/beans/b1/edit', '/brews/new', '/brews/r2/edit', '/equipment/new', '/equipment/e1/edit'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
   ...['/beans/new', '/brews/new', '/equipment/new'].map(url => ({ page: PAGE_OF[url], state: '欄位錯誤', url, act: p => click(p, 'button[type=submit]') })),
-  // 2026-12-15：必填提示一填好就消失（按鈕旁的總提示照舊）。紀錄：填了粉重；豆子：填了豆名；器材：填了自訂名稱
+  // 2026-12-15：必填提示一填好就消失（按鈕旁的總提示照舊）。紀錄：填了粉重；豆子：填了豆名；器材：選了型號
   { page: '新增紀錄', state: '欄位錯誤 填了粉重', url: '/brews/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#brew-dose').fill('18'); await p.waitForTimeout(300) } },
   { page: '新增豆子', state: '欄位錯誤 填了豆名', url: '/beans/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#bean-name').fill('衣索比亞 古吉'); await p.waitForTimeout(300) } },
-  { page: '新增器材', state: '欄位錯誤 填了名稱', url: '/equipment/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#equipment-name').fill('我的磨豆機'); await p.waitForTimeout(300) } },
+  // 器材：2026-12-20 拿掉自訂名稱列之後，改成在型號的選擇頁選一台、按 ✓
+  { page: '新增器材', state: '欄位錯誤 選了型號', url: '/equipment/new', act: async (p) => {
+    await click(p, 'button[type=submit]')
+    await tapOpen(p, 'button:has-text("選擇型號")')
+    await click(p, 'dialog[open] button:has-text("Comandante")')
+    await click(p, 'dialog[open] button[aria-label="完成"]')
+    await p.waitForTimeout(600)
+  } },
   // 子頁
   { page: '編輯紀錄', state: '分段子頁', url: '/brews/r2/edit', act: p => click(p, 'button:has-text("編輯分段")') },
   // 選了沖煮手法、粉重還沒填：分段卡片說明「填入粉重後帶入分段」；填了粉重就帶入、說明消失（2026-12-12）
