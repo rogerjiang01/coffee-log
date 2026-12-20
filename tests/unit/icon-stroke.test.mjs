@@ -28,9 +28,11 @@ const ICONS = [
   // 頂部導覽與主要動作：2px
   // 2026-11-27：‹ 加大（線條拉長），三處同一個圖示
   ['‹ 返回／離開', 'components/BackButton.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
-  ['器材選擇器的 ‹', 'components/EquipmentPicker.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
+  ['選擇頁第二層的 ‹', 'components/SelectSheet.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
+  // 2026-12-20：選擇頁的關閉 ✕（Lucide x），大小與筆畫照 ‹
+  ['選擇頁的 ✕', 'components/SelectSheet.vue', 'M18 6 6 18', 2, 1],
   ['分段子頁的 ‹', 'components/PourStepsSheet.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
-  ['器材選擇器的 ＋', 'components/EquipmentPicker.vue', 'M5 12h14', 2, 1],
+  ['選擇頁動作卡片的 ＋（新增豆子、新增「…」，20px）', 'components/SelectSheetAction.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（總覽）', 'pages/index.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（紀錄）', 'pages/brews/index.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（豆子）', 'pages/beans/index.vue', 'M5 12h14', 2, 1],
@@ -101,8 +103,9 @@ export default function run() {
 
   r.section('尺寸')
   const size = svg => Number(svg.match(/\swidth="([\d.]+)"/)[1])
-  r.check(['components/BackButton.vue', 'components/EquipmentPicker.vue', 'components/PourStepsSheet.vue'].every(f => svgsWith(read(f), 'M15.5 4 7.5 12l8 8').every(s => size(s) === 22)), '‹ 22×22（三處）')
-  r.check(['components/BackButton.vue', 'components/EquipmentPicker.vue', 'components/PourStepsSheet.vue'].every(f => !read(f).includes('m15 18-6-6 6-6')), '舊的 ‹（m15 18-6-6 6-6）全部換掉了')
+  r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue'].every(f => svgsWith(read(f), 'M15.5 4 7.5 12l8 8').every(s => size(s) === 22)), '‹ 22×22（三處）')
+  r.check(svgsWith(read('components/SelectSheet.vue'), 'M18 6 6 18').every(s => size(s) === 22), '✕ 22×22（和 ‹ 一樣）')
+  r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue'].every(f => !read(f).includes('m15 18-6-6 6-6')), '舊的 ‹（m15 18-6-6 6-6）全部換掉了')
   // 齒輪在 2026-11-27 換成人頭佔位（填色，不是線條；檢查在 navigation-wiring）
   r.check(!svgsWith(read('pages/index.vue'), 'r="3"').length, '總覽沒有齒輪了')
   r.check(svgsWith(read('components/DraftStatus.vue'), 'viewBox').every(s => size(s) === 16),
@@ -112,9 +115,10 @@ export default function run() {
   // viewBox 與 stroke-width 要一起改。只改其中一個，線寬會默默差 1.5 倍而且畫面上看不出來
   const LUCIDE = [
     ['components/BackButton.vue', 'M15.5 4 7.5 12l8 8'],
-    ['components/EquipmentPicker.vue', 'M15.5 4 7.5 12l8 8'],
+    ['components/SelectSheet.vue', 'M15.5 4 7.5 12l8 8'],
+    ['components/SelectSheet.vue', 'M18 6 6 18'],
     ['components/PourStepsSheet.vue', 'M15.5 4 7.5 12l8 8'],
-    ['components/EquipmentPicker.vue', 'M5 12h14'],
+    ['components/SelectSheetAction.vue', 'M5 12h14'],
     ['pages/index.vue', 'M5 12h14'],
     ['pages/brews/index.vue', 'M5 12h14'],
     ['pages/beans/index.vue', 'M5 12h14'],

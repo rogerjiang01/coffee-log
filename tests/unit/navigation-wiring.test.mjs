@@ -102,7 +102,14 @@ export default function run() {
   const backTemplate = stripComments(templateOf(read('components/BackButton.vue')))
   r.check(/class="header-icon-button"/.test(backTemplate) && /:class="\{ 'header-icon-button--on-media': floating \}"/.test(backTemplate) && !/-ml-3/.test(backTemplate),
     'BackButton：所有頁面的 ‹ 都是圓，外緣對齊頁面內距（沒有負邊距）；浮在主圖上才加模糊')
-  for (const path of ['components/EquipmentPicker.vue', 'components/PourStepsSheet.vue']) {
+  // 2026-12-20：器材選擇器換成選擇頁（SelectSheet）。標題列照 Figma 沒有下框線；左上是 ✕（第二層是 ‹），同一種圓
+  {
+    const t = stripComments(templateOf(read('components/SelectSheet.vue')))
+    r.check((t.match(/<header class="page-header page-header--overlay flex items-center gap-3 px-5 py-2">/g) || []).length === 2
+      && /<button type="button" class="header-icon-button" aria-label="關閉"/.test(t) && /<button type="button" class="header-icon-button" aria-label="回到清單"/.test(t),
+      'components/SelectSheet.vue：✕ 與 ‹ 是同一個圓，標題列左右 20 的內距')
+  }
+  for (const path of ['components/PourStepsSheet.vue']) {
     const t = stripComments(templateOf(read(path)))
     r.check(/<header\s+class="page-header page-header--overlay flex items-center gap-3 border-b px-5 py-2"/.test(t)
       && /<button\s+type="button"\s+class="header-icon-button"\s+:?aria-label="[^"]*返回/.test(t),
@@ -144,7 +151,13 @@ export default function run() {
   for (const path of pageFiles()) {
     r.check(!/stopwatch-pill--fixed/.test(stripComments(read(path))), `${path}：頁首按鈕的固定由 PageHeader 決定，頁面不自己寫`)
   }
-  for (const path of ['components/EquipmentPicker.vue', 'components/PourStepsSheet.vue']) {
+  {
+    const t = stripComments(templateOf(read('components/SelectSheet.vue')))
+    r.check((t.match(/<div[^>]*class="select-sheet__scroll"[^>]*>\s*<header/g) || []).length === 2
+      && (t.match(/<HeaderFade \/>/g) || []).length === 2 && (t.match(/<HeaderFloat side="(start|end)">/g) || []).length === 4,
+      'components/SelectSheet.vue：兩層的標題列都在捲動區裡（標題跟著捲），左右的按鈕固定浮著，離開頂端有漸層')
+  }
+  for (const path of ['components/PourStepsSheet.vue']) {
     const t = stripComments(templateOf(read(path)))
     r.check(/<div[^>]*class="min-h-0 flex-1 overflow-y-auto">\s*<header/.test(t) && /<HeaderFade \/>/.test(t)
       && (t.match(/<HeaderFloat side="(start|end)">/g) || []).length === 2,
@@ -158,11 +171,6 @@ export default function run() {
   // 2026-12-15：底色從 style 搬到 scoped 的 CSS（減少動態效果時按下的 --press-bg 要蓋得過 style）
   r.check(/boxShadow: floating \? 'var\(--header-button-shadow\)' : undefined/.test(read('components/DoneButton.vue')) && /background: var\(--accent\);/.test(read('components/DoneButton.vue')),
     '完成鈕不在這一套裡：維持 --accent 實心（浮動時陰影和分享一樣是 --header-button-shadow）')
-  // 2026-11-27 第二版：器材選擇器標題列的 ＋ 也是圓鈕，不再用負邊距
-  const pickerTemplate = read('components/EquipmentPicker.vue')
-  r.check(/<button\s+v-if="mode === 'list'"\s+type="button"\s+class="header-icon-button"\s+:aria-label="`新增\$\{equipmentLabels\[type\]\}`"/.test(pickerTemplate) && !/-mr-3/.test(pickerTemplate),
-    '器材選擇器的 ＋：.header-icon-button，沒有負邊距')
-
   r.section('分頁列：四格，亮哪一格由 utils/navigation.ts 決定')
   const nav = read('components/BottomNav.vue')
   r.check(/v-for="item in TABS"/.test(nav) && /props\.preview \? previewTab\.value : tabSection\(route\.path\)/.test(nav), '四格與亮格都來自 utils/navigation.ts')
@@ -560,11 +568,16 @@ export default function run() {
 
   r.section('浮層佔一筆 history，返回鍵關浮層')
   for (const path of [
-    'components/ConfirmDialog.vue', 'components/EquipmentPicker.vue', 'components/PhotoCropper.client.vue',
-    'components/BeanSelect.vue', 'components/CatalogSelect.vue', 'components/CountrySelect.vue', 'components/LookupSelect.vue',
+    'components/ConfirmDialog.vue', 'components/PhotoCropper.client.vue', 'components/SelectSheet.vue',
   ]) {
     r.check(/useOverlayHistory\(/.test(read(path)), `${path}`)
   }
+  // 2026-12-20：六種選擇都經過選擇頁（SelectSheet 佔 history）；第二層（新增畫面）自己再佔一筆，返回鍵一次只關最上面一層
+  for (const path of ['components/BeanSelect.vue', 'components/CatalogSelect.vue', 'components/CountrySelect.vue', 'components/LookupSelect.vue', 'components/EquipmentSelect.vue'])
+    r.check(/<SelectSheet\b/.test(read(path)), `${path}：用選擇頁`)
+  r.check(/useOverlayHistory\(\(\) => props\.open, \(\) => emit\('close'\)\)/.test(read('components/SelectSheet.vue'))
+    && /useOverlayHistory\(\(\) => props\.open && !!props\.creating, \(\) => emit\('back'\)\)/.test(read('components/SelectSheet.vue')),
+    '選擇頁：第一層返回是關掉（close），第二層返回是回到清單（back）')
   r.check(!/useOverlayHistory\(/.test(read('components/DraftOverlay.vue')),
     '暫存詢問不佔 history：它一定要回答，返回鍵照原本離開這一頁')
   const plugin = read('plugins/overlay-history.client.ts')
@@ -595,10 +608,11 @@ export default function run() {
   r.check(/beforeNavigate\(\)[\s\S]*?router\.back\(\)/.test(read('composables/useFlowExit.ts')),
     '回上一頁之前先等浮層退完（router.back 不經過導覽守衛）')
 
-  r.section('器材選擇器')
-  const picker = stripComments(templateOf(read('components/EquipmentPicker.vue')))
-  r.check(/v-if="mode === 'create'"[\s\S]{0,300}取消/.test(picker), '「取消」只在新增畫面（會清掉填到一半的內容）')
-  r.check(!/emit\('close'\)"\s*>\s*取消/.test(picker), '清單畫面沒有與 ‹ 重複的「取消」')
+  r.section('選擇頁：沒有「取消」「確定」按鈕（2026-12-20）')
+  const sheetTpl = stripComments(templateOf(read('components/SelectSheet.vue')))
+  r.check(!/取消|確定|清除/.test(sheetTpl), '外框裡沒有「取消」「確定」「清除」：✕ 是捨棄、‹ 是回上一層、✓ 是確定')
+  for (const path of ['components/BeanSelect.vue', 'components/CatalogSelect.vue', 'components/CountrySelect.vue', 'components/LookupSelect.vue', 'components/EquipmentSelect.vue'])
+    r.check(!/>\s*(清除|清除選擇|確定|取消)\s*</.test(stripComments(templateOf(read(path)))), `${path}：沒有「清除」那一列、沒有「確定」「取消」按鈕`)
 
   r.section('器材是獨立路由')
   r.check(!existsSync(new URL('pages/equipment.vue', root)), '沒有 pages/equipment.vue（會變成子路由的外框）')

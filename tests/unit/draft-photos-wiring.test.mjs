@@ -57,11 +57,13 @@ export default function run() {
     '就地新增的豆子持久化在 draft:{user_id}:bean:inline，記憶體層也用同一個帶使用者的 key')
   r.check(/inlineDraft\.restore\(\)/.test(select) && /PHOTO_NOT_RESTORED/.test(select),
     '掛載時從持久層還原；照片讀不回來就說明')
-  const cancel = (select.match(/function cancelCreate\(\) \{[\s\S]*?\n}/) || [''])[0]
-  r.check(/inlineDraft\.clear\(\)/.test(cancel), '按取消會清掉兩層——與既有的取消語意一致')
+  // 2026-12-20：就地新增的「取消」拿掉了（選擇頁的第二層只有 ‹ 與 ✓）：‹、✕ 都保留內容，存好才清
+  r.check(!/function cancelCreate/.test(select), '沒有「取消」：‹ 與 ✕ 都保留填到一半的內容')
+  const create = (select.match(/async function create\(\) \{[\s\S]*?\n}/) || [''])[0]
+  r.check(/inlineDraft\.clear\(\)/.test(create), '存好之後清掉兩層（否則下次打開會看到已經建好的那一筆）')
 
   r.section('範圍')
-  r.check(/useInlineDraft<EquipmentInlineDraft>\(`\$\{userId\.value \?\? ''\}:equipment:\$\{props\.type\}`, emptyDraft\)/.test(read('components/EquipmentPicker.vue')),
+  r.check(/useInlineDraft<EquipmentInlineDraft>\(`\$\{userId\.value \?\? ''\}:equipment:\$\{props\.type\}`, emptyDraft\)/.test(read('components/EquipmentSelect.vue')),
     '器材的就地新增沒有持久化——這一條沒有要求；記憶體層的 key 帶使用者 id')
 
   r.section('登出（pages/settings.vue）')

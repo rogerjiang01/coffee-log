@@ -14,20 +14,23 @@ export function toggleSelection<T>(current: T | null, picked: T, required: boole
 }
 
 /**
- * 選擇頁這一次的暫時選擇：打開時從表單上的值開始，✓ 才回傳要寫回表單的值，✕ 什麼都不改。
- * commit 回 undefined 表示沒有改動（父層不必送 update）
+ * 選擇頁這一次的暫時選擇：打開時從表單上的值開始，✓ 才回傳要寫回表單的值，✕ 什麼都不改（不呼叫 commit）。
+ * commit 回 undefined 表示沒有改動（父層不必送 update）。
+ * box：放暫時選擇的地方。元件傳 Vue 的 ref，畫面跟著已選的那一列變；沒給就是一般的物件（測試）
  */
-export function createSelection<T>(initial: T | null, required: boolean) {
-  let draft = initial
+export function createSelection<T>(initial: T | null, required: boolean, box: { value: T | null } = { value: initial }) {
+  box.value = initial
   return {
-    get value() { return draft },
-    pick(item: T) { draft = toggleSelection(draft, item, required) },
+    get value() { return box.value },
+    pick(item: T) { box.value = toggleSelection(box.value, item, required) },
     /** ✓：要寫回表單的值；和打開時一樣是 undefined */
     commit(): { value: T | null } | undefined {
-      return draft === initial ? undefined : { value: draft }
+      return box.value === initial ? undefined : { value: box.value }
     },
   }
 }
+
+export type Selection<T> = ReturnType<typeof createSelection<T>>
 
 /**
  * 搜尋找不到完全相符的時候，結果後面那張「＋ 新增『{打的字}』」出不出現。

@@ -16,20 +16,27 @@
 // 兩行時 78px。第二行沒有內容時不留空行。
 // 有 start（縮圖）時上下內距是 --sheet-pad-thumb（12px，照 Figma），列高由縮圖決定：64 的縮圖是 88，只有一行字也一樣。
 //
+// selectable（2026-12-20，選擇頁的列，《03》§4.30）：整列是按鈕（aria-pressed 是已選），右側沒有 ›。
+// 已選（selected）整列 --accent-wash，文字 --on-accent-wash、第二行 --on-accent-wash-muted。
+// 底色寫在 class（.two-line-row--selected，main.css「按下效果」那一段），不寫在 style：寫在 style 會蓋過按下時的 --accent-wash-pressed
+// （PR #14 的 AppCard 同一個原因）。按下效果和連結的列一樣走 data-press="row"。
+//
 // to：整列是連結（NuxtLink）。無障礙名稱由呼叫端給（aria-label，會落在連結上，不在 <li>）。
 // 按下時整列變深一階（2026-12-16，data-press="row"，《03》§4.29；變深的是 <li>，分隔線照樣畫在上面）；鍵盤焦點框畫在列的內側，
 // 不會被卡片的圓角裁掉。卡片的第一列與最後一列由卡片的 overflow-hidden 裁成卡片的圓角。
 
 defineOptions({ inheritAttrs: false })
-defineProps<{ to?: string }>()
+defineProps<{ to?: string, selectable?: boolean, selected?: boolean }>()
 
 const NuxtLink = resolveComponent('NuxtLink')
 </script>
 
 <template>
-  <li class="two-line-row">
+  <li class="two-line-row" :class="{ 'two-line-row--selected': selected }">
     <component
-      :is="to ? NuxtLink : 'div'" :to="to" :data-press="to ? 'row' : undefined" class="two-line-row__body card-pad-x"
+      :is="to ? NuxtLink : selectable ? 'button' : 'div'" :to="to" :type="selectable ? 'button' : undefined"
+      :aria-pressed="selectable ? !!selected : undefined"
+      :data-press="to || selectable ? 'row' : undefined" class="two-line-row__body card-pad-x"
       :class="{ 'two-line-row__body--thumb': !!$slots.start }" v-bind="$attrs"
     >
       <slot name="start" />
@@ -57,6 +64,8 @@ const NuxtLink = resolveComponent('NuxtLink')
 }
 .two-line-row__body {
   display: flex;
+  width: 100%;
+  text-align: left;
   align-items: center;
   gap: 0.75rem;
   padding-block: var(--sheet-pad-two-line);
@@ -83,6 +92,12 @@ const NuxtLink = resolveComponent('NuxtLink')
   font-size: var(--text-heading-m);
   line-height: var(--text-heading-m--line-height);
   color: var(--text);
+}
+.two-line-row--selected .two-line-row__title {
+  color: var(--on-accent-wash);
+}
+.two-line-row--selected .two-line-row__meta {
+  color: var(--on-accent-wash-muted);
 }
 .two-line-row__meta {
   display: flex;

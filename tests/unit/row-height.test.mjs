@@ -61,8 +61,9 @@ export default function run() {
   r.check(/padding: calc\(\(var\(--touch-min\) - var\(--button-line\) - 2px\) \/ 2\) 1\.25rem;/.test(button)
     && /\.app-button--block \{[^}]*padding-block: calc\(\(var\(--sheet-row-h\) - var\(--button-line\) - 2px\) \/ 2\);/.test(button),
     'AppButton：上下內距讓單行剛好 44／56，字換行時不貼邊')
-  for (const f of ['BeanSelect', 'LookupSelect', 'CountrySelect', 'CatalogSelect'])
-    r.check(/sheet-option/.test(read(`components/${f}.vue`)) && !/class="block w-full[^"]*\bpy-2\b/.test(read(`components/${f}.vue`)), `${f} 的選項：.sheet-option（(44 − 行高) / 2）`)
+  // 選擇頁的列（2026-12-20，取代下拉浮層的 .sheet-option）：和豆子、器材列表同一種兩行的列（TwoLineRow），高度由內容決定
+  for (const f of ['BeanSelect', 'LookupSelect', 'CountrySelect', 'CatalogSelect', 'EquipmentSelect'])
+    r.check(/<TwoLineRow[^>]*\bselectable\b/.test(read(`components/${f}.vue`)) && !/sheet-option/.test(read(`components/${f}.vue`)), `${f} 的選項：選擇頁的列（TwoLineRow selectable）`)
   const formRow = read('components/FormRow.vue')
   r.check(/tall\?: boolean/.test(formRow) && /class="sheet-row" :class="tall \? 'sheet-row--tall' : ''"/.test(formRow), 'FormRow 的 tall 換成 65px 的列')
   const flavor = read('components/FlavorTagPicker.vue')
@@ -70,12 +71,12 @@ export default function run() {
   r.check(/\.add-row \{\s*height: var\(--sheet-row-h\);\s*min-height: var\(--sheet-row-h\);/.test(flavor), '新增風味詞（動作列、輸入列）：56px，min-height 也蓋掉 .tag-row 的 65')
 
   r.section('有膠囊的列是 65px')
-  for (const f of ['BeanSelect', 'EquipmentTrigger', 'LookupSelect', 'CountrySelect', 'CatalogSelect'])
+  for (const f of ['BeanSelect', 'EquipmentSelect', 'LookupSelect', 'CountrySelect', 'CatalogSelect'])
     r.check(/class="sheet-row sheet-row--tall"/.test(read(`components/${f}.vue`)), `${f}（自帶標籤的下拉）`)
   r.check(/<div class="sheet-row sheet-row--tall">\s*<label class="sheet-label" for="equipment-type">/.test(read('components/EquipmentForm.vue')), '器材表單的類型（SelectField）')
 
   // 表單裡用 FormRow 的 label、右邊放 SelectField（原生的 select、日期、時刻）或沖煮時間的分秒框的列，一律 tall
-  const forms = ['components/BrewForm.vue', 'components/BeanForm.vue', 'components/EquipmentForm.vue', 'components/PourStepsSheet.vue', 'components/EquipmentPicker.vue', 'pages/beans/[id]/index.vue', 'dev/corners.vue']
+  const forms = ['components/BrewForm.vue', 'components/BeanForm.vue', 'components/EquipmentForm.vue', 'components/PourStepsSheet.vue', 'components/EquipmentSelect.vue', 'components/SelectSheet.vue', 'components/SelectSheetAction.vue', 'pages/beans/[id]/index.vue', 'dev/corners.vue']
   for (const path of forms) {
     for (const row of formRows(read(path))) {
       if (!/\blabel=/.test(row.attrs)) continue
@@ -115,9 +116,9 @@ export default function run() {
   r.section('滿寬按鈕 56px')
   r.check(/\.app-button--block \{[^}]*min-height: var\(--sheet-row-h\);[^}]*border-radius: var\(--radius-block-button\);/.test(read('components/AppButton.vue')), 'AppButton 的 block：56px、圓角 28px')
 
-  const picker = read('components/EquipmentPicker.vue')
-  r.check(/<AppButton\s+v-if="mode === 'list'"\s+block\s+@click="confirmChoice"\s*>\s*確定\s*<\/AppButton>/.test(picker), '器材選擇器清單畫面的「確定」：滿寬（56px 膠囊）')
-  r.check((picker.match(/class="flex-1"/g) || []).length === 2 && !/<AppButton[^>]*v-if="mode === 'create'"[^>]*\bblock\b/.test(picker), '新增畫面並排的取消、儲存：不是滿寬，維持 44px')
+  // 選擇頁（2026-12-20）：沒有底部的「確定」「取消」「儲存」，確定是右上的 ✓（DoneButton）
+  for (const f of ['SelectSheet', 'BeanSelect', 'EquipmentSelect', 'LookupSelect', 'CountrySelect', 'CatalogSelect'])
+    r.check(!/<AppButton\b/.test(read(`components/${f}.vue`)), `${f}：沒有底部的按鈕`)
 
   r.section('登入與註冊：表單的單列卡片（2026-11-23）')
   for (const page of ['pages/login.vue', 'pages/signup.vue']) {

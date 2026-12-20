@@ -163,12 +163,6 @@
   .select-field[data-overlay="true"] {
     padding-block: var(--sheet-trigger-pad);
   }
-  /* 下拉面板裡的選項：44px 高，文字置中；換成兩行時上下照樣留一樣的空白。1lh 是選項自己的行高（字級不一） */
-  .sheet-option {
-    min-height: var(--touch-min);
-    padding-block: 0.5rem;
-    padding-block: calc((var(--touch-min) - 1lh) / 2);
-  }
 
   /* 膠囊：已選的值。值最多兩行，超過省略（SheetPill.vue）。
      圓角用單行高度的一半（17px）而不是 9999px：兩行時不會變成一顆橢圓。
@@ -782,6 +776,14 @@
 .two-line-row[data-pressed],
 [data-press="row"][data-pressed] {
   background-color: var(--surface-pressed);
+}
+/* 選擇頁的已選列（2026-12-20，《03》§4.30，TwoLineRow 的 selected）：整列 --accent-wash；按下時深一階（--accent-wash-pressed），
+   不是未選的 --surface-pressed。寫在這裡、不寫在元件的 style：style 會蓋過按下的顏色 */
+.two-line-row--selected {
+  background-color: var(--accent-wash);
+}
+.two-line-row--selected[data-pressed] {
+  background-color: var(--accent-wash-pressed);
 }
 /* 列變深之後，列裡的膠囊（--surface-muted）會和列同色、看不見：膠囊跟著深一階 */
 .form-row[data-pressed] .sheet-pill:not([data-empty]) {

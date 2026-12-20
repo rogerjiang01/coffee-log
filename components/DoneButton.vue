@@ -5,10 +5,13 @@
 // 分段子頁的在標題列裡，不浮，不加。
 // 按下時放大到 1.06 倍（2026-12-15，main.css 的 .press-grow，頁首按鈕同一組）；減少動態效果時改成 --accent-active。
 //
+// disabled（2026-12-20，選擇頁的新增畫面：必填沒填完）：底色 --control-inactive、勾勾 --text-placeholder，按了沒反應、不放大
+// （.press-grow 只在 :not(:disabled) 放大）。用原生的 disabled：讀螢幕軟體會唸「停用」，鍵盤也點不到。
+//
 // **名稱是「完成」，不是「儲存」**：它不寫資料庫。分段子頁上按它只是回到表單，改動要等表單的「儲存」才寫進去；
 // 叫「儲存」會讓人以為已經存好，就直接離開表單（2026-11-17）。
 
-defineProps<{ floating?: boolean }>()
+defineProps<{ floating?: boolean, disabled?: boolean }>()
 const emit = defineEmits<{ click: [] }>()
 </script>
 
@@ -16,6 +19,7 @@ const emit = defineEmits<{ click: [] }>()
   <button
     type="button"
     aria-label="完成"
+    :disabled="disabled"
     class="press-grow flex shrink-0 items-center justify-center rounded-full"
     :style="{ width: 'var(--touch-min)', height: 'var(--touch-min)', boxShadow: floating ? 'var(--header-button-shadow)' : undefined }"
     @click="emit('click')"
@@ -36,8 +40,12 @@ button {
   background: var(--accent);
   color: var(--on-accent);
 }
+button:disabled {
+  background: var(--control-inactive);
+  color: var(--text-placeholder);
+}
 @media (prefers-reduced-motion: reduce) {
-  button:active {
+  button:active:not(:disabled) {
     background: var(--accent-active);
   }
 }

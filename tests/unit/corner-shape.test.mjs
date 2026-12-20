@@ -80,8 +80,9 @@ export default function run() {
   // 2026-11-26：結算頁改版，本週目標卡片（GoalWeekCard）只剩總覽在用；結算頁的「沖煮參數」卡片用 AppCard（md）
   // 2026-11-27：豆子列表、器材列表的分組卡片用 AppCard（ml）
   // 2026-12-14：碼錶的「沖煮完成」兩張卡片（總沖煮時間、各段）用 AppCard（md），全螢幕浮層算頁面
-  r.check(appCardUsers.sort().join(',') === ['components/BrewCard.vue', 'components/BrewStopwatch.vue', 'components/FormCard.vue', 'components/GoalWeekCard.vue', 'components/OverviewBeanCard.vue', 'dev/corners.vue', 'pages/beans/index.vue', 'pages/brews/[id]/summary.vue', 'pages/brews/index.vue', 'pages/equipment/index.vue', 'pages/index.vue'].join(','),
-    `用 AppCard 的只有表單、總覽、豆子與器材列表、結算頁的沖煮參數、紀錄卡片、碼錶的沖煮完成與調整頁（${appCardUsers.join('、')}）`)
+  // 2026-12-20：選擇頁的清單卡片（豆子、器材、產國、處理法、品種、型號）用 AppCard（ml，和豆子、器材列表同一種，Figma 的 radius-ml）
+  r.check(appCardUsers.sort().join(',') === ['components/BeanSelect.vue', 'components/BrewCard.vue', 'components/BrewStopwatch.vue', 'components/CatalogSelect.vue', 'components/CountrySelect.vue', 'components/EquipmentSelect.vue', 'components/FormCard.vue', 'components/GoalWeekCard.vue', 'components/LookupSelect.vue', 'components/OverviewBeanCard.vue', 'dev/corners.vue', 'pages/beans/index.vue', 'pages/brews/[id]/summary.vue', 'pages/brews/index.vue', 'pages/equipment/index.vue', 'pages/index.vue'].join(','),
+    `用 AppCard 的只有表單、總覽、豆子與器材列表、結算頁的沖煮參數、紀錄卡片、碼錶的沖煮完成、選擇頁的清單與調整頁（${appCardUsers.join('、')}）`)
   r.check(/<AppCard\s+as="a"/.test(read('pages/brews/[id]/summary.vue')) && !/<AppCard[^>]*radius=/.test(read('pages/brews/[id]/summary.vue')),
     '結算頁的沖煮參數卡片：預設的 md（24px），不是分頁第一層的 ml')
 

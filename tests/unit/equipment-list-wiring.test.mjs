@@ -25,9 +25,11 @@ export default function run() {
     '每一列是通往 /equipment/:id/edit 的連結，無障礙名稱由 equipmentRowLabel 組')
   r.check(!/>\s*編輯\s*</.test(tpl), '畫面上沒有「編輯」兩個字')
   const row = read('components/TwoLineRow.vue')
-  r.check(/<li class="two-line-row">/.test(row) && /<component\s+:is="to \? NuxtLink : 'div'" :to="to" :data-press="to \? 'row' : undefined" class="two-line-row__body card-pad-x"\s+:class="\{ 'two-line-row__body--thumb': !!\$slots\.start \}" v-bind="\$attrs"\s*>/.test(row)
+  r.check(/<li class="two-line-row" :class="\{ 'two-line-row--selected': selected \}">/.test(row)
+    && /:is="to \? NuxtLink : selectable \? 'button' : 'div'"/.test(row)
+    && /:data-press="to \|\| selectable \? 'row' : undefined" class="two-line-row__body card-pad-x"\s+:class="\{ 'two-line-row__body--thumb': !!\$slots\.start \}" v-bind="\$attrs"\s*>/.test(row)
     && /defineOptions\(\{ inheritAttrs: false \}\)/.test(row),
-    'TwoLineRow：<li> 裡整列是連結，aria-label 落在連結上')
+    'TwoLineRow：<li> 裡整列是連結（選擇頁是按鈕），aria-label 落在連結或按鈕上')
   r.check(/padding-block: var\(--sheet-pad-two-line\);/.test(row) && /--sheet-pad-two-line: 14px;/.test(read('assets/css/tokens.css')),
     '上下內距 --sheet-pad-two-line（14px，照 Figma）')
   r.check(/\.two-line-row:not\(:last-child\) \{\s*box-shadow: inset 0 -1px 0 var\(--border\);/.test(row), '列之間一條分隔線，最後一列不畫')

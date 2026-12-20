@@ -72,11 +72,12 @@ export default function run() {
     r.check(new RegExp(`showModal\\(\\);?\\s*\\n[\\s\\S]{0,300}?${ref}\\.value\\?\\.focus\\(\\)`).test(src), `${path}：showModal() 之後聚焦標題`)
   }
 
-  r.section('全螢幕浮層不適用：器材選擇器的標題照頁面標題（字重 500、Heading M）')
-  const picker = stripComments(read('components/EquipmentPicker.vue'))
-  r.check(/<dialog[^>]*class="sheet"/.test(picker), '器材選擇器是全螢幕浮層（class="sheet"）')
-  r.check(/<h2 class="flex-1 truncate text-heading-m font-medium">/.test(picker), '標題字重 500（font-medium）、Heading M')
-  r.check(dialogHeadings(read('components/EquipmentPicker.vue')).length === 0, '不被當成置中對話框檢查')
+  r.section('全螢幕浮層不適用：選擇頁的標題照頁面標題（字重 500、Heading M）')
+  // 2026-12-20：器材選擇器換成選擇頁（SelectSheet，六種選擇共用）
+  const picker = stripComments(read('components/SelectSheet.vue'))
+  r.check(/<dialog[^>]*class="sheet/.test(picker), '選擇頁是全螢幕浮層（class="sheet"）')
+  r.check((picker.match(/<h2 class="flex-1 truncate text-heading-m font-medium">/g) || []).length === 2, '兩層的標題都是字重 500（font-medium）、Heading M')
+  r.check(dialogHeadings(read('components/SelectSheet.vue')).length === 0, '不被當成置中對話框檢查')
 
   // 2026-12-15：確認對話框與暫存詢問的內文改成只在標點後面換行（ClauseText，《03》§4.8「內文的換行」）。
   // text-pretty 會把換行點挪到詞中間，這兩個不再用；分享對話框的豆名是名稱，照舊 text-pretty

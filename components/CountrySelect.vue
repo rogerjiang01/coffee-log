@@ -1,23 +1,11 @@
 <script setup lang="ts">
-// 產國。視覺與互動沿用 LookupSelect（可搜尋的下拉、同樣的分組標題樣式），
-// 規格見《02-功能規格》§10.1。
+// 產國（《02-功能規格》§10.1）。點了打開選擇頁（SelectSheet，2026-12-20，《03》§4.30）。
 //
-// **為什麼不共用 LookupSelect（而是另開一支）**
-//
-// 查表型欄位的行為由兩個維度決定（§10.2）：使用者能不能自建、用什麼分組。
-// 產國在兩個維度上都與處理法／品種不同：
-//
-//   1. **不能新增。** countries 是純系統表（《01》§4.4），
-//      所以沒有「新增『…』」那一列。
-//   2. **分組依洲別，不是系統／自建。** 產國沒有自建的概念。
-//
-// 把這兩件事塞進 LookupSelect，會讓它變成「有時能新增、有時不能，
-// 分組有時看 user_id、有時看 continent」的四象限元件——每次讀它都要先
-// 在腦中解一次條件組合。而它正服務處理法與品種兩個更常用的欄位，
-// 那裡的建立流程剛修好不久，不值得為了「少一支檔案」把風險加回去。
-//
-// 重複的是外殼（浮層、搜尋框、選項樣式），那些已經抽在
-// useAnchoredPanel、usePortalTarget、filterLookup 裡，兩邊共用。
+// 和處理法、品種（LookupSelect）的兩個差別（§10.2）：
+//   1. **不能新增。** countries 是純系統表（《01》§4.4），所以搜尋找不到時沒有「新增「…」」
+//   2. **分組依洲別**，不是內建／我建立的
+// 外框（選擇頁）、選取規則（utils/selectSheet.ts）、比對（filterLookup）都共用，這裡只剩資料與分組。
+// 選填：點已選的那一列是取消選取。✓ 才換，✕ 不改。打字時不分組，結果直接排出來。
 
 const props = defineProps<{
   modelValue: string | null
@@ -34,13 +22,13 @@ const systemTable = useSystemTable()
 const items = ref<CountryOption[]>([])
 const loading = ref(true)
 const loadError = ref('')
+const shown = ref(false)
 const open = ref(false)
 const query = ref('')
+const draftId = ref<string | null>(null)
+let selection = createSelection<string>(null, false, draftId)
 
-const root = ref<HTMLElement | null>(null)
-const panel = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
-const searchInput = ref<HTMLInputElement | null>(null)
 
 const selected = computed(() => items.value.find(item => item.id === props.modelValue) ?? null)
 
@@ -79,53 +67,31 @@ async function load() {
   }
 }
 
-onMounted(() => {
-  load()
-  document.addEventListener('click', onDocumentClick)
-})
-onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
+onMounted(load)
 
-const { style: panelStyle, isOutside } = useAnchoredPanel(root, panel, open)
-
-// 浮層開在 <dialog> 裡面時不能送 body：那裡是 inert，點了沒反應
-const portalTarget = usePortalTarget(root)
-
-function onDocumentClick(event: MouseEvent) {
-  if (open.value && isOutside(event.target as Node)) close()
+function openSheet() {
+  query.value = ''
+  selection = createSelection(props.modelValue, false, draftId)
+  shown.value = true
+  open.value = true
 }
-
-async function toggle() {
-  open.value = !open.value
-  if (open.value) {
-    query.value = ''
-    await nextTick()
-    // preventScroll：取得焦點時不要把畫面捲到這個欄位
-    searchInput.value?.focus({ preventScroll: true })
-  }
-}
-
-// 返回鍵關掉浮層，不離開頁面。
-useOverlayHistory(() => open.value, close)
 
 function close() {
   open.value = false
-  query.value = ''
   // 焦點還給觸發按鈕，不然會掉到 <body>
-  trigger.value?.focus()
+  trigger.value?.focus({ preventScroll: true })
 }
 
-function pick(id: string | null) {
-  emit('update:modelValue', id)
+function done() {
+  const change = selection.commit()
+  if (change) emit('update:modelValue', change.value)
   close()
 }
-
-const optionStyle = { minHeight: 'var(--touch-min)' }
 </script>
 
 <template>
-  <div ref="root" class="relative">
-    <!-- 表單的一列：標籤在左，已選的值在右側的膠囊裡；還沒選時不畫膠囊。
-         下拉開著的時候膠囊的文字換成強調色（Figma 的 dropdown_input） -->
+  <div>
+    <!-- 表單的一列：標籤在左，已選的值在右側的膠囊裡；還沒選時不畫膠囊。選擇頁開著的時候膠囊的文字換成強調色 -->
     <!-- 裡面有膠囊：65px 的列（《03》§4.1） -->
     <div class="sheet-row sheet-row--tall">
       <label class="sheet-label" :for="id ?? 'bean-country'">產國</label>
@@ -134,12 +100,11 @@ const optionStyle = { minHeight: 'var(--touch-min)' }
           :id="id ?? 'bean-country'"
           ref="trigger"
           type="button"
-          role="combobox"
-          :aria-expanded="open"
+          aria-haspopup="dialog"
           :disabled="loading"
           class="sheet-trigger"
           data-press="row"
-          @click="toggle"
+          @click="openSheet"
         >
           <SheetPill :empty="!selected" :active="open">{{ selected?.name_zh ?? '選填' }}</SheetPill>
         </button>
@@ -148,72 +113,38 @@ const optionStyle = { minHeight: 'var(--touch-min)' }
 
     <FormNote v-if="loadError" tone="error">{{ loadError }}</FormNote>
 
-    <Teleport :to="portalTarget">
-      <div
-        v-if="open"
-        ref="panel"
-        class="fixed z-40 flex flex-col overflow-hidden rounded-sm border"
-        :style="{ ...panelStyle, borderColor: 'var(--border)', background: 'var(--surface)', boxShadow: 'var(--overlay-shadow)' }"
-        @click.stop
-        @keydown.esc="close"
-      >
-        <div class="shrink-0 border-b p-2" :style="{ borderColor: 'var(--border)' }">
-          <input
-            ref="searchInput"
-            v-model="query"
-            v-caret-end:outside
-            type="text"
-            placeholder="搜尋"
-            class="input-box"
-          >
-        </div>
+    <SelectSheet
+      v-if="shown"
+      v-model:query="query"
+      :open="open"
+      title="選擇產國"
+      search-placeholder="搜尋產國"
+      @done="done"
+      @close="close"
+      @closed="shown = false"
+    >
+      <!-- 搜尋時直接平鋪：使用者已經知道要什麼，不必再跨過三個標題 -->
+      <template v-if="searching">
+        <AppCard v-if="matches.length" radius="ml" border-inside class="overflow-hidden">
+          <ul>
+            <TwoLineRow v-for="item in matches" :key="item.id" selectable :selected="draftId === item.id" @click="selection.pick(item.id)">
+              <template #title><span class="min-w-0 truncate">{{ item.name_zh }}</span></template>
+            </TwoLineRow>
+          </ul>
+        </AppCard>
+        <p v-else class="form-note card-pad-x">找不到相符的</p>
+      </template>
 
-        <ul class="min-h-0 flex-1 overflow-y-auto">
-          <li v-if="modelValue">
-            <button
-              type="button"
-              class="block w-full px-3 sheet-option text-left text-sm"
-              :style="{ ...optionStyle, color: 'var(--text-muted)' }"
-              @click="pick(null)"
-            >
-              清除
-            </button>
-          </li>
-
-          <!-- 搜尋時直接平鋪：使用者已經知道要什麼，不必再跨過三個標題 -->
-          <template v-if="searching">
-            <li v-for="item in matches" :key="item.id">
-              <button
-                type="button"
-                class="block w-full px-3 sheet-option text-left"
-                :style="{ ...optionStyle, background: item.id === modelValue ? 'var(--accent-wash)' : undefined }"
-                @click="pick(item.id)"
-              >
-                {{ item.name_zh }}
-              </button>
-            </li>
-          </template>
-
-          <!-- 瀏覽時依洲別分組，標題用與 LookupSelect 相同的次要文字樣式 -->
-          <template v-for="group in groups" v-else :key="group.key">
-            <li class="px-3 pt-2 text-sm text-muted">{{ group.label }}</li>
-            <li v-for="item in group.items" :key="item.id">
-              <button
-                type="button"
-                class="block w-full px-3 sheet-option text-left"
-                :style="{ ...optionStyle, background: item.id === modelValue ? 'var(--accent-wash)' : undefined }"
-                @click="pick(item.id)"
-              >
-                {{ item.name_zh }}
-              </button>
-            </li>
-          </template>
-
-          <li v-if="!matches.length" class="px-3 py-3 text-sm text-muted">
-            找不到相符的
-          </li>
-        </ul>
-      </div>
-    </Teleport>
+      <!-- 瀏覽時依洲別分組 -->
+      <FormSection v-for="group in groups" v-else :key="group.key" :title="group.label">
+        <AppCard radius="ml" border-inside class="overflow-hidden">
+          <ul>
+            <TwoLineRow v-for="item in group.items" :key="item.id" selectable :selected="draftId === item.id" @click="selection.pick(item.id)">
+              <template #title><span class="min-w-0 truncate">{{ item.name_zh }}</span></template>
+            </TwoLineRow>
+          </ul>
+        </AppCard>
+      </FormSection>
+    </SelectSheet>
   </div>
 </template>
