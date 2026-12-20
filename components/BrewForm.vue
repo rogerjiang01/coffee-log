@@ -441,11 +441,13 @@ function fillFromStopwatch({ total, laps }: { total: number, laps: StopwatchLap[
   values.total_time = total
   values.stopwatch_used = true
   if (!recordStepTimes.value) void setRecordStepTimes(true)
-  // 關掉碼錶，頁首回到「開始沖煮」；再用一次時照同樣的規則覆蓋
-  props.stopwatch?.clear()
+  // 碼錶不清掉（2026-12-20）：收起、回到表單，維持結束的狀態，頁首是計時膠囊（總時間與最後一段）。
+  // 點膠囊打開沖煮完成的畫面，可以再按一次「填入紀錄」，照同樣的規則覆蓋
+  props.stopwatch?.collapse()
 }
 
-// 表單暫存被放棄（「重新開始」「全部清除」）或儲存成功時，碼錶的狀態一起清掉（《02》§5「碼錶」）
+// 碼錶的狀態只在這三種時候清掉（《02》§5「碼錶」）：表單暫存被放棄（「重新開始」「全部清除」）、儲存成功，
+// 以及碼錶自己的「重新計時」（useBrewStopwatch 的 restart）。填入紀錄不清
 function discardDraft() {
   draft?.discard()
   props.stopwatch?.clear()
