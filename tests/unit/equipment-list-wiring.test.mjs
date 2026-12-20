@@ -33,7 +33,10 @@ export default function run() {
   r.check(/padding-block: var\(--sheet-pad-two-line\);/.test(row) && /--sheet-pad-two-line: 14px;/.test(read('assets/css/tokens.css')),
     '上下內距 --sheet-pad-two-line（14px，照 Figma）')
   r.check(/\.two-line-row:not\(:last-child\) \{\s*box-shadow: inset 0 -1px 0 var\(--border\);/.test(row), '列之間一條分隔線，最後一列不畫')
-  r.check(/color: 'var\(--icon-muted\)'/.test(row) && /d="m9 18 6-6-6-6"/.test(row) && /width="20" height="20" viewBox="0 0 24 24"/.test(row) && /stroke-width="2\.4"/.test(row),
+  // 2026-12-20：› 抽成 ChevronRightIcon（選擇欄位沒選值時也用它），TwoLineRow 有 to 時放它
+  const chevron = read('components/ChevronRightIcon.vue')
+  r.check(/<ChevronRightIcon v-if="to" \/>/.test(row), 'TwoLineRow 有 to 時右側放 ChevronRightIcon')
+  r.check(/color: 'var\(--icon-muted\)'/.test(chevron) && /d="m9 18 6-6-6-6"/.test(chevron) && /width="20" height="20" viewBox="0 0 24 24"/.test(chevron) && /stroke-width="2\.4"/.test(chevron),
     '右側 ›（--icon-muted，20px、實際 2px；2026-11-29）')
   r.check(/color: var\(--text-muted\);/.test(row) && /gap: 1rem;/.test(row) && !/·/.test(tpl), '第二行 --text-muted，項目之間 16px、不用中間點')
   r.check(/<span class="min-w-0 truncate">\{\{ equipmentOptionName\(row\) \}\}<\/span>/.test(tpl) && /<span v-if="row\.note\?\.trim\(\)" class="min-w-0 truncate">/.test(tpl),

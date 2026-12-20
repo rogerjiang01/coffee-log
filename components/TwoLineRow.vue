@@ -9,7 +9,7 @@
 //   第一行（title）  名稱與標籤：Heading M、--text。名稱太長時截斷成一行（呼叫端給名稱 min-w-0 truncate），標籤 shrink-0 不縮
 //   第二行（meta）   附屬資訊：Body M、--text-muted，項目之間 16px，不用中間點（《03》§1）。會變長的項目由呼叫端給 min-w-0 truncate
 //   左側（start）    選用：縮圖（豆子列表，64px）。和文字之間 12px，垂直置中
-//   右側（end）      預設：有 to 時是 ›（--icon-muted，20px，2026-11-29；原本 16），垂直置中。
+//   右側（end）      預設：有 to 時是 ›（ChevronRightIcon：--icon-muted，20px，2026-11-29；原本 16），垂直置中。
 //                    線條實際 2px：24 格線、顯示 20 時 stroke-width 2.4。卡片標題旁的 ›（AppCard 的 arrow）跟著 16px 的標題，維持 16
 //
 // **高度由內容決定，不套 56／65**：上下內距 --sheet-pad-two-line（14px，照 Figma），
@@ -45,14 +45,7 @@ const NuxtLink = resolveComponent('NuxtLink')
         <span v-if="$slots.meta" class="two-line-row__meta"><slot name="meta" /></span>
       </span>
       <slot name="end">
-        <svg
-          v-if="to"
-          width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" class="shrink-0"
-          fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"
-          :style="{ color: 'var(--icon-muted)' }"
-        >
-          <path d="m9 18 6-6-6-6" />
-        </svg>
+        <ChevronRightIcon v-if="to" />
       </slot>
     </component>
   </li>

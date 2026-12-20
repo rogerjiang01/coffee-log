@@ -39,7 +39,8 @@ const ICONS = [
   ['浮動按鈕的 ＋（器材）', 'pages/equipment/index.vue', 'M5 12h14', 2, 1],
   ['分享', 'components/ShareIcon.vue', 'm16 6-4-4-4 4', 2, 1],
   // 2026-11-29：列表的列（TwoLineRow：器材、豆子列表）右側的 › 從 16 改成 20、實際 2px；卡片標題列的 › 維持 16、1.5px
-  ['› 列表的列（TwoLineRow，20px）', 'components/TwoLineRow.vue', 'm9 18 6-6-6-6', 2, 1],
+  // 2026-12-20：抽成 ChevronRightIcon，選擇欄位沒選值時提示字右邊的 › 也是它（SheetPill）
+  ['› 列表的列與選擇欄位沒選值時（ChevronRightIcon，20px）', 'components/ChevronRightIcon.vue', 'm9 18 6-6-6-6', 2, 1],
   // 數量加減與完成（2026-10-06 加進《03》§3 的圖示表）
   ['數量加減的 − 與 ＋', 'components/GoalStepper.vue', 'M5 12h14', 2, 2],
   // 2026-11-17：結算頁與分段子頁共用 DoneButton
@@ -125,7 +126,7 @@ export default function run() {
     ['pages/equipment/index.vue', 'M5 12h14'],
     ['components/PourStepsSheet.vue', 'M3 6h18'],
     ['components/AppCard.vue', 'm9 18 6-6-6-6'],
-    ['components/TwoLineRow.vue', 'm9 18 6-6-6-6'],
+    ['components/ChevronRightIcon.vue', 'm9 18 6-6-6-6'],
     ['components/ShareIcon.vue', 'm16 6-4-4-4 4'],
     ['components/BrewCard.vue', HEART],
     ['components/BeanCompareTable.vue', HEART],

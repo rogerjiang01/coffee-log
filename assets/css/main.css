@@ -191,6 +191,11 @@
     padding-right: 0;
     background: transparent;
     color: var(--text-muted);
+    /* 右邊加 ›（2026-12-20，《03》§4.1；SheetPill 裡的 ChevronRightIcon）：和打字的欄位分開。
+       和提示字垂直置中、中間不另外加間距——20px 的圖示在 24 格線裡左右本來就各留白，
+       看到的字與線條的距離量出來寫在《03》§4.1 */
+    display: flex;
+    align-items: center;
   }
   /* SelectField 給了 text：看得到的是 SheetPill，原生的 select、日期、時刻攤成透明蓋在上面（SelectField.vue）。
      原生控制項不參與排版，膠囊的寬度只看文字 */
