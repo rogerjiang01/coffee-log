@@ -314,6 +314,20 @@ export const STATES = [
     await p.locator('dialog[open] .app-button--danger').click()
     await p.waitForTimeout(400)
   } },
+  // 2026-12-20：填入紀錄之後碼錶不清掉，頁首是結束狀態的計時膠囊；點膠囊打開沖煮完成（《02》§5「碼錶」9.）
+  { page: '新增紀錄', state: '碼錶 填入之後', url: '/brews/new', screen: true, act: async (p) => {
+    await endStopwatch(p)
+    await click(p, 'dialog[open] button:has-text("填入紀錄")')
+    await p.waitForTimeout(800)
+  } },
+  { page: '新增紀錄', state: '碼錶 填入之後 點膠囊', url: '/brews/new', screen: true, act: async (p) => {
+    await endStopwatch(p)
+    await click(p, 'dialog[open] button:has-text("填入紀錄")')
+    await p.waitForTimeout(800)
+    await click(p, 'button:has-text("滴漏")')
+    await p.locator('dialog[open] button:has-text("填入紀錄")').waitFor()
+    await p.waitForTimeout(600)
+  } },
   { page: '新增紀錄', state: '碼錶 填入後的分段子頁', url: '/brews/new', screen: true, act: async (p) => {
     await endStopwatch(p)
     await click(p, 'dialog[open] button:has-text("填入紀錄")')

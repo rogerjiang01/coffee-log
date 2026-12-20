@@ -8,6 +8,7 @@ const suites = [
   // 只會讓所有既有紀錄的時間資料悄悄失真。
   ['unit/brew-steps.test.ts', '分段注水的單位轉換'],
   ['unit/stopwatch.test.ts', '碼錶的計算'],
+  ['unit/stopwatch-keep.test.ts', '填入紀錄之後碼錶還在'],
   ['unit/caret.test.ts', '輸入欄位取得焦點時的游標'],
   ['unit/press-state.test.ts', '卡片與列的按下效果'],
   ['unit/brew-template.test.ts', '手法的分段模板'],
