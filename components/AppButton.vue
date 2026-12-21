@@ -2,7 +2,8 @@
 // 按鈕（《03》§4.18，Figma 的 Button）。
 //
 // 三種外觀：filled（主要動作）、outline（次要）、text（文字按鈕）。
-// tone="danger" 是 Figma 沒有畫的：確認刪除（filled）與頁面上的刪除（text）沿用同一個結構，只換顏色。
+// tone="danger" 是 Figma 沒有畫的：確認刪除（filled）與頁面上的刪除沿用同一個結構，只換顏色。
+// 頁面上的刪除：在一疊按鈕裡是 text（紀錄詳情、豆子詳情）；單獨留在頁面最下面是滿寬的 outline（編輯器材，2026-12-21）。
 // 確認對話框的危險確認鈕（danger 的 filled）是 16px Medium（2026-12-15，Figma 確認對話框 A 3816:3166）；其他按鈕照舊 400。
 // tone="neutral"（2026-12-15）：中性色的 outline，--border-strong 外框、--text-muted 字。**只用在確認對話框（ConfirmDialog）的「取消」**
 // （Figma 確認對話框 A）：取消不是主要動作，不該和右邊的危險確認鈕搶顏色。

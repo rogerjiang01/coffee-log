@@ -3,6 +3,7 @@
 // ✓ 只在表單畫出來（ready）時才有；型號還沒有時停用（EquipmentForm 的 canSubmit）；儲存中外觀不變、不能連按。
 //
 // 器材沒有詳情頁，刪除放在這裡：表單最下面（暫存狀態之後），權重最低的位置。
+// 刪除單獨留在頁面最下面，所以是紅框紅字的外框膠囊（2026-12-21，《03》§4.18）；在一疊按鈕裡的刪除（紀錄詳情、豆子詳情）維持文字按鈕。
 
 definePageMeta({ screen: 'flow' })
 
@@ -177,8 +178,10 @@ async function destroy() {
 
       <p v-if="actionError" role="alert" class="mt-4 text-sm" :style="{ color: 'var(--danger)' }">{{ actionError }}</p>
 
-      <!-- 低頻且不可復原：表單最下面、不帶邊框，是這一頁權重最低的動作。和上面的距離 --gap-section（2026-12-21） -->
-      <AppButton variant="text" tone="danger" block
+      <!-- 低頻且不可復原：放在表單最下面（暫存狀態之後），和上面的距離 --gap-section。
+           刪除單獨留在頁面最下面時用紅框外框膠囊（danger 的 outline、滿寬 56px）：底下沒有別的按鈕可以對照，
+           只有紅字的話看起來像一行說明；在一疊按鈕裡（紀錄詳情、豆子詳情）用文字按鈕，權重低於上面的編輯（2026-12-21，《03》§4.18） -->
+      <AppButton variant="outline" tone="danger" block
         :style="{ marginTop: 'var(--gap-section)' }"
         @click="confirmOpen = true"
       >
