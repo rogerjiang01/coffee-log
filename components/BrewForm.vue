@@ -50,6 +50,7 @@ const baseValues: BrewFormValues = {
   brew_method_id: props.initial?.brew_method_id ?? null,
   dose: props.initial?.dose ?? null,
   water_temp: props.initial?.water_temp ?? null,
+  water_type: props.initial?.water_type ?? '',
   grinder_id: props.initial?.grinder_id ?? null,
   grind_setting: props.initial?.grind_setting ?? null,
   dripper_id: props.initial?.dripper_id ?? null,
@@ -616,7 +617,18 @@ defineExpose({ clearDraft: () => {
         <FormNote v-if="doseError" tone="error">{{ doseError }}</FormNote>
         <FormNote v-if="ratio">粉水比 {{ ratio }}</FormNote>
         <FormRow label="水溫" for="brew-temp">
-          <NumberField id="brew-temp" v-model="values.water_temp" unit="°C" integer />
+          <!-- 最多一位小數、三位整數（brews.water_temp 是 numeric(4,1)，2026-12-21）；多打的位數打不進去 -->
+          <NumberField
+            id="brew-temp"
+            v-model="values.water_temp"
+            unit="°C"
+            :decimals="WATER_TEMP_DECIMALS"
+            :max-integer-digits="WATER_TEMP_INTEGER_DIGITS"
+          />
+        </FormRow>
+        <!-- 使用水（2026-12-21）：選填、自由輸入，緊接水溫。存的時候前後空白去掉、空字串存成 null（waterTypeForSave） -->
+        <FormRow label="使用水" for="brew-water-type">
+          <SheetText id="brew-water-type" v-model="values.water_type" :maxlength="WATER_TYPE_MAX_LENGTH" />
         </FormRow>
       </FormCard>
 

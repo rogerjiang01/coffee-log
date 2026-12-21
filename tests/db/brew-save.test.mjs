@@ -76,7 +76,7 @@ export default async function run() {
   r.check(JSON.stringify(stored.map(s => [s.step_index, Number(s.cumulative_water), s.hold_seconds]))
     === '[[1,40,30],[2,150,20],[3,240,null]]', '分段完整寫入，沒有重複的第一段')
   const brew = (await pg.rows(`select water_temp, form_duration_seconds from brews where id = '${id}'`))[0]
-  r.check(brew.water_temp === 93, '失敗之後改過的欄位也存進去了')
+  r.check(Number(brew.water_temp) === 93, '失敗之後改過的欄位也存進去了（water_temp 是 numeric，讀回來是字串）')
   r.check(brew.form_duration_seconds === 60, '耗時是第一次建立時的值，不被第二次蓋掉（只在建立時寫入）')
 
   r.section('頁面有接上')

@@ -29,6 +29,7 @@ interface BrewDetail {
   server_id: string | null
   dose: number | null
   water_temp: number | null
+  water_type: string | null
   grind_setting: number | null
   total_time: number | null
   brewed_at: string
@@ -90,7 +91,7 @@ async function fetchBrew() {
     .from('brews')
     .select(`
       id, bean_id, copied_from_brew_id, brew_method_id, grinder_id, dripper_id, kettle_id, filter_id, server_id,
-      dose, water_temp, grind_setting, total_time, brewed_at,
+      dose, water_temp, water_type, grind_setting, total_time, brewed_at,
       rating, is_favorite, tasting_notes, intensity,
       beans ( id, name, roaster, roast_date, photo_path ),
       brew_methods ( name ),
@@ -305,6 +306,7 @@ async function destroy() {
           :server="equipmentName(brew.server)"
           :dose="brew.dose"
           :water-temp="brew.water_temp"
+          :water-type="brew.water_type"
           :total-time="brew.total_time"
           :method-name="brew.brew_methods?.name ?? null"
           :steps="displaySteps"

@@ -10,11 +10,18 @@
 // 點在數字左邊的留白時瀏覽器會把游標放在最前面，iPhone 的數字鍵盤只有往回刪。
 // 單位顯示在數字右側，不用 placeholder 表達單位。顏色是 --text-muted：
 // 單位帶有必要資訊，要 4.5:1（Figma 綁的 --text-placeholder 只有 2.45:1）。
+//
+// decimals／maxIntegerDigits（2026-12-21，水溫）：位數有上限的欄位，多打的位數打不進去（不是四捨五入）。
+// 清理與解析在 utils/numberInput.ts，理由也寫在那裡。
 
 const props = withDefaults(defineProps<{
   modelValue: number | null
   unit?: string
   integer?: boolean
+  /** 小數最多幾位（水溫 1） */
+  decimals?: number
+  /** 整數部分最多幾位（水溫 3） */
+  maxIntegerDigits?: number
   placeholder?: string
   ariaLabel?: string
   id?: string
@@ -31,16 +38,17 @@ watch(() => props.modelValue, (value) => {
 })
 
 function onInput(event: Event) {
-  const raw = (event.target as HTMLInputElement).value
-  const cleaned = props.integer ? raw.replace(/[^\d-]/g, '') : raw.replace(/[^\d.-]/g, '')
+  const input = event.target as HTMLInputElement
+  const raw = input.value
+  const cleaned = cleanNumberInput(raw, {
+    integer: props.integer,
+    decimals: props.decimals,
+    maxIntegerDigits: props.maxIntegerDigits,
+  })
+  // 多打的字被拿掉時直接改回輸入框：draft 可能和上一次一樣（「92.5」再打一個 5），Vue 不會重畫，框裡會留著「92.55」
+  if (cleaned !== raw) input.value = cleaned
   draft.value = cleaned
-
-  if (cleaned === '' || cleaned === '-' || cleaned === '.') {
-    emit('update:modelValue', null)
-    return
-  }
-  const parsed = Number(cleaned)
-  emit('update:modelValue', Number.isNaN(parsed) ? null : parsed)
+  emit('update:modelValue', parseNumberInput(cleaned))
 }
 </script>
 

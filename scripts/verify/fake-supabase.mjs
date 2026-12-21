@@ -65,6 +65,9 @@ const SYSTEM = {
 const catalogName = id => CATALOG.find(c => c.id === id)
 
 // ── main：radius-audit 原本的資料，再加上新的情況 ───────────────────
+
+/** 很長的使用水（2026-12-21）：shots 的紀錄詳情、結算頁、新增紀錄都用它。40 字以內（WATER_TYPE_MAX_LENGTH） */
+export const LONG_WATER_TYPE = 'Kirkland Signature 好市多純水＋第三波咖啡水 1:1'
 function mainData() {
   const uid = USERS.main
   const bean = (id, name, roast_level, photo_path = null, more = {}) => ({ id, user_id: uid, name, roast_level, photo_path, roast_date: '2026-11-01', is_finished: false, is_sample: false, ...more })
@@ -112,7 +115,8 @@ function mainData() {
   const brew = (brewed_at, beanRow, o) => ({ id: `r${++n}`, user_id: uid, bean_id: beanRow?.id ?? null, beans: beanRow, brewed_at, dose: 18, water_temp: 92, grind_setting: 28, total_time: 132, rating: 4, is_favorite: false, is_sample: false, ...o })
   const BREWS = [
     brew('2025-12-28T00:30:00Z', B1, { is_favorite: true }), // 不是今年＋收藏
-    brew('2026-11-23T00:30:00Z', B1, { is_favorite: true }),
+    // r2：水溫有小數、有使用水（2026-12-21）。比較對象 r1 是 92 °C、沒填使用水：差異只列水溫
+    brew('2026-11-23T00:30:00Z', B1, { is_favorite: true, water_temp: 92.5, water_type: 'Volvic 富維克' }),
     brew('2026-11-22T13:05:00Z', B2, { dose: 15, grind_setting: 20, total_time: 150, is_sample: true }),
     brew('2026-11-20T23:59:00Z', B3, { rating: null, dose: 20.5, grind_setting: 8.5, is_favorite: true }),
     brew('2026-11-18T02:00:00Z', B4, { rating: 2, water_temp: null, grind_setting: null, total_time: null }),
@@ -124,13 +128,14 @@ function mainData() {
   const STEPS = Object.entries(water).flatMap(([id, w]) => [[1, 40], [2, Math.round(w * 0.6)], [3, w]].map(([i, c]) => ({ brew_id: id, step_index: i, cumulative_water: c, hold_seconds: null, step_type: i === 1 ? 'bloom' : 'pour', note: null })))
   // 比較列很多：r8 是複製 r7 來的，比較對象就是 r7
   const pair = [
-    ['r7', '2026-12-01T00:00:00Z', { dose: 15, water_temp: 92, grind_setting: 22, total_time: 150, rating: 3, method: 'm1', grinder: 'e1', dripper: 'e2', kettle: 'e3', water: [45, 105, 165, 205, 240], hold: [35, 20, 20, 15] }],
-    ['r8', '2026-12-02T00:30:00Z', { dose: 16, water_temp: 90, grind_setting: 24, total_time: 172, rating: 4, method: 'm2', grinder: 'e4', dripper: 'e5', kettle: 'e6', water: [48, 112, 176, 220, 256], hold: [40, 25, 20, 18], copied: 'r7' }],
+    // 使用水（2026-12-21）：r8 是很長的名稱（40 字以內），320 寬時看換行
+    ['r7', '2026-12-01T00:00:00Z', { water_type: 'Volvic 富維克', dose: 15, water_temp: 92, grind_setting: 22, total_time: 150, rating: 3, method: 'm1', grinder: 'e1', dripper: 'e2', kettle: 'e3', water: [45, 105, 165, 205, 240], hold: [35, 20, 20, 15] }],
+    ['r8', '2026-12-02T00:30:00Z', { water_type: LONG_WATER_TYPE, dose: 16, water_temp: 90.5, grind_setting: 24, total_time: 172, rating: 4, method: 'm2', grinder: 'e4', dripper: 'e5', kettle: 'e6', water: [48, 112, 176, 220, 256], hold: [40, 25, 20, 18], copied: 'r7' }],
   ]
   for (const [id, brewed_at, p] of pair) {
     BREWS.push({
       id, user_id: uid, bean_id: 'b9', beans: B9, brewed_at, copied_from_brew_id: p.copied ?? null, brew_method_id: p.method, grinder_id: p.grinder, dripper_id: p.dripper, kettle_id: p.kettle, filter_id: null, server_id: null,
-      dose: p.dose, water_temp: p.water_temp, grind_setting: p.grind_setting, total_time: p.total_time, rating: p.rating, is_favorite: id === 'r8', is_sample: false, tasting_notes: null, intensity: { acidity: 4, sweetness: 3, body: 2, bitterness: 1 },
+      dose: p.dose, water_temp: p.water_temp, water_type: p.water_type ?? null, grind_setting: p.grind_setting, total_time: p.total_time, rating: p.rating, is_favorite: id === 'r8', is_sample: false, tasting_notes: null, intensity: { acidity: 4, sweetness: 3, body: 2, bitterness: 1 },
       brew_methods: { name: SYSTEM.brew_methods.find(m => m.id === p.method).name }, grinder: ref(p.grinder), dripper: ref(p.dripper), kettle: ref(p.kettle), filter: null, server: null,
     })
     p.water.forEach((w, i) => STEPS.push({ brew_id: id, step_index: i + 1, cumulative_water: w, hold_seconds: p.hold[i] ?? null, step_type: i === 0 ? 'bloom' : 'pour', note: null }))

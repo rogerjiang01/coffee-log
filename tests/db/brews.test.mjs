@@ -125,6 +125,24 @@ export default async function run() {
     'pour_seconds 可為 NULL：沒用碼錶就是 NULL')
   r.check(nullable.find(c => c.column_name === 'stopwatch_used').column_default === 'false', 'stopwatch_used 預設 false')
 
+  r.section('水溫一位小數與使用水（2026-12-21）')
+  const temps = await pg.rows(`select table_name, column_name, data_type, numeric_precision p, numeric_scale s
+    from information_schema.columns
+    where (table_name='brews' and column_name='water_temp') or (table_name='brew_steps' and column_name='temp_override')`)
+  r.check(temps.length === 2 && temps.every(c => c.data_type === 'numeric' && c.p === 4 && c.s === 1),
+    `water_temp 與 temp_override 都是 numeric(4,1)：${JSON.stringify(temps.map(c => [c.column_name, c.data_type, c.p, c.s]))}`)
+  const warm = (await pg.rows(`insert into brews (user_id,bean_id,dose,water_temp,water_type)
+    values ('${A}','${bean}',15,92.5,'Volvic 富維克') returning id, water_temp, water_type`))[0]
+  r.check(Number(warm.water_temp) === 92.5, `92.5 原樣存、原樣讀（${warm.water_temp}）`)
+  r.check(warm.water_type === 'Volvic 富維克', '使用水是自由文字，原樣存')
+  const whole = (await pg.rows(`insert into brews (user_id,bean_id,dose,water_temp) values ('${A}','${bean}',15,92) returning water_temp, water_type`))[0]
+  r.check(Number(whole.water_temp) === 92 && whole.water_type === null, `整數照樣存（${whole.water_temp}）；使用水沒填是 NULL`)
+  const stepTemp = (await pg.rows(`insert into brew_steps (brew_id,user_id,step_index,cumulative_water,temp_override)
+    values ('${warm.id}','${A}',1,40,88.5) returning temp_override`))[0]
+  r.check(Number(stepTemp.temp_override) === 88.5, '分段的 temp_override 也能存一位小數（介面不露出）')
+  await r.mustReject(pg.query(`insert into brews (user_id,bean_id,dose,water_temp) values ('${A}','${bean}',15,1000)`),
+    '整數部分超過三位放不進 numeric(4,1)（介面的輸入框最多三位整數，擋在前面）')
+
   r.section('舊資料搬移（跑的是 migration 裡那兩段 UPDATE）')
   // 驗的是 20260914100000 真正會跑的 SQL，不是它的仿製品：
   // 重建舊欄位、灌入舊格式的資料、執行從檔案讀出來的 UPDATE。

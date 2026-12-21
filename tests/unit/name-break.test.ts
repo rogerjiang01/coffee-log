@@ -47,10 +47,15 @@ export default function run() {
 
   r.section('會換行的名稱都經過 NameText')
   const compare = read('components/BrewCompareSection.vue')
-  r.check(/const NAME_FIELDS = new Set\(\['grinder_id', 'dripper_id', 'kettle_id', 'brew_method_id'\]\)/.test(compare)
+  // 使用水（2026-12-21）是使用者自己寫的名稱，也照名稱的斷行規則
+  r.check(/const NAME_FIELDS = new Set\(\['grinder_id', 'dripper_id', 'kettle_id', 'brew_method_id', 'water_type'\]\)/.test(compare)
     && /v-if="NAME_FIELDS\.has\(diff\.field\)"/.test(compare)
     && /<NameText :name="diff\.before" \/>/.test(compare) && /<NameText [^>]*:name="diff\.after"/.test(compare),
-    '比較區：器材與手法的改之前、改之後都用 NameText')
+    '比較區：器材、手法與使用水的改之前、改之後都用 NameText')
+  r.check(/\{ label: '使用水', value: [^}]*name: true \}/.test(read('components/BrewReadonlySections.vue')),
+    '紀錄詳情：使用水那一列用 NameText（name: true）')
+  r.check(/<dd v-if="item\.wide"[^>]*><NameText :name="item\.value" \/><\/dd>/.test(read('pages/brews/[id]/summary.vue')),
+    '結算頁：佔滿兩欄的使用水用 NameText')
   r.check(/<template #lead><span class="mx-2[^"]*"[^>]*>→<\/span><\/template>/.test(compare), '比較區：「→」放進新值的第一段（不會自己一行）')
   const sections = read('components/BrewReadonlySections.vue')
   for (const label of ['磨豆機', '濾杯', '手沖壺', '濾紙', '分享壺', '沖煮手法']) {

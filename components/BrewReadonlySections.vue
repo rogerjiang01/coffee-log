@@ -9,7 +9,7 @@
 //
 // 列的規則：
 // - **有填才有該列**；一張卡裡每一列都沒填時，連卡片和段落標題一起不顯示
-// - 單位直接接在數值後面（「15 g」「92 °C」），所有值對齊卡片右緣
+// - 單位直接接在數值後面（「15 g」「92 °C」，水溫整數不補 .0：utils/waterTemp.ts），所有值對齊卡片右緣
 // - 有分段時，沖煮卡片的最後是分段：標題列是沖煮手法名稱（沒有手法時寫「分段注水」），每一段有增量水量。
 //   沒有分段但有手法時，手法是一般列「沖煮手法」
 // - 強度：四項有一項有值就四項全部顯示，沒填的寫「—」（IntensityDisplay）
@@ -27,6 +27,8 @@ const props = defineProps<{
   server?: string | null
   dose: number | null
   waterTemp: number | null
+  /** 使用水（2026-12-21）。分享頁的讀取函式沒有回傳這一欄：不傳就沒有這一列 */
+  waterType?: string | null
   totalTime: number | null
   methodName: string | null
   /** 已經併掉攪拌段的分段（withoutStir） */
@@ -57,7 +59,9 @@ const brewRows = computed(() => filled([
   { label: '粉重', value: props.dose === null ? null : `${props.dose} g` },
   { label: '總水量', value: water.value === null ? null : `${water.value} g` },
   { label: '粉水比', value: ratio.value },
-  { label: '水溫', value: props.waterTemp === null ? null : `${props.waterTemp} °C` },
+  { label: '水溫', value: waterTempLabel(props.waterTemp) },
+  // 使用水緊接水溫，有填才有。名稱是使用者自己寫的，照名稱的斷行規則（320 寬時長名稱換行，不撐出卡片）
+  { label: '使用水', value: props.waterType?.trim() || null, name: true },
   { label: '沖煮時間', value: props.totalTime === null ? null : secondsToClock(props.totalTime) },
   // 有分段時手法名稱是分段的標題，不另外一列
   { label: '沖煮手法', value: hasSteps.value ? null : props.methodName, name: true },

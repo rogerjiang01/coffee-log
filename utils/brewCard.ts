@@ -3,6 +3,7 @@
 // 卡片只呈現「這一杯」的沖煮參數，不和上一杯比較——差異只在紀錄詳情頁與結算頁（《02》§4.2）。
 
 import { brewRatioLabel, secondsToClock } from './brewSteps.ts'
+import { waterTempLabel } from './waterTemp.ts'
 
 /** 沒填的欄位。和數值同一個顏色、同一個位置，五欄才上下對齊 */
 export const CARD_EMPTY = '—'
@@ -35,7 +36,7 @@ export function cardParams(input: CardParamInput): CardParam[] {
   return [
     { label: '粉重', value: or(input.dose === null ? null : `${input.dose} g`) },
     { label: '刻度', value: or(input.grindSetting === null ? null : String(input.grindSetting)) },
-    { label: '水溫', value: or(input.waterTemp === null ? null : `${input.waterTemp} °C`) },
+    { label: '水溫', value: or(waterTempLabel(input.waterTemp)) },
     { label: '時間', value: or(input.totalTime === null ? null : secondsToClock(input.totalTime) || null) },
     { label: '粉水比', value: or(brewRatioLabel(input.totalWater, input.dose)) },
   ]
