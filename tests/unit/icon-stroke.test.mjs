@@ -49,12 +49,13 @@ const ICONS = [
   ['拍豆袋辨識的 sparkles-2', 'components/SparklesIcon.vue', 'M14 6a9.3 9.3 0 0 0 1.516', 2, 1],
   // 2026-12-14：碼錶的「收起」（Lucide chevron-down，24px），頁首的圓鈕。2026-12-15 起計時中與沖煮完成各一顆（同一個位置）
   ['碼錶的收起 ⌄', 'components/BrewStopwatch.vue', 'm6 9 6 6 6-6', 2, 2],
+  // 2026-12-21：收合區（濾紙與分享壺）的 ⌄ 從 16px、1.5px 改成 20px、2px：標題列是表單的一列，和選擇欄位的 › 同一級
+  ['⌄ 收合區（20px）', 'components/CollapsibleSection.vue', 'm6 9 6 6 6-6', 2, 1],
   // 內容區的小圖示：1.5px
   // 2026-12-14：碼錶的「復原上一動作」（Lucide undo-2，20px，stroke-width 1.8）
   ['碼錶的復原（undo-2）', 'components/BrewStopwatch.vue', 'M9 14 4 9l5-5', 1.5, 1],
   // 2026-11-13：分段的移除從 × 改成垃圾桶（Lucide trash-2，《03》§3）
   ['分段的垃圾桶', 'components/PourStepsSheet.vue', 'M3 6h18', 1.5, 1],
-  ['⌄ 收合區', 'components/CollapsibleSection.vue', 'm6 9 6 6 6-6', 1.5, 1],
   // 2026-11-13：下拉與器材欄位改成膠囊，沒有 ⌄ 與 › 了（照 Figma 的 Sheet Row）；收合區的 ⌄ 還在
   ['› 卡片標題列', 'components/AppCard.vue', 'm9 18 6-6-6-6', 1.5, 1],
   ['暫存中（Lucide refresh-cw）', 'components/DraftStatus.vue', 'M21 3v5h-5', 1.5, 1],
@@ -106,6 +107,7 @@ export default function run() {
   const size = svg => Number(svg.match(/\swidth="([\d.]+)"/)[1])
   r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue'].every(f => svgsWith(read(f), 'M15.5 4 7.5 12l8 8').every(s => size(s) === 22)), '‹ 22×22（三處）')
   r.check(svgsWith(read('components/SelectSheet.vue'), 'M18 6 6 18').every(s => size(s) === 22), '✕ 22×22（和 ‹ 一樣）')
+  r.check(svgsWith(read('components/CollapsibleSection.vue'), 'm6 9 6 6 6-6').every(s => size(s) === 20), '收合區的 ⌄ 20×20（和選擇欄位的 › 一樣）')
   r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue'].every(f => !read(f).includes('m15 18-6-6 6-6')), '舊的 ‹（m15 18-6-6 6-6）全部換掉了')
   // 齒輪在 2026-11-27 換成人頭佔位（填色，不是線條；檢查在 navigation-wiring）
   r.check(!svgsWith(read('pages/index.vue'), 'r="3"').length, '總覽沒有齒輪了')

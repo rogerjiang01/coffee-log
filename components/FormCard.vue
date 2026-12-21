@@ -14,6 +14,9 @@
 // 那一列裡面有膠囊（65 的列，FormRow 的 tall）時一起傳 tall，32.5px（--radius-pill-tall）。
 // 卡片長高時（心得筆記打成好幾行）圓角不變。一般的圓角是 --radius-lg。
 //
+// **可收合的卡片**（濾紙與分享壺，2026-12-21，《03》§4.2）：圓角跟著高度一起過渡（28 → --radius-lg、反過來也是），
+// 和 CollapsibleSection 的高度、⌄ 同一組時長與曲線。進頁面時不播：收合區畫完第一格才加上 .collapsible--animate，這裡用 :has() 跟著它。
+//
 // 綠底模式（登入、註冊，html.theme-green）不畫外框，照 Figma 的新版登入頁（2026-11-23）；淺色的表單維持外框。
 
 defineProps<{ pill?: boolean, tall?: boolean }>()
@@ -33,6 +36,13 @@ provide(FORM_CARD_FOOTER, footer)
 </template>
 
 <style scoped>
+/* 可收合的卡片：圓角跟著高度過渡（CollapsibleSection 的 .collapsible--animate 出現之後才有，進頁面不播）。
+   corner-shape 一起過渡（pill 1.2 → lg 1.1；只有 Chrome／Edge 畫得出來，《03》§2.3） */
+.form-card:has(.collapsible--animate) {
+  transition:
+    border-radius var(--motion-duration) var(--motion-ease),
+    corner-shape var(--motion-duration) var(--motion-ease);
+}
 /* 綠底模式（登入、註冊）不畫外框，照 Figma 的新版登入頁（2026-11-23）。淺色的表單維持外框 */
 :global(.theme-green) .form-card {
   --card-border: transparent;
