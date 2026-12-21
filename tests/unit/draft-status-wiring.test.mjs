@@ -17,12 +17,20 @@ export default function run() {
   r.check(!/justify-center/.test(component), '置左：置中會讓它看起來像一個獨立的區塊')
   r.check(/v-if="status"/.test(component), '沒有狀態時不顯示')
 
-  for (const form of ['components/BrewForm.vue', 'components/BeanForm.vue', 'components/EquipmentForm.vue']) {
+  for (const form of ['components/BrewForm.vue', 'components/BeanForm.vue']) {
     const text = read(form)
     const submit = text.search(/type="submit"/)
     const status = text.search(/<DraftStatus/)
     r.check(status > submit && submit > 0, `${form}：狀態指示在儲存按鈕下方`)
     r.check(status > text.search(/<DraftBanner/), `${form}：不在頂部`)
+  }
+
+  // 器材表單的儲存在頁首右上（2026-12-21）：狀態指示留在表單最下面、最後一張卡片的下方
+  {
+    const text = read('components/EquipmentForm.vue')
+    const status = text.search(/<DraftStatus/)
+    r.check(status > text.search(/<DefaultEquipmentCard/) && text.search(/<DefaultEquipmentCard/) > 0, 'components/EquipmentForm.vue：狀態指示在最後一張卡片下方')
+    r.check(status > text.search(/<DraftBanner/), 'components/EquipmentForm.vue：不在頂部')
   }
 
   const composable = read('composables/useFormDraft.ts')

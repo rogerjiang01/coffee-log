@@ -418,7 +418,7 @@ export default function run() {
   // 2026-11-17：按鈕抽成 DoneButton，分段子頁也用同一個
   const doneButton = read('components/DoneButton.vue')
   r.check(/<DoneButton[^>]*@click="done"/.test(summaryTemplate)
-    && /aria-label="完成"[\s\S]{0,600}<path d="M20 6 9 17l-5-5" \/>/.test(doneButton) && /rounded-full/.test(doneButton), '右上角是圓形按鈕，中間放勾勾（完成）')
+    && /label: '完成'/.test(doneButton) && /:aria-label="label"[\s\S]{0,600}<path d="M20 6 9 17l-5-5" \/>/.test(doneButton) && /rounded-full/.test(doneButton), '右上角是圓形按鈕，中間放勾勾（完成）')
   // 2026-11-26：結算頁改版（Figma 結算頁 v2）。主圖、小數據列、比較區、沖煮參數；第一杯是沖煮參數與這支豆子
   r.check(/<template #actions>\s*<BrewShare\s+floating[\s\S]*?\/>\s*<DoneButton floating @click="done" \/>\s*<\/template>/.test(summaryTemplate),
     '右上角：分享（和紀錄詳情同一個元件）在左、完成在右；DOM 順序就是鍵盤順序')
@@ -558,9 +558,37 @@ export default function run() {
   r.section('頂部角落：左 ‹，右側最多一個主要動作（2026-12-16）')
   const header = read('components/PageHeader.vue')
   r.check(/<BackButton/.test(header) && /<slot name="end"/.test(header), 'PageHeader：左 ‹、右側只有一個 slot')
-  const endSlots = pages.filter(path => /<template #end>/.test(read(path)))
+  const endSlots = pages.filter(path => /<template[^>]*#end>/.test(read(path)))
   // 2026-12-16：右側放這一頁的主要動作，一頁最多一個（《03》§3）：總覽的人頭、新增紀錄的碼錶膠囊、紀錄詳情的分享
-  r.check(endSlots.join() === 'pages/brews/[id]/index.vue,pages/brews/new.vue,pages/index.vue', `右側 slot 只有總覽、新增紀錄（碼錶）、紀錄詳情（分享）在用${endSlots.length ? `：${endSlots.join('、')}` : ''}`)
+  // 2026-12-21：器材的新增、編輯頁的 ✓（儲存）
+  r.check(endSlots.join() === 'pages/brews/[id]/index.vue,pages/brews/new.vue,pages/equipment/[id]/edit.vue,pages/equipment/new.vue,pages/index.vue',
+    `右側 slot 只有總覽、新增紀錄（碼錶）、紀錄詳情（分享）、器材的新增與編輯（✓ 儲存）在用${endSlots.length ? `：${endSlots.join('、')}` : ''}`)
+
+  r.section('器材的新增、編輯頁：儲存是頁首右上的 ✓（2026-12-21）')
+  for (const path of ['pages/equipment/new.vue', 'pages/equipment/[id]/edit.vue']) {
+    const text = stripComments(read(path))
+    const done = text.match(/<DoneButton[\s\S]*?\/>/)?.[0] ?? ''
+    r.check(/<template[^>]*#end>\s*<DoneButton/.test(text), `${path}：✓ 在 PageHeader 的 end`)
+    r.check(/\bfloating\b/.test(done), `${path}：✓ 有 floating 的陰影（和 ‹ 一致）`)
+    r.check(/:label="saving \? '儲存中' : '儲存'"/.test(done), `${path}：無障礙名稱「儲存」，儲存中是「儲存中」（這兩頁的 ✓ 寫資料庫）`)
+    r.check(/:busy="saving"/.test(done), `${path}：儲存中不能連按`)
+    r.check(/:disabled="!form\?\.canSubmit"/.test(done), `${path}：型號還沒有時停用`)
+    r.check(/@click="form\?\.submit\(\)"/.test(done), `${path}：按了走表單的 submit()（同一套檢查）`)
+    r.check(/async function onSubmit\([^)]*\) \{\s*if \(saving\.value\) return/.test(text), `${path}：儲存中再送一次不做事`)
+    r.check(!/submit-label|:busy="saving"\s*:error/.test(text), `${path}：表單不再收儲存按鈕的文字與 busy`)
+  }
+  r.check(/<template v-if="view === 'ready'" #end>/.test(read('pages/equipment/[id]/edit.vue')), '編輯頁：只有表單畫出來（ready）時才有 ✓')
+  const equipmentForm = read('components/EquipmentForm.vue')
+  const equipmentTemplate = stripComments(templateOf(equipmentForm))
+  r.check(!/type="submit"/.test(equipmentTemplate) && !/<AppButton/.test(equipmentTemplate), '器材表單裡沒有儲存按鈕')
+  r.check(/<form novalidate @submit\.prevent>/.test(equipmentTemplate), '表單的送出一律擋下、不做事：任何欄位按 Return 都不存檔')
+  r.check(/defineExpose\(\{[^}]*\bsubmit\b[^}]*\bcanSubmit\b/.test(equipmentForm), '表單把 submit 與 canSubmit 交給頁面')
+  r.check(/if \(!canSubmit\.value\) \{\s*summaryError\.value = '型號尚未選擇'/.test(equipmentForm), 'submit() 的檢查留著，和 ✓ 的停用用同一個條件')
+  r.check(equipmentTemplate.search(/role="alert"/) < equipmentTemplate.search(/<DraftBanner/) && equipmentTemplate.search(/<DraftBanner/) < equipmentTemplate.search(/<FormCard/),
+    '錯誤訊息在表單最上面（第一張卡片之前）')
+  r.check(/scrollIntoView\(/.test(equipmentForm), '出錯時把錯誤訊息捲進畫面')
+  const others = ['components/SelectSheet.vue', 'components/PourStepsSheet.vue', 'pages/brews/[id]/summary.vue']
+  r.check(others.every(path => !/<DoneButton[^>]*:?label=/.test(read(path))), '其他用到 DoneButton 的地方不傳 label（維持「完成」）')
   const newEnd = read('pages/brews/new.vue').match(/<template #end>([\s\S]*?)<\/template>\s*<\/PageHeader>/)?.[1] ?? ''
   r.check(/<HeaderPill[^>]*icon="play"[^>]*>開始沖煮<\/HeaderPill>/.test(newEnd) && /variant="timer"/.test(newEnd) && !/<(BackButton|NuxtLink|a)\b/.test(newEnd),
     '新增紀錄的右側只有碼錶的膠囊（開始沖煮／計時），沒有導覽')
