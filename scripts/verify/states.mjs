@@ -66,6 +66,29 @@ async function readFlow(p, reply, { crop, wait = 800, file } = {}) {
   await p.waitForTimeout(wait)
 }
 
+/** 點「濾紙與分享壺」的標題列（2026-12-21）。at：把這一次的過渡停在這個比例（0.5 是一半），不給就等過渡跑完。
+ *  沒有過渡可停（例如過渡沒有加上）就丟錯，截圖不會假裝停在一半 */
+async function toggleExtra(p, at) {
+  const button = p.locator('button[aria-expanded]:has-text("濾紙與分享壺")')
+  await button.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  await p.waitForTimeout(300)
+  const count = await button.evaluate(async (node, at) => {
+    node.click()
+    if (at === undefined) return -1
+    // Vue 在下一個 microtask 才改 class，過渡那時才開始
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const card = node.closest('.form-card')
+    const animations = card.getAnimations({ subtree: true })
+    for (const a of animations) {
+      a.pause()
+      a.currentTime = a.effect.getComputedTiming().duration * at
+    }
+    return animations.length
+  }, at)
+  if (count === 0) throw new Error('濾紙與分享壺：點了標題列之後沒有過渡可以停')
+  await p.waitForTimeout(400)
+}
+
 /** 按下效果（2026-12-16）：把元素捲到畫面中間；held 時在它上面送一個手指的 pointerdown、按住不放，等過了延遲。
  *  沒有變深（data-pressed 不在那一列、卡片或膠囊上）就丟錯，截圖不會假裝成功 */
 async function pressHold(p, selector, held) {
@@ -236,6 +259,11 @@ export const STATES = [
   // 分段子頁的手法卡片下方：粉重空著時說明「填入粉重後帶入分段」，填了粉重就沒有說明（2026-12-14）
   { page: '新增紀錄', state: '分段子頁 選了手法 粉重空白', url: '/brews/new', act: pickMethodInSheet },
   { page: '新增紀錄', state: '分段子頁 選了手法 填了粉重', url: '/brews/new', act: async (p) => { await p.locator('#brew-dose').fill('15'); await p.locator('#brew-dose').blur(); await p.waitForTimeout(300); await pickMethodInSheet(p) } },
+  // 濾紙與分享壺的收合區（2026-12-21，《03》§4.2）：展開、展開再收合；過渡停在一半（高度、⌄、卡片的圓角同一組，看圓角和裁切）
+  { page: '新增紀錄', state: '濾紙與分享壺 展開', url: '/brews/new', act: p => toggleExtra(p) },
+  { page: '新增紀錄', state: '濾紙與分享壺 展開再收合', url: '/brews/new', act: async (p) => { await toggleExtra(p); await toggleExtra(p) } },
+  { page: '新增紀錄', state: '濾紙與分享壺 展開到一半', url: '/brews/new', screen: true, act: p => toggleExtra(p, 0.5) },
+  { page: '新增紀錄', state: '濾紙與分享壺 收合到一半', url: '/brews/new', screen: true, act: async (p) => { await toggleExtra(p); await toggleExtra(p, 0.5) } },
   // ── 選擇頁（2026-12-20，《03》§4.30；Figma 編輯區 A–F）：畫面一律另截一張（screen），全螢幕的 dialog 不會跟著頁面變長
   // A：豆子，手指打開（沒有鍵盤、搜尋框沒有焦點）
   { page: '編輯紀錄', state: '選擇頁 豆子', url: '/brews/r2/edit', screen: true, act: p => tapOpen(p, '#brew-bean') },
