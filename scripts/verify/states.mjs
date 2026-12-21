@@ -239,17 +239,34 @@ export const STATES = [
 
   // ── 六張表單與錯誤狀態
   ...['/beans/new', '/beans/b1/edit', '/brews/new', '/brews/r2/edit', '/equipment/new', '/equipment/e1/edit'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
-  ...['/beans/new', '/brews/new', '/equipment/new'].map(url => ({ page: PAGE_OF[url], state: '欄位錯誤', url, act: p => click(p, 'button[type=submit]') })),
+  // 器材的新增、編輯：儲存是頁首右上的 ✓（2026-12-21），型號沒選時停用，按不出「欄位錯誤」——「新增器材 一般」就是停用的樣子
+  ...['/beans/new', '/brews/new'].map(url => ({ page: PAGE_OF[url], state: '欄位錯誤', url, act: p => click(p, 'button[type=submit]') })),
   // 2026-12-15：必填提示一填好就消失（按鈕旁的總提示照舊）。紀錄：填了粉重；豆子：填了豆名；器材：選了型號
   { page: '新增紀錄', state: '欄位錯誤 填了粉重', url: '/brews/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#brew-dose').fill('18'); await p.waitForTimeout(300) } },
   { page: '新增豆子', state: '欄位錯誤 填了豆名', url: '/beans/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#bean-name').fill('衣索比亞 古吉'); await p.waitForTimeout(300) } },
-  // 器材：2026-12-20 拿掉自訂名稱列之後，改成在型號的選擇頁選一台、按 ✓
-  { page: '新增器材', state: '欄位錯誤 選了型號', url: '/equipment/new', act: async (p) => {
-    await click(p, 'button[type=submit]')
+  // 器材（2026-12-21）：在型號的選擇頁選一台、按 ✓，頁首右上的 ✓（儲存）變成可以按
+  { page: '新增器材', state: '選了型號', url: '/equipment/new', screen: true, act: async (p) => {
     await tapOpen(p, 'button:has-text("選擇型號")')
     await click(p, 'dialog[open] button:has-text("Comandante")')
     await click(p, 'dialog[open] button[aria-label="完成"]')
     await p.waitForTimeout(600)
+  } },
+  // 編輯器材捲到底：暫存狀態與刪除（2026-12-21，儲存移到右上之後最下面只剩這兩樣）
+  { page: '編輯器材', state: '捲到底', url: '/equipment/e1/edit', screen: true, act: async (p) => {
+    await p.locator('#equipment-note').fill('換了刀盤')
+    await p.waitForTimeout(1200)
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await p.waitForTimeout(400)
+  } },
+  // 儲存失敗：錯誤訊息在表單最上面，捲到底再按 ✓ 也會捲回來（2026-12-21）。假 Supabase 的寫入一律成功，這裡把修改擋成 500
+  { page: '編輯器材', state: '儲存失敗', url: '/equipment/e1/edit', screen: true, act: async (p) => {
+    await p.route('**/rest/v1/user_equipment**', route => route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'fake failure' }) })
+      : route.fallback())
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await p.waitForTimeout(300)
+    await click(p, 'button[aria-label="儲存"]')
+    await p.waitForTimeout(1200)
   } },
   // 子頁
   { page: '編輯紀錄', state: '分段子頁', url: '/brews/r2/edit', act: p => click(p, 'button:has-text("編輯分段")') },

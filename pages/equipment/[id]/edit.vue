@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// 編輯器材。流程型畫面：左上 ‹ 離開（暫存保留），底部是儲存（《03》§3）。
+// 編輯器材。流程型畫面：左上 ‹ 離開（暫存保留），右上 ✓ 儲存（2026-12-21，原本在表單最下面；《03》§3）。
+// ✓ 只在表單畫出來（ready）時才有；型號還沒有時停用（EquipmentForm 的 canSubmit）；儲存中外觀不變、不能連按。
 //
-// 器材沒有詳情頁，刪除放在這裡：儲存之後，權重最低的位置。
+// 器材沒有詳情頁，刪除放在這裡：表單最下面（暫存狀態之後），權重最低的位置。
 
 definePageMeta({ screen: 'flow' })
 
@@ -18,7 +19,7 @@ const currentName = ref<string | null>(null)
 const loading = ref(true)
 const loadError = ref('')
 const notFound = ref(false)
-const form = ref<{ clearDraft: () => void } | null>(null)
+const form = ref<{ clearDraft: () => void, submit: () => void, canSubmit: boolean } | null>(null)
 const saving = ref(false)
 const error = ref('')
 const confirmOpen = ref(false)
@@ -74,6 +75,7 @@ async function load() {
 onMounted(load)
 
 async function onSubmit(values: EquipmentFormValues) {
+  if (saving.value) return
   if (!userId.value) {
     error.value = SESSION_EXPIRED
     return
@@ -128,7 +130,17 @@ async function destroy() {
       :title="view === 'notFound' ? '找不到這個器材' : '編輯器材'"
       back="/equipment"
       back-label="離開"
-    />
+    >
+      <template v-if="view === 'ready'" #end>
+        <DoneButton
+          floating
+          :label="saving ? '儲存中' : '儲存'"
+          :busy="saving"
+          :disabled="!form?.canSubmit"
+          @click="form?.submit()"
+        />
+      </template>
+    </PageHeader>
 
     <div v-if="view === 'loading'" aria-busy="true" aria-label="讀取中" class="mt-8">
       <div
@@ -158,8 +170,6 @@ async function destroy() {
           ref="form"
           :draft-key="`draft:equipment:${id}`"
           :initial="initial ?? undefined"
-          submit-label="儲存"
-          :busy="saving"
           :error="error"
           @submit="onSubmit"
         />
@@ -167,9 +177,9 @@ async function destroy() {
 
       <p v-if="actionError" role="alert" class="mt-4 text-sm" :style="{ color: 'var(--danger)' }">{{ actionError }}</p>
 
-      <!-- 低頻且不可復原：儲存之後、不帶邊框，是這一頁權重最低的動作 -->
+      <!-- 低頻且不可復原：表單最下面、不帶邊框，是這一頁權重最低的動作。和上面的距離 --gap-section（2026-12-21） -->
       <AppButton variant="text" tone="danger" block
-        class="mt-3"
+        :style="{ marginTop: 'var(--gap-section)' }"
         @click="confirmOpen = true"
       >
         刪除

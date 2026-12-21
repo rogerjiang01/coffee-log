@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// 新增器材。流程型畫面：左上 ‹ 離開（暫存保留），底部是儲存（《03》§3）。
+// 新增器材。流程型畫面：左上 ‹ 離開（暫存保留），右上 ✓ 儲存（2026-12-21，原本在表單最下面；《03》§3）。
+// ✓ 在型號還沒有時停用（EquipmentForm 的 canSubmit）；儲存中外觀不變、不能連按，讀螢幕軟體唸「儲存中」。
 
 definePageMeta({ screen: 'flow' })
 
@@ -8,11 +9,12 @@ const cache = useQueryCache()
 const exitTo = useFlowExit()
 const userId = useCurrentUserId()
 
-const form = ref<{ clearDraft: () => void } | null>(null)
+const form = ref<{ clearDraft: () => void, submit: () => void, canSubmit: boolean } | null>(null)
 const saving = ref(false)
 const error = ref('')
 
 async function onSubmit(values: EquipmentFormValues) {
+  if (saving.value) return
   if (!userId.value) {
     error.value = SESSION_EXPIRED
     return
@@ -46,14 +48,22 @@ async function onSubmit(values: EquipmentFormValues) {
 
 <template>
   <main class="mx-auto pt-10 pb-16" :style="{ maxWidth: 'var(--content-max)', paddingInline: 'var(--form-gutter)' }">
-    <PageHeader title="新增器材" back="/equipment" back-label="離開" />
+    <PageHeader title="新增器材" back="/equipment" back-label="離開">
+      <template #end>
+        <DoneButton
+          floating
+          :label="saving ? '儲存中' : '儲存'"
+          :busy="saving"
+          :disabled="!form?.canSubmit"
+          @click="form?.submit()"
+        />
+      </template>
+    </PageHeader>
 
     <div class="mt-8">
       <EquipmentForm
         ref="form"
         draft-key="draft:equipment:new"
-        submit-label="儲存"
-        :busy="saving"
         :error="error"
         @submit="onSubmit"
       />
