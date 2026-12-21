@@ -75,7 +75,7 @@ onMounted(async () => {
     const [brewResult, stepResult] = await Promise.all([
       supabase
         .from('brews')
-        .select('bean_id, brew_method_id, dose, water_temp, grinder_id, grind_setting, dripper_id, kettle_id, filter_id, server_id, total_time')
+        .select('bean_id, brew_method_id, dose, water_temp, water_type, grinder_id, grind_setting, dripper_id, kettle_id, filter_id, server_id, total_time')
         .eq('id', copyId)
         .maybeSingle(),
       supabase
@@ -95,6 +95,7 @@ onMounted(async () => {
         brew_method_id: (source.brew_method_id as string | null) ?? null,
         dose: (source.dose as number | null) ?? null,
         water_temp: (source.water_temp as number | null) ?? null,
+        water_type: (source.water_type as string | null) ?? '',
         grinder_id: (source.grinder_id as string | null) ?? null,
         grind_setting: (source.grind_setting as number | null) ?? null,
         dripper_id: (source.dripper_id as string | null) ?? null,
@@ -154,6 +155,7 @@ async function onSubmit(payload: {
     brew_method_id: values.brew_method_id,
     dose: values.dose,
     water_temp: values.water_temp,
+    water_type: waterTypeForSave(values.water_type),
     grinder_id: values.grinder_id,
     grind_setting: values.grind_setting,
     dripper_id: values.dripper_id,

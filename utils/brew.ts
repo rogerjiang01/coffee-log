@@ -21,6 +21,8 @@ export interface BrewFormValues {
   brew_method_id: string | null
   dose: number | null
   water_temp: number | null
+  /** 使用水（brews.water_type，2026-12-21）：自由輸入。表單裡是字串，存的時候前後空白去掉、空字串存成 null（waterTypeForSave） */
+  water_type: string
   grinder_id: string | null
   grind_setting: number | null
   dripper_id: string | null
@@ -38,6 +40,18 @@ export interface BrewFormValues {
   is_favorite: boolean
   tasting_notes: string
   intensity: Intensity
+}
+
+/**
+ * 使用水最多幾個字（2026-12-21）。只是輸入框的 maxlength，資料庫沒有限制、也不另外報錯。
+ * 40 字放得下「品牌＋產品名＋混合比例」（例如「Kirkland 好市多礦泉水＋第三波咖啡水 1:1」約 30 字），
+ * 再長就不是一個名稱了；320 寬的紀錄詳情、結算頁上換行也還在三行以內
+ */
+export const WATER_TYPE_MAX_LENGTH = 40
+
+/** 使用水存進資料庫的值：前後空白去掉，空字串是 null */
+export function waterTypeForSave(value: string | null | undefined): string | null {
+  return value?.trim() || null
 }
 
 /** datetime-local 需要本地時間字串；資料庫存 UTC，轉換在前端完成（§0.7） */

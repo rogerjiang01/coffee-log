@@ -9,7 +9,7 @@
 export const COMPARE_SELECT = `
   id, bean_id, brewed_at, rating, copied_from_brew_id,
   brew_method_id, grinder_id, dripper_id, kettle_id,
-  dose, water_temp, grind_setting, total_time,
+  dose, water_temp, water_type, grind_setting, total_time,
   brew_methods ( name ),
   grinder:grinder_id ( custom_name, equipment_catalog ( brand, model, variant ) ),
   dripper:dripper_id ( custom_name, equipment_catalog ( brand, model, variant ) ),
@@ -23,6 +23,7 @@ export function toDiffSubject(row: Record<string, unknown>, steps: StepRow[]): D
   return {
     dose: (row.dose as number | null) ?? null,
     water_temp: (row.water_temp as number | null) ?? null,
+    water_type: (row.water_type as string | null) ?? null,
     grind_setting: (row.grind_setting as number | null) ?? null,
     total_time: (row.total_time as number | null) ?? null,
     grinder_id: (row.grinder_id as string | null) ?? null,

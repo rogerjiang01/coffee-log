@@ -8,6 +8,7 @@
 // 那就以他看到的為準，避免 15 與 15.0 被判成不同。
 
 import { compareDate } from './formDate.ts'
+import { waterTempText } from './waterTemp.ts'
 
 export interface CompareBrew {
   id: string
@@ -49,7 +50,7 @@ function cellValues(brew: CompareBrew, roastDate: string | null): string[] {
     rested === null ? EMPTY : `${rested}天`,
     brew.dose === null ? EMPTY : `${Number(brew.dose)}g`,
     ratio ?? EMPTY,
-    brew.water_temp === null ? EMPTY : `${brew.water_temp}°`,
+    brew.water_temp === null ? EMPTY : `${waterTempText(brew.water_temp)}°`,
     brew.grind_setting === null ? EMPTY : String(Number(brew.grind_setting)),
     brew.total_time === null ? EMPTY : secondsToClock(brew.total_time),
   ]

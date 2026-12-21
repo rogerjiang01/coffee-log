@@ -19,6 +19,7 @@ const suites = [
   ['unit/default-equipment.test.ts', '新增紀錄時帶入常用器材'],
   ['unit/default-equipment-wiring.test.mjs', '帶入常用器材的接線'],
   ['unit/brew-diff.test.ts', '差異計算'],
+  ['unit/water-temp.test.ts', '水溫一位小數與使用水'],
   ['unit/value-slash.test.ts', '畫面上的斜線（比較區的輸出格式）'],
   ['unit/name-break.test.ts', '名稱的斷行'],
   ['unit/clause-break.test.ts', '對話框內文的斷行'],

@@ -8,7 +8,7 @@
 // 不是使用者做了調整。
 //
 // 比對範圍僅限以下欄位，其餘不比對：
-//   dose、water_temp、grind_setting、grinder_id、dripper_id、kettle_id、
+//   dose、water_temp、water_type、grind_setting、grinder_id、dripper_id、kettle_id、
 //   brew_method_id、total_time，以及 brew_steps 的整體結構
 //   （段數、各段累積水量、各段時間點）。
 //
@@ -18,6 +18,7 @@
 // 一串值（各段累積水量、各段停水時長）用 VALUE_SLASH 分隔：半形斜線，前後各一個窄空格（2026-12-09，《04》「N / M 杯」）。
 
 import { THIN_SPACE, VALUE_SLASH } from './valueSlash.ts'
+import { waterTempLabel } from './waterTemp.ts'
 
 export interface BrewDiff {
   field: string
@@ -30,6 +31,8 @@ export interface BrewDiff {
 export interface DiffSubject {
   dose: number | null
   water_temp: number | null
+  /** 使用水（2026-12-21）：自由文字。空字串當成沒填 */
+  water_type?: string | null
   grind_setting: number | null
   total_time: number | null
   grinder_id: string | null
@@ -83,7 +86,12 @@ export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDi
   const both = (b: unknown, a: unknown) => b !== null && b !== undefined && a !== null && a !== undefined
 
   if (both(before.dose, after.dose)) push('dose', '粉重', num(before.dose, ' g'), num(after.dose, ' g'))
-  if (both(before.water_temp, after.water_temp)) push('water_temp', '水溫', num(before.water_temp, ' °C'), num(after.water_temp, ' °C'))
+  if (both(before.water_temp, after.water_temp)) push('water_temp', '水溫', waterTempLabel(before.water_temp)!, waterTempLabel(after.water_temp)!)
+  // 使用水：自由文字，前後空白去掉之後比；兩邊都有值而且不同才列（和其他欄位同一個規則）。
+  // 一段自由文字：比較區照一般的值斷行，不放進 NAME_FIELDS（名稱的斷行規則不拆英文詞，320 寬會從字中間斷）
+  const typeBefore = before.water_type?.trim() || null
+  const typeAfter = after.water_type?.trim() || null
+  if (both(typeBefore, typeAfter)) push('water_type', '使用水', typeBefore!, typeAfter!)
   if (both(before.grind_setting, after.grind_setting)) push('grind_setting', '研磨刻度', num(before.grind_setting), num(after.grind_setting))
 
   // 器材與手法比對 id，顯示名稱——同名的不同筆器材仍是不同器材

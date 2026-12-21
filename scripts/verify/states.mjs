@@ -13,7 +13,7 @@
 // --only 比對的是「page state」。
 
 import { APP, ROOT, openSummary } from './env.mjs'
-import { HERO_CASES } from './fake-supabase.mjs'
+import { HERO_CASES, LONG_WATER_TYPE } from './fake-supabase.mjs'
 
 const click = (p, sel) => p.locator(sel).first().click()
 const openShare = async (p) => { await click(p, 'button[aria-label="分享"]'); await p.waitForTimeout(400) }
@@ -242,6 +242,19 @@ export const STATES = [
   // 器材的新增、編輯：儲存是頁首右上的 ✓（2026-12-21），型號沒選時停用，按不出「欄位錯誤」——「新增器材 一般」就是停用的樣子
   ...['/beans/new', '/brews/new'].map(url => ({ page: PAGE_OF[url], state: '欄位錯誤', url, act: p => click(p, 'button[type=submit]') })),
   // 2026-12-15：必填提示一填好就消失（按鈕旁的總提示照舊）。紀錄：填了粉重；豆子：填了豆名；器材：選了型號
+  // 水溫一位小數與使用水（2026-12-21）：一個字一個字打「92.55」（第二位小數打不進去，框裡是 92.5）、使用水填很長的名稱再離開（最多兩行）
+  { page: '新增紀錄', state: '水溫 92.5 使用水很長', url: '/brews/new', act: async (p) => {
+    await p.locator('#brew-temp').pressSequentially('92.55')
+    await p.locator('#brew-water-type').fill(LONG_WATER_TYPE)
+    await p.locator('#brew-water-type').blur()
+    await p.locator('#brew-temp').scrollIntoViewIfNeeded()
+    await p.waitForTimeout(300)
+  } },
+  // 照這次再沖一次（2026-12-21）：r8 的水溫 90.5、很長的使用水都帶進來
+  { page: '新增紀錄', state: '照這次再沖一次 使用水很長', url: '/brews/new?copy=r8', act: async (p) => {
+    await p.locator('#brew-water-type').scrollIntoViewIfNeeded()
+    await p.waitForTimeout(300)
+  } },
   { page: '新增紀錄', state: '欄位錯誤 填了粉重', url: '/brews/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#brew-dose').fill('18'); await p.waitForTimeout(300) } },
   { page: '新增豆子', state: '欄位錯誤 填了豆名', url: '/beans/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#bean-name').fill('衣索比亞 古吉'); await p.waitForTimeout(300) } },
   // 器材（2026-12-21）：在型號的選擇頁選一台、按 ✓，頁首右上的 ✓（儲存）變成可以按
