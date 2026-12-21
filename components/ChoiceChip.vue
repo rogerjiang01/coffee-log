@@ -34,7 +34,11 @@ defineProps<{ selected?: boolean, readonly?: boolean }>()
   font-size: var(--text-heading-m);
   line-height: var(--text-heading-m--line-height);
   color: var(--text);
-  transition: background var(--motion-duration) var(--motion-ease);
+  /* 框線、文字、底色同一個時間一起變（2026-12-20）：原本只有底色有過渡，框線與文字一下就換好。
+     時間是選項膠囊的特例 --motion-duration-chip（100ms），卡片與列維持 175ms（《03》§4.20） */
+  transition-property: background-color, border-color, color;
+  transition-duration: var(--motion-duration-chip);
+  transition-timing-function: var(--motion-ease);
 }
 .choice-chip::before {
   content: "";

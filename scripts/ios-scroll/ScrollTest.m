@@ -150,6 +150,9 @@ static void runScenario(NSDictionary *s) {
   CGFloat distance = [s[@"distance"] ?: @400 doubleValue]; double duration = [s[@"duration"] ?: @250 doubleValue], hold = [s[@"hold"] ?: @0 doubleValue];
   int count = [s[@"count"] ?: @1 intValue];
   NSDictionary *perturb = s[@"perturb"];
+  // inner：浮層裡的捲動容器（2026-12-20，選擇頁）。拖之前與停住之後各讀一次它的 scrollTop：頁面捲不動時，要分得出是「整個捲不動」還是「只捲浮層裡面」
+  NSString *innerJs = s[@"inner"] ? [NSString stringWithFormat:@"const e = document.querySelector(%@); return e ? e.scrollTop : null", str(s[@"inner"])] : nil;
+  if (innerJs) meta[@"innerBefore"] = js(innerJs) ?: [NSNull null];
   samples = [NSMutableArray arrayWithObject:@"t_ms,phase,scroll_y"]; t0 = now(); phase = @"準備"; spin(0.1);
   NSMutableArray *releases = [NSMutableArray array];
   for (int i = 0; i < count; i++) {
@@ -169,6 +172,7 @@ static void runScenario(NSDictionary *s) {
   }
   meta[@"releases"] = releases;
   meta[@"finalScrollY"] = js(@"return scrollY");
+  if (innerJs) meta[@"innerAfter"] = js(innerJs) ?: [NSNull null];
   NSArray *lines = samples; samples = nil;
   writeFile([s[@"id"] stringByAppendingString:@".csv"], [[lines componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"]);
   writeFile([s[@"id"] stringByAppendingString:@".json"], json(meta));

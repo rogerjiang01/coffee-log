@@ -6,7 +6,7 @@
 //   2. 要變深的是哪一個元素：列是整列（.form-row／.two-line-row），點標籤照它指到的控制項找，停用的不變深
 // 事件的接線（plugins/active-state.client.ts）要瀏覽器，2026-12-16 用 Playwright 的 WebKit 驗過（PR 說明）
 
-import { PRESS_DELAY_MS, PRESS_HOLD_MS, createPressController, pressSurface, type PressNode } from '../../utils/pressState.ts'
+import { PRESS_DELAY_MS, PRESS_HOLD_BY_KIND, PRESS_HOLD_CHIP_MS, PRESS_HOLD_MS, createPressController, pressKindOf, pressSurface, type PressNode } from '../../utils/pressState.ts'
 import { createReport } from '../helpers/report.mjs'
 
 // ── 假的時鐘 ──
@@ -133,6 +133,25 @@ export default function run() {
     r.check(!a.pressed, '前一個的停留計時不會在之後把它加回來')
   }
 
+  r.section('停留時間：選項膠囊比較短（2026-12-20）')
+  {
+    r.check(PRESS_HOLD_CHIP_MS < PRESS_HOLD_MS, `選項膠囊 ${PRESS_HOLD_CHIP_MS}ms，比卡片與列的 ${PRESS_HOLD_MS}ms 短（點選要跟手）`)
+    r.check(PRESS_HOLD_BY_KIND.card === PRESS_HOLD_MS && PRESS_HOLD_BY_KIND.row === PRESS_HOLD_MS, '卡片、列維持 175ms')
+    const clock = fakeClock(); const press = createPressController(clock); const el = fakeTarget()
+    press.down(el, 'touch', 'chip')
+    clock.advance(30)
+    press.up()
+    clock.advance(PRESS_HOLD_CHIP_MS - 1)
+    r.check(el.pressed, `快速點風味標籤：補上之後停 ${PRESS_HOLD_CHIP_MS}ms`)
+    clock.advance(1)
+    r.check(!el.pressed, `停滿 ${PRESS_HOLD_CHIP_MS}ms 就淡掉，不等 ${PRESS_HOLD_MS}ms`)
+    // 反例：不傳 kind 是列的停留時間
+    const row = fakeTarget()
+    press.down(row, 'touch'); clock.advance(30); press.up(); clock.advance(PRESS_HOLD_CHIP_MS)
+    r.check(row.pressed, '列（沒有傳 kind）照樣停 175ms')
+    // tokens.css 與 ChoiceChip 的時間由 select-sheet-wiring.test.mjs 對照（.ts 的測試讀不了檔案）
+  }
+
   r.section('時機：滑鼠')
   {
     const clock = fakeClock(); const press = createPressController(clock); const el = fakeTarget()
@@ -183,6 +202,7 @@ export default function run() {
     r.check(pressSurface(linkCard.add(new Node('span'))) === linkCard, '可以點的卡片：卡片自己')
     const chip = new Node('button', { 'data-press': 'chip' }, ['choice-chip'])
     r.check(pressSurface(chip) === chip, '選項膠囊：膠囊自己')
+    r.check(pressKindOf(chip) === 'chip' && pressKindOf(linkCard) === 'card' && pressKindOf(li) === 'row', '停留時間的種類：膠囊、卡片、整列（沒有 data-press 的 <li> 是 row）')
     r.check(pressSurface(card.add(new Node('span'))) === null, '不能點的卡片（本月）：沒有')
     const bare = new Node('label')
     r.check(pressSurface(bare.add(new Node('span'))) === null, '沒有指到東西的標籤：往上找不到就沒有')

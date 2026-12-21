@@ -41,12 +41,12 @@ export default function run() {
   r.check(/dialog:modal \{[^}]*padding:\s*max\(1\.25rem, env\(safe-area-inset-top\)\)\s*max\(1\.25rem, env\(safe-area-inset-right\)\)\s*max\(1\.25rem, env\(safe-area-inset-bottom\)\)\s*max\(1\.25rem, env\(safe-area-inset-left\)\);/.test(css),
     '置中的對話框：離螢幕邊緣 20px，安全區比較大時取安全區')
   r.check(/dialog:modal\.sheet > \* \{[^}]*padding: env\(safe-area-inset-top\) env\(safe-area-inset-right\) env\(safe-area-inset-bottom\) env\(safe-area-inset-left\);/.test(css),
-    '全螢幕面板（器材選擇器、分段子頁、裁切）：底色鋪滿，標題列與底部的按鈕往內縮')
+    '全螢幕面板（選擇頁、分段子頁、碼錶、裁切）：底色鋪滿，標題列與底部的按鈕往內縮')
   const zoom = read('components/PhotoViewer.vue')
   r.check(['top', 'right', 'bottom', 'left'].every(side => zoom.includes(`max(1.25rem, env(safe-area-inset-${side}))`)), '照片放大：四邊（原本就有）')
-  const panel = read('composables/useAnchoredPanel.ts')
-  r.check(/window\.innerHeight,\s*safeAreaBottom\(\),/.test(panel) && /height:env\(safe-area-inset-bottom\)/.test(panel),
-    '下拉的浮層往下開時停在 home indicator 之上')
+  // 下拉浮層（停在 home indicator 之上）在 2026-12-20 換成全螢幕的選擇頁，那一條拿掉；選擇頁的第二層蓋在第一層上，安全區一樣內縮
+  r.check(/\.select-sheet__layer2 \{[^}]*padding: env\(safe-area-inset-top\) env\(safe-area-inset-right\) env\(safe-area-inset-bottom\) env\(safe-area-inset-left\);/.test(read('components/SelectSheet.vue')),
+    '選擇頁的第二層（新增畫面）：和外層一樣內縮安全區')
 
   return r.finish()
 }

@@ -131,7 +131,7 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 | `pnpm shots` | WebKit，390×844 與 320×568，每個狀態一張整頁截圖（有主圖的頁面另加第一屏）；順便檢查畫面上的資料庫格式日期、溢出（橫向捲動，或內容、可以操作的元素被任何上層容器裁掉）、文字的顏色（純黑 #000、不是 tokens.css 的顏色，2026-12-15）、console 錯誤與往外的請求（Google Fonts 以外的外部主機一律擋下、算沒過）。開跑前先自我檢查這些檢查本身（`self-test.mjs`） | **每一輪改了畫面之後**；回報給我審的截圖用它的檔名 | 約 11 分鐘（不含建置） |
 | `pnpm radius-audit` | Chromium 375px，內外圓角（《03》§2.3.1） | 新增元件、改圓角或內距之後 | 約 5 分鐘（不含建置） |
 | `pnpm hero-contrast` | WebKit，主圖標題區每一行文字捲動前的對比（《03》§4.17） | 改主圖的漸層、照片框、標題區、`BrewHeroFallback` 之後 | 約 3 分鐘（不含建置） |
-| `pnpm ios-scroll` | **iOS 的捲動手勢**：Mac Catalyst 的 WKWebView（UIKit 版，捲動、回彈、慣性是 iOS 的 UIScrollView）加合成觸控，從指定的點拖曳、放開，逐格記下 scrollY，判讀成正常停住、彈回、被推走、捲不動 | 改主圖、捲動連動的動畫、頁面高度會在捲動中改變的東西之後 | 約 1 分鐘（13 個情境；不含建置） |
+| `pnpm ios-scroll` | **iOS 的捲動手勢**：Mac Catalyst 的 WKWebView（UIKit 版，捲動、回彈、慣性是 iOS 的 UIScrollView）加合成觸控，從指定的點拖曳、放開，逐格記下 scrollY，判讀成正常停住、彈回、被推走、捲不動 | 改主圖、捲動連動的動畫、頁面高度會在捲動中改變的東西之後 | 約 2 分鐘（18 個情境；不含建置） |
 
 - `pnpm video`（iPhone 錄影分析）不在這張表：它不開瀏覽器、不用建置，見下面的「iPhone 錄影分析」
 - 每一支都會先 `nuxt build`（約 2 分鐘）。剛建置過就加 `--no-build` 沿用 `.output/`：**建置比程式舊時會印警告**，那時量到的是舊的程式
@@ -146,7 +146,7 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 在 `scripts/ios-scroll/`：`ScrollTest.m` 是 App（12-01 修捲動錯誤時臨時寫的那一支，從當時的紀錄重建）、`build.sh` 只用 Command Line Tools 編（**不需要 Xcode**；
 產物在 `tmp-screenshots/ios-scroll/ScrollTest.app`，不進版本庫）、`scenarios.mjs` 是情境、`verdict.mjs` 是判讀（`tests/unit/ios-scroll-verdict.test.mjs` 有反例）。
 - 輸出在 `tmp-screenshots/ios-scroll/<commit 短碼>/`：每個情境一份逐格的 CSV（`t_ms,phase,scroll_y`）、`report.md`、`index.html`（每個情境一張折線圖）。不符合情境的 `expect` 時結束碼是 1。`--only` 比對情境的 id 與名稱
-- 情境：12-01 那支豆子（`b5`）從照片區、標題文字、按鈕往上拖與快速滑；同一支在 664 高（Safari 工具列都在時）停在中間、標題區變高 45px 再還原；結算頁連續滑到底、拖住再放開；紀錄詳情（比較列很多）當對照組
+- 情境：12-01 那支豆子（`b5`）從照片區、標題文字、按鈕往上拖與快速滑；同一支在 664 高（Safari 工具列都在時）停在中間、標題區變高 45px 再還原；結算頁連續滑到底、拖住再放開；碼錶、刪除確認、選擇頁開著時頁面捲不動（選擇頁另外記浮層裡的捲動：`inner`／`expectInner`，2026-12-20）；紀錄詳情（比較列很多）當對照組
 - **反例驗過**（2026-12-02）：在暫時的 worktree 拿掉 549370a 的 `overflow-anchor: none`，「停在中間、標題區變高再還原」從「正常停住 100」變成「被推走 100 → 132」，三次都一樣；修正後三次都停在 100。
   **純拖曳的情境修正前後結果一樣**：這個工具抓得到「可捲距離在捲動中改變時被推走」，**抓不到 12-01 的「放開後彈回頂端」本身**（12-01 當時也沒重現）
 - 慣性滑動的距離每次不同（同一個情境 1650–1806），判讀不受影響；不要拿慣性的終點數字做前後比較

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 查表型欄位（《02-功能規格》§10）。
+// 查表型欄位：處理法、品種（《02-功能規格》§10）。點了打開選擇頁（SelectSheet，2026-12-20，《03》§4.30）。
 //
-// 下拉本身可搜尋：輸入時即時過濾現有項目（含 aliases），
-// 打完字沒有完全相符的才在底部出現「新增『…』」，點下去直接建立。
+// 清單分「內建」「我建立的」。選填：點已選的那一列是取消選取。✓ 才換，✕ 不改。
+// 搜尋即時過濾現有項目（含 aliases），打字時不分組；打完字沒有完全相符的，結果後面是「＋ 新增「…」」，
+// 點了直接建立、選定、關掉選擇頁，回到表單。
 //
 // 模糊比對的用途是即時過濾，不是事後攔截。使用者打「厭氧」就會看到
 // 厭氧日曬與厭氧水洗，自然會選既有的——減少重複建立的成本由系統承擔，
@@ -15,7 +16,7 @@ const props = defineProps<{
   hint?: string
   /**
    * 拍豆袋辨識讀到、但對不上現有選項的名稱（《02》§9.1）：還沒建立，膠囊上直接顯示這個名稱，
-   * 按儲存時才由豆子表單建立成自訂選項。使用者自己選了別的（或清除）就拿掉
+   * 按儲存時才由豆子表單建立成自訂選項。選擇頁上它是「我建立的」的第一列、已選；使用者選了別的（或取消選取）就拿掉
    */
   pendingName?: string | null
   /** 拍豆袋辨識的佔位橫條與結果浮現（AiFillValue 的 props，《03》§4.26）。沒給就是平常的樣子 */
@@ -24,27 +25,29 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:modelValue': [string | null], 'update:pendingName': [null] }>()
 
+/** 選擇頁上代表 pendingName 那一列的值（不是資料庫的 id） */
+const PENDING = '\u0000pending'
+
 const supabase = useSupabaseClient()
 const cache = useQueryCache()
 const userId = useCurrentUserId()
 
 const items = ref<LookupItem[]>([])
 const loading = ref(true)
+const shown = ref(false)
 const open = ref(false)
 const query = ref('')
 const saving = ref(false)
 const saveError = ref('')
-
-const root = ref<HTMLElement | null>(null)
-const panel = ref<HTMLElement | null>(null)
-const searchInput = ref<HTMLInputElement | null>(null)
+const draftId = ref<string | null>(null)
+let selection = createSelection<string>(null, false, draftId)
 
 const selected = computed(() => items.value.find(item => item.id === props.modelValue) ?? null)
+const searching = computed(() => query.value.trim().length > 0)
 const matches = computed(() => filterLookup(query.value, items.value))
 const grouped = computed(() => splitBySource(matches.value))
-const canCreate = computed(() =>
-  query.value.trim().length > 0 && !hasExactMatch(query.value, items.value),
-)
+const canCreate = computed(() => showCreateOption(query.value, true, hasExactMatch(query.value, items.value)))
+const placeholder = computed(() => `搜尋或輸入${props.label}`)
 
 async function fetchItems() {
   // sort_order 在使用者自建項目上一律是預設值 0，會產生並列，
@@ -69,53 +72,37 @@ async function load() {
   loading.value = false
 }
 
-onMounted(() => {
-  load()
-  document.addEventListener('click', onDocumentClick)
-})
-onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
+onMounted(load)
 
 const trigger = ref<HTMLButtonElement | null>(null)
 
-const { style: panelStyle, isOutside } = useAnchoredPanel(root, panel, open)
-
-// 浮層開在 <dialog> 裡面時不能送 body：那裡是 inert，點了沒反應
-const portalTarget = usePortalTarget(root)
-
-function onDocumentClick(event: MouseEvent) {
-  // 浮層已 teleport 到 body，不能只檢查觸發元素的父層
-  if (open.value && isOutside(event.target as Node)) close()
-}
-
-async function toggle() {
-  open.value = !open.value
+function openSheet() {
+  query.value = ''
   saveError.value = ''
-  if (open.value) {
-    query.value = ''
-    await nextTick()
-    // preventScroll：取得焦點時不要把畫面捲到這個欄位
-    searchInput.value?.focus({ preventScroll: true })
-  }
+  selection = createSelection(props.modelValue ?? (props.pendingName ? PENDING : null), false, draftId)
+  shown.value = true
+  open.value = true
 }
-
-// 返回鍵關掉浮層，不離開頁面。
-useOverlayHistory(() => open.value, close)
 
 function close() {
   open.value = false
-  query.value = ''
-  // 焦點還給觸發按鈕。不還的話焦點會掉到 <body>：
-  // 使用者按 Tab 會從整份文件的最上面重來，而焦點停在 body 時
-  // 按 Enter 什麼都不會發生——看起來就像「鍵盤失效」。
-  trigger.value?.focus()
+  // 焦點還給觸發按鈕，不然會掉到 <body>
+  trigger.value?.focus({ preventScroll: true })
 }
 
-function pick(id: string | null) {
-  if (props.pendingName) emit('update:pendingName', null)
-  emit('update:modelValue', id)
+function done() {
+  const change = selection.commit()
+  if (change) commit(change.value === PENDING ? null : change.value)
   close()
 }
 
+/** 寫回表單。選了別的或取消選取：辨識讀到的名稱一起拿掉 */
+function commit(id: string | null) {
+  if (props.pendingName) emit('update:pendingName', null)
+  emit('update:modelValue', id)
+}
+
+/** 「新增「…」」：直接建立、選定、關掉選擇頁 */
 async function create() {
   const name = query.value.trim()
   if (!name || saving.value) return
@@ -144,16 +131,14 @@ async function create() {
   items.value = [...items.value, created]
   // 別頁的同一個查表選單也要看得到剛建好的項目
   cache.invalidateAfter({ kind: 'lookup', table: props.table })
-  pick(created.id)
+  commit(created.id)
+  close()
 }
-
-const optionStyle = { minHeight: 'var(--touch-min)' }
 </script>
 
 <template>
-  <div ref="root" class="relative">
-    <!-- 表單的一列：標籤在左，已選的值在右側的膠囊裡；還沒選時不畫膠囊。
-         下拉開著的時候膠囊的文字換成強調色（Figma 的 dropdown_input） -->
+  <div>
+    <!-- 表單的一列：標籤在左，已選的值在右側的膠囊裡；還沒選時不畫膠囊。選擇頁開著的時候膠囊的文字換成強調色 -->
     <!-- 裡面有膠囊：65px 的列（《03》§4.1） -->
     <div class="sheet-row sheet-row--tall">
       <label class="sheet-label" :for="`lookup-${table}`">{{ label }}</label>
@@ -162,12 +147,11 @@ const optionStyle = { minHeight: 'var(--touch-min)' }
           ref="trigger"
           :id="`lookup-${table}`"
           type="button"
-          role="combobox"
-          :aria-expanded="open"
+          aria-haspopup="dialog"
           :disabled="loading"
           class="sheet-trigger"
           data-press="row"
-          @click="toggle"
+          @click="openSheet"
         >
           <SheetPill :empty="!selected && !pendingName" :active="open">{{ selected?.name ?? pendingName ?? '選填' }}</SheetPill>
         </button>
@@ -176,87 +160,53 @@ const optionStyle = { minHeight: 'var(--touch-min)' }
 
     <FormNote v-if="hint" :field="label">{{ hint }}</FormNote>
 
-    <Teleport :to="portalTarget">
-      <div
-        v-if="open"
-        ref="panel"
-        class="fixed z-40 flex flex-col overflow-hidden rounded-sm border"
-        :style="{ ...panelStyle, borderColor: 'var(--border)', background: 'var(--surface)', boxShadow: 'var(--overlay-shadow)' }"
-        @click.stop
-        @keydown.esc="close"
-      >
-        <div class="shrink-0 border-b p-2" :style="{ borderColor: 'var(--border)' }">
-          <input
-            ref="searchInput"
-            v-model="query"
-            v-caret-end:outside
-            type="text"
-            placeholder="搜尋"
-            class="input-box"
-          >
-        </div>
+    <SelectSheet
+      v-if="shown"
+      v-model:query="query"
+      :open="open"
+      :title="`選擇${label}`"
+      :search-placeholder="placeholder"
+      @done="done"
+      @close="close"
+      @closed="shown = false"
+    >
+      <p v-if="saveError" role="alert" class="form-note card-pad-x" :style="{ color: 'var(--danger)' }">{{ saveError }}</p>
 
-        <ul class="min-h-0 flex-1 overflow-y-auto">
-          <li v-if="modelValue || pendingName">
-            <button
-              type="button"
-              class="block w-full px-3 sheet-option text-left text-sm"
-              :style="{ ...optionStyle, color: 'var(--text-muted)' }"
-              @click="pick(null)"
-            >
-              清除
-            </button>
-          </li>
-
-          <template v-if="grouped.system.length">
-            <li class="px-3 pt-2 text-sm text-muted">內建</li>
-            <li v-for="item in grouped.system" :key="item.id">
-              <button
-                type="button"
-                class="block w-full px-3 sheet-option text-left"
-                :style="{ ...optionStyle, background: item.id === modelValue ? 'var(--accent-wash)' : undefined }"
-                @click="pick(item.id)"
-              >
-                {{ item.name }}
-              </button>
-            </li>
-          </template>
-
-          <template v-if="grouped.mine.length">
-            <li class="px-3 pt-2 text-sm text-muted">我建立的</li>
-            <li v-for="item in grouped.mine" :key="item.id">
-              <button
-                type="button"
-                class="block w-full px-3 sheet-option text-left"
-                :style="{ ...optionStyle, background: item.id === modelValue ? 'var(--accent-wash)' : undefined }"
-                @click="pick(item.id)"
-              >
-                {{ item.name }}
-              </button>
-            </li>
-          </template>
-
-          <li v-if="!matches.length && !canCreate" class="px-3 py-3 text-sm text-muted">
-            找不到相符的
-          </li>
-        </ul>
-
-        <div v-if="canCreate" class="border-t p-2" :style="{ borderColor: 'var(--border)' }">
-          <button
-            type="button"
-            :disabled="saving"
-            class="block w-full rounded-sm px-3 sheet-option text-left disabled:opacity-60"
-            :style="{ ...optionStyle, color: 'var(--accent)' }"
-            @click="create"
-          >
-            {{ saving ? '新增中' : `新增「${query.trim()}」` }}
-          </button>
-        </div>
-
-        <p v-if="saveError" class="px-3 pb-3 text-sm" :style="{ color: 'var(--danger)' }">
-          {{ saveError }}
-        </p>
+      <!-- 搜尋中：不分組，結果和「新增「…」」同一區 -->
+      <div v-if="searching" class="flex flex-col" :style="{ gap: 'var(--gap-group)' }">
+        <AppCard v-if="matches.length" radius="ml" border-inside class="overflow-hidden">
+          <ul>
+            <TwoLineRow v-for="item in matches" :key="item.id" selectable :selected="draftId === item.id" @click="selection.pick(item.id)">
+              <template #title><span class="min-w-0 truncate">{{ item.name }}</span></template>
+            </TwoLineRow>
+          </ul>
+        </AppCard>
+        <SelectSheetAction v-if="canCreate" :label="saving ? '新增中' : createOptionLabel(query)" @click="create" />
       </div>
-    </Teleport>
+
+      <template v-else>
+        <FormSection v-if="grouped.system.length" title="內建">
+          <AppCard radius="ml" border-inside class="overflow-hidden">
+            <ul>
+              <TwoLineRow v-for="item in grouped.system" :key="item.id" selectable :selected="draftId === item.id" @click="selection.pick(item.id)">
+                <template #title><span class="min-w-0 truncate">{{ item.name }}</span></template>
+              </TwoLineRow>
+            </ul>
+          </AppCard>
+        </FormSection>
+        <FormSection v-if="grouped.mine.length || pendingName" title="我建立的">
+          <AppCard radius="ml" border-inside class="overflow-hidden">
+            <ul>
+              <TwoLineRow v-if="pendingName" selectable :selected="draftId === PENDING" @click="selection.pick(PENDING)">
+                <template #title><span class="min-w-0 truncate">{{ pendingName }}</span></template>
+              </TwoLineRow>
+              <TwoLineRow v-for="item in grouped.mine" :key="item.id" selectable :selected="draftId === item.id" @click="selection.pick(item.id)">
+                <template #title><span class="min-w-0 truncate">{{ item.name }}</span></template>
+              </TwoLineRow>
+            </ul>
+          </AppCard>
+        </FormSection>
+      </template>
+    </SelectSheet>
   </div>
 </template>

@@ -31,7 +31,8 @@ function initialValues(): EquipmentFormValues {
 const values = reactive<EquipmentFormValues>(initialValues())
 const selectedCatalog = ref<CatalogRow | null>(null)
 const summaryError = ref('')
-// 自訂名稱標籤旁的驚嘆號：選了型號或填了名稱就消失，不等下一次按儲存（2026-12-15）。按鈕旁的總提示照舊
+// 型號標籤旁的驚嘆號：選了型號（或輸入了自訂名稱）就消失，不等下一次按儲存（2026-12-15）。按鈕旁的總提示照舊。
+// 「自訂名稱」那一列拿掉了（2026-12-20）：型錄沒有的型號在型號選擇頁的搜尋框直接輸入（CatalogSelect）
 const nameMissing = ref(false)
 watch(() => [values.catalog_id, values.custom_name] as const, ([catalog, name]) => {
   if (catalog || name.trim()) nameMissing.value = false
@@ -39,13 +40,14 @@ watch(() => [values.catalog_id, values.custom_name] as const, ([catalog, name]) 
 
 const scaleSpec = computed<GrindScaleSpec>(() => grindScaleOf(selectedCatalog.value))
 
-// 換類型時型號跟著清掉：磨豆機的型號不能留在濾杯上。
+// 換類型時型號跟著清掉：磨豆機的型號不能留在濾杯上。自訂名稱也是型號（2026-12-20 起從型號選擇頁輸入），一起清。
 // 型號選單以類型為 key 重建，所以清除由這裡負責，而且只在使用者換類型時清——
 // 暫存還原與全部清除是把整組值寫回來，型號是跟著類型一起回來的，不能清。
 let writingBack = false
 watch(() => values.type, () => {
   if (writingBack) return
   values.catalog_id = null
+  values.custom_name = ''
   selectedCatalog.value = null
 }, { flush: 'sync' })
 
@@ -65,7 +67,7 @@ function submit() {
   // 型錄與自訂名稱至少要有一個（DB 的 name_or_catalog check 也擋，
   // 但不該讓使用者看到資料庫的錯誤訊息）
   if (!values.catalog_id && !values.custom_name.trim()) {
-    summaryError.value = '選擇型號，或填寫名稱'
+    summaryError.value = '型號尚未選擇'
     nameMissing.value = true
     return
   }
@@ -127,8 +129,10 @@ defineExpose({ clearDraft: () => draft?.clear() })
       <FormRow>
         <CatalogSelect
           :key="values.type"
-          v-model="values.catalog_id"
+          v-model:catalog-id="values.catalog_id"
+          v-model:custom-name="values.custom_name"
           :type="values.type"
+          :error="nameMissing"
           @selected="selectedCatalog = $event"
         />
       </FormRow>
@@ -143,23 +147,11 @@ defineExpose({ clearDraft: () => draft?.clear() })
         </FormNote>
         <FormNote v-if="scaleSpec.note" :field="isFreeformScale(scaleSpec) ? '型號' : undefined">{{ scaleSpec.note }}</FormNote>
       </template>
+      <!-- 型錄沒有的型號從搜尋框輸入（2026-12-20，取代「自訂名稱」那一列）：一直顯示，讓人知道缺型號時怎麼辦 -->
+      <FormNote v-else>型錄裡找不到的型號，可以在搜尋框直接輸入</FormNote>
     </FormCard>
 
     <FormCard>
-      <FormRow>
-        <div class="sheet-row">
-          <label class="sheet-label" for="equipment-name">
-            自訂名稱<span v-if="!values.catalog_id" :style="{ color: 'var(--danger)' }" aria-hidden="true">*</span>
-            <span v-if="!values.catalog_id" class="sr-only">必填</span>
-            <AlertIcon v-if="nameMissing" class="sheet-label-alert" />
-          </label>
-          <div class="sheet-value">
-            <SheetText id="equipment-name" v-model="values.custom_name" :disabled="!!values.catalog_id" :placeholder="values.catalog_id ? '' : '輸入自訂名稱'" />
-          </div>
-        </div>
-      </FormRow>
-      <FormNote>{{ values.catalog_id ? "已選型號，用型錄的名稱" : "型錄沒有的器材，請填寫名稱" }}</FormNote>
-
       <FormRow label="備註" for="equipment-note">
         <SheetText id="equipment-note" v-model="values.note" />
       </FormRow>

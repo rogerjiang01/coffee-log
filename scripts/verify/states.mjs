@@ -162,6 +162,28 @@ async function endStopwatch(p) {
   await p.waitForTimeout(500)
 }
 
+// ── 選擇頁（2026-12-20）：用手指點開（pointerType touch，和 iPhone 一樣不給搜尋框焦點），等進場動畫跑完
+async function sheetOpened(p) {
+  await p.locator('dialog[open] .select-sheet').waitFor()
+  await p.waitForTimeout(500)
+}
+async function tapOpen(p, selector, nth = 0) {
+  const el = p.locator(selector).nth(nth)
+  await el.scrollIntoViewIfNeeded()
+  await el.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    const init = { bubbles: true, cancelable: true, composed: true, pointerId: 9, pointerType: 'touch', isPrimary: true, button: 0, clientX: box.left + 4, clientY: box.top + 4 }
+    node.dispatchEvent(new PointerEvent('pointerdown', init))
+    node.dispatchEvent(new PointerEvent('pointerup', init))
+    node.click()
+  })
+  await sheetOpened(p)
+}
+async function search(p, text) {
+  await p.locator('dialog[open] .select-sheet__search').fill(text)
+  await p.waitForTimeout(400)
+}
+
 export const STATES = [
   // ── 頁面：四個分頁第一層、設定、紀錄詳情、豆子詳情、結算頁、分享頁、目標設定
   ...['/', '/brews', '/beans', '/equipment', '/settings', '/brews/r2', '/beans/b1', '/s/abc123', '/goal'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
@@ -195,10 +217,17 @@ export const STATES = [
   // ── 六張表單與錯誤狀態
   ...['/beans/new', '/beans/b1/edit', '/brews/new', '/brews/r2/edit', '/equipment/new', '/equipment/e1/edit'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
   ...['/beans/new', '/brews/new', '/equipment/new'].map(url => ({ page: PAGE_OF[url], state: '欄位錯誤', url, act: p => click(p, 'button[type=submit]') })),
-  // 2026-12-15：必填提示一填好就消失（按鈕旁的總提示照舊）。紀錄：填了粉重；豆子：填了豆名；器材：填了自訂名稱
+  // 2026-12-15：必填提示一填好就消失（按鈕旁的總提示照舊）。紀錄：填了粉重；豆子：填了豆名；器材：選了型號
   { page: '新增紀錄', state: '欄位錯誤 填了粉重', url: '/brews/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#brew-dose').fill('18'); await p.waitForTimeout(300) } },
   { page: '新增豆子', state: '欄位錯誤 填了豆名', url: '/beans/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#bean-name').fill('衣索比亞 古吉'); await p.waitForTimeout(300) } },
-  { page: '新增器材', state: '欄位錯誤 填了名稱', url: '/equipment/new', act: async (p) => { await click(p, 'button[type=submit]'); await p.locator('#equipment-name').fill('我的磨豆機'); await p.waitForTimeout(300) } },
+  // 器材：2026-12-20 拿掉自訂名稱列之後，改成在型號的選擇頁選一台、按 ✓
+  { page: '新增器材', state: '欄位錯誤 選了型號', url: '/equipment/new', act: async (p) => {
+    await click(p, 'button[type=submit]')
+    await tapOpen(p, 'button:has-text("選擇型號")')
+    await click(p, 'dialog[open] button:has-text("Comandante")')
+    await click(p, 'dialog[open] button[aria-label="完成"]')
+    await p.waitForTimeout(600)
+  } },
   // 子頁
   { page: '編輯紀錄', state: '分段子頁', url: '/brews/r2/edit', act: p => click(p, 'button:has-text("編輯分段")') },
   // 選了沖煮手法、粉重還沒填：分段卡片說明「填入粉重後帶入分段」；填了粉重就帶入、說明消失（2026-12-12）
@@ -207,14 +236,28 @@ export const STATES = [
   // 分段子頁的手法卡片下方：粉重空著時說明「填入粉重後帶入分段」，填了粉重就沒有說明（2026-12-14）
   { page: '新增紀錄', state: '分段子頁 選了手法 粉重空白', url: '/brews/new', act: pickMethodInSheet },
   { page: '新增紀錄', state: '分段子頁 選了手法 填了粉重', url: '/brews/new', act: async (p) => { await p.locator('#brew-dose').fill('15'); await p.locator('#brew-dose').blur(); await p.waitForTimeout(300); await pickMethodInSheet(p) } },
-  { page: '編輯紀錄', state: '器材選擇器清單', url: '/brews/r2/edit', act: p => p.locator('button:has-text("選填")').nth(0).click() },
-  { page: '編輯紀錄', state: '器材選擇器新增', url: '/brews/r2/edit', act: async (p) => { await p.locator('button:has-text("選填")').nth(0).click(); await p.waitForTimeout(600); await click(p, 'dialog[open] button[aria-label*="新增"]') } },
-  // 下拉
-  { page: '編輯紀錄', state: '下拉 豆子', url: '/brews/r2/edit', act: p => click(p, 'button:has-text("瓜地馬拉")') },
-  { page: '新增豆子', state: '下拉 產國', url: '/beans/new', act: p => p.locator('button:has-text("選填")').nth(0).click() },
-  { page: '新增豆子', state: '下拉 處理法', url: '/beans/new', act: p => p.locator('button:has-text("選填")').nth(1).click() },
-  { page: '新增豆子', state: '下拉 品種', url: '/beans/new', act: p => p.locator('button:has-text("選填")').nth(2).click() },
-  { page: '編輯器材', state: '下拉 型號', url: '/equipment/e1/edit', act: p => click(p, 'button:has-text("Comandante")') },
+  // ── 選擇頁（2026-12-20，《03》§4.30；Figma 編輯區 A–F）：畫面一律另截一張（screen），全螢幕的 dialog 不會跟著頁面變長
+  // A：豆子，手指打開（沒有鍵盤、搜尋框沒有焦點）
+  { page: '編輯紀錄', state: '選擇頁 豆子', url: '/brews/r2/edit', screen: true, act: p => tapOpen(p, '#brew-bean') },
+  // B：鍵盤或滑鼠打開，搜尋框有焦點（桌面瀏覽器看不到軟體鍵盤，只看得到游標與焦點）
+  { page: '編輯紀錄', state: '選擇頁 豆子 搜尋框有焦點', url: '/brews/r2/edit', screen: true, act: async (p) => { await p.locator('#brew-bean').focus(); await p.keyboard.press('Enter'); await sheetOpened(p) } },
+  // C：搜尋「耶加」：不分組；再搜尋一個沒有的豆名，出現「新增『…』」
+  { page: '編輯紀錄', state: '選擇頁 豆子 搜尋 耶加', url: '/brews/r2/edit', screen: true, act: p => tapOpen(p, '#brew-bean').then(() => search(p, '耶加')) },
+  { page: '編輯紀錄', state: '選擇頁 豆子 搜尋 沒有的豆名', url: '/brews/r2/edit', screen: true, act: p => tapOpen(p, '#brew-bean').then(() => search(p, '肯亞 AA')) },
+  { page: '編輯紀錄', state: '選擇頁 豆子 新增 帶入豆名', url: '/brews/r2/edit', screen: true, act: async (p) => { await tapOpen(p, '#brew-bean'); await search(p, '肯亞 AA'); await click(p, 'dialog[open] button:has-text("新增「肯亞 AA」")'); await p.waitForTimeout(600) } },
+  // D：選擇磨豆機（r8 選的是小飛馬，沒選的那台是常用）；點另一台（還沒確定）
+  { page: '編輯紀錄', state: '選擇頁 磨豆機', url: '/brews/r8/edit', screen: true, act: p => tapOpen(p, '.sheet-trigger:not(#brew-bean)') },
+  { page: '編輯紀錄', state: '選擇頁 磨豆機 點了另一台', url: '/brews/r8/edit', screen: true, act: async (p) => { await tapOpen(p, '.sheet-trigger:not(#brew-bean)'); await click(p, 'dialog[open] button[aria-pressed="false"]'); await p.waitForTimeout(400) } },
+  // E：新增磨豆機（第二層），型號還沒選、✓ 是灰的
+  { page: '編輯紀錄', state: '選擇頁 新增磨豆機', url: '/brews/r2/edit', screen: true, act: async (p) => { await tapOpen(p, '.sheet-trigger:not(#brew-bean)'); await click(p, 'dialog[open] button:has-text("新增磨豆機")'); await p.waitForTimeout(600) } },
+  // F：型號，搜尋型錄裡沒有的型號
+  { page: '新增器材', state: '選擇頁 型號 搜尋型錄裡沒有的', url: '/equipment/new', screen: true, act: async (p) => { await tapOpen(p, 'button:has-text("選擇型號")'); await search(p, 'Kinu M47') } },
+  { page: '編輯器材', state: '選擇頁 型號', url: '/equipment/e1/edit', screen: true, act: p => tapOpen(p, 'button:has-text("Comandante")') },
+  // 產國（依洲分組）、處理法（內建、我建立的）、品種
+  { page: '新增豆子', state: '選擇頁 產國', url: '/beans/new', screen: true, act: p => tapOpen(p, 'button:has-text("選填")', 0) },
+  { page: '新增豆子', state: '選擇頁 處理法', url: '/beans/new', screen: true, act: p => tapOpen(p, 'button:has-text("選填")', 1) },
+  { page: '新增豆子', state: '選擇頁 處理法 搜尋 沒有的', url: '/beans/new', screen: true, act: p => tapOpen(p, 'button:has-text("選填")', 1).then(() => search(p, '蜜處理')) },
+  { page: '新增豆子', state: '選擇頁 品種', url: '/beans/new', screen: true, act: p => tapOpen(p, 'button:has-text("選填")', 2) },
   // 對話框與全螢幕浮層
   { page: '紀錄詳情', state: '對話框 刪除紀錄', url: '/brews/r2', act: p => click(p, 'button:has-text("刪除")') },
   { page: '豆子詳情', state: '對話框 刪除豆子', url: '/beans/b1', act: p => click(p, 'button:has-text("刪除")') },
@@ -358,7 +401,7 @@ export const STATES = [
   { page: '紀錄詳情', state: '長名稱', url: '/brews/l-r1', user: 'long' },
   { page: '紀錄詳情', state: '長名稱 沒有店名', url: '/brews/l-r2', user: 'long' },
   { page: '紀錄詳情', state: '長名稱 對話框 分享', url: '/brews/l-r1', user: 'long', act: openShare },
-  { page: '編輯紀錄', state: '長名稱 下拉 豆子', url: '/brews/l-r1/edit', user: 'long', act: p => click(p, 'button[role="combobox"]:has-text("ETHIOPIA")') },
+  { page: '編輯紀錄', state: '長名稱 選擇頁 豆子', url: '/brews/l-r1/edit', user: 'long', screen: true, act: p => tapOpen(p, '#brew-bean') },
   { page: '分享頁', state: '長名稱', url: '/s/long1' },
   // 頁面層級的提示（分享）
   { page: '紀錄詳情', state: '提示 已複製連結', url: '/brews/r2', act: async (p) => { await openShare(p); await click(p, 'dialog[open] button:has-text("複製連結")') } },

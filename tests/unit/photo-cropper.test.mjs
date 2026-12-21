@@ -138,11 +138,8 @@ export default function run() {
   r.check(/pending\.value = null/.test(onCancel), '取消會丟掉剛選的那張')
   r.check(/compressBeanPhoto\(file: Blob\)/.test(read('utils/image.ts')), '壓縮接受 Blob——裁切的產物走完全相同的壓縮流程')
 
-  r.section('浮層外點擊不能把疊在上面的 modal 算進去')
-  const panel = read('composables/useAnchoredPanel.ts')
-  const isOutside = (panel.match(/function isOutside[\s\S]*?\n  }/) || [''])[0]
-  r.check(/closest\(['"]dialog\[open\]['"]\)/.test(isOutside) && /!modal\.contains\(panel\.value\)/.test(isOutside),
-    '點在「不包含這個浮層」的開啟中 dialog 裡時不算外面——否則在就地新增裡裁切，點一下豆子下拉就關掉')
+  // 「浮層外點擊不能把疊在上面的 modal 算進去」那一節在 2026-12-20 拿掉：豆子的就地新增從下拉浮層搬到選擇頁的第二層（<dialog>），
+  // 裁切介面疊在它上面是 dialog 疊 dialog，沒有「點到外面就關掉」這件事了
 
   return r.finish()
 }

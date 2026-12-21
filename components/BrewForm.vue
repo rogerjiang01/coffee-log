@@ -113,17 +113,8 @@ function toggleStepTimes() {
   return setRecordStepTimes(next)
 }
 
-// 全頁器材選擇器：整個流程留在這一頁，沖煮表單已填的內容完全不動
-const pickerType = ref<EquipmentType | null>(null)
 // 「濾紙與分享壺」展開了沒有：收合時那張卡片只有一列，是膠囊形
 const extraEquipmentOpen = ref(false)
-const equipmentFields: { type: EquipmentType; label: string; key: keyof BrewFormValues }[] = [
-  { type: 'grinder', label: '磨豆機', key: 'grinder_id' },
-  { type: 'dripper', label: '濾杯', key: 'dripper_id' },
-  { type: 'kettle', label: '手沖壺', key: 'kettle_id' },
-  { type: 'filter', label: '濾紙', key: 'filter_id' },
-  { type: 'server', label: '分享壺', key: 'server_id' },
-]
 
 function equipmentName(id: string | null) {
   if (!id) return null
@@ -131,16 +122,6 @@ function equipmentName(id: string | null) {
   return item ? equipmentOptionName(item) : null
 }
 
-const pickerValue = computed<string | null>({
-  get: () => {
-    const field = equipmentFields.find(entry => entry.type === pickerType.value)
-    return field ? (values[field.key] as string | null) : null
-  },
-  set: (next) => {
-    const field = equipmentFields.find(entry => entry.type === pickerType.value)
-    if (field) (values[field.key] as string | null) = next
-  },
-})
 const flavorTagIds = ref<string[]>(props.initialFlavorTagIds ?? [])
 const beanError = ref('')
 const doseError = ref('')
@@ -552,10 +533,12 @@ defineExpose({ clearDraft: () => {
     <FormSection title="器材" data-section="params">
       <FormCard>
         <FormRow>
-          <EquipmentTrigger
+          <EquipmentSelect
+            v-model="values.grinder_id"
             label="磨豆機"
+            type="grinder"
             :name="equipmentName(values.grinder_id)"
-            @open="pickerType = 'grinder'"
+            @created="loadEquipment"
           />
         </FormRow>
         <FormRow>
@@ -568,17 +551,21 @@ defineExpose({ clearDraft: () => {
       </FormCard>
       <FormCard>
         <FormRow>
-          <EquipmentTrigger
+          <EquipmentSelect
+            v-model="values.dripper_id"
             label="濾杯"
+            type="dripper"
             :name="equipmentName(values.dripper_id)"
-            @open="pickerType = 'dripper'"
+            @created="loadEquipment"
           />
         </FormRow>
         <FormRow>
-          <EquipmentTrigger
+          <EquipmentSelect
+            v-model="values.kettle_id"
             label="手沖壺"
+            type="kettle"
             :name="equipmentName(values.kettle_id)"
-            @open="pickerType = 'kettle'"
+            @created="loadEquipment"
           />
         </FormRow>
       </FormCard>
@@ -588,17 +575,21 @@ defineExpose({ clearDraft: () => {
         <FormRow flush>
           <CollapsibleSection v-model:open="extraEquipmentOpen" title="濾紙與分享壺" storage-key="brewForm.equipment.expanded">
             <FormRow>
-              <EquipmentTrigger
+              <EquipmentSelect
+                v-model="values.filter_id"
                 label="濾紙"
+                type="filter"
                 :name="equipmentName(values.filter_id)"
-                @open="pickerType = 'filter'"
+                @created="loadEquipment"
               />
             </FormRow>
             <FormRow>
-              <EquipmentTrigger
+              <EquipmentSelect
+                v-model="values.server_id"
                 label="分享壺"
+                type="server"
                 :name="equipmentName(values.server_id)"
-                @open="pickerType = 'server'"
+                @created="loadEquipment"
               />
             </FormRow>
           </CollapsibleSection>
@@ -711,15 +702,6 @@ defineExpose({ clearDraft: () => {
         <span>{{ error || summaryError || lookupError }}</span>
       </p>
     </div>
-
-    <EquipmentPicker
-      v-if="pickerType"
-      v-model="pickerValue"
-      :open="!!pickerType"
-      :type="pickerType"
-      @close="pickerType = null"
-      @created="loadEquipment"
-    />
 
     <!-- 碼錶畫面（新增頁才有）。收起後不在 DOM 裡，碼錶照樣在走（狀態在 useBrewStopwatch）。
          收起時等收起的動畫結束（closed）才拿掉，否則動畫還沒開始就被卸載（2026-12-15） -->
