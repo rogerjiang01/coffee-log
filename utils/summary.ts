@@ -19,7 +19,7 @@ export function isFirstRecord(stats: readonly StatBrew[], brewId: string): boole
 export interface SummaryRow {
   label: string
   value: string
-  /** 佔滿兩欄、值照名稱的斷行規則（NameText）。只有沖煮參數的「使用水」 */
+  /** 佔滿兩欄、一般的斷行（不套名稱的斷行規則）。只有沖煮參數的「使用水」 */
   wide?: boolean
 }
 

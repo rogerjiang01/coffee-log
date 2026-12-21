@@ -88,7 +88,7 @@ export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDi
   if (both(before.dose, after.dose)) push('dose', '粉重', num(before.dose, ' g'), num(after.dose, ' g'))
   if (both(before.water_temp, after.water_temp)) push('water_temp', '水溫', waterTempLabel(before.water_temp)!, waterTempLabel(after.water_temp)!)
   // 使用水：自由文字，前後空白去掉之後比；兩邊都有值而且不同才列（和其他欄位同一個規則）。
-  // 寫法照名稱的斷行規則（BrewCompareSection 的 NAME_FIELDS）
+  // 一段自由文字：比較區照一般的值斷行，不放進 NAME_FIELDS（名稱的斷行規則不拆英文詞，320 寬會從字中間斷）
   const typeBefore = before.water_type?.trim() || null
   const typeAfter = after.water_type?.trim() || null
   if (both(typeBefore, typeAfter)) push('water_type', '使用水', typeBefore!, typeAfter!)

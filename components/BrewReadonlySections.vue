@@ -43,7 +43,8 @@ const ratio = computed(() => brewRatioLabel(water.value, props.dose))
 const hasSteps = computed(() => props.steps.some(step => step.cumulativeWater !== null))
 
 // name：使用者自己取的名稱（器材、手法），照名稱的斷行規則排（NameText，《03》§4.7「名稱的斷行」）
-type Row = { label: string, value: string | null, name?: boolean }
+// wrap：一段自由文字，一般的斷行，一個詞比整行還寬時才從中間斷（使用水）
+type Row = { label: string, value: string | null, name?: boolean, wrap?: boolean }
 const filled = (rows: Row[]) => rows.filter((row): row is Row & { value: string } => !!row.value)
 
 const equipmentRows = computed(() => filled([
@@ -60,8 +61,9 @@ const brewRows = computed(() => filled([
   { label: '總水量', value: water.value === null ? null : `${water.value} g` },
   { label: '粉水比', value: ratio.value },
   { label: '水溫', value: waterTempLabel(props.waterTemp) },
-  // 使用水緊接水溫，有填才有。名稱是使用者自己寫的，照名稱的斷行規則（320 寬時長名稱換行，不撐出卡片）
-  { label: '使用水', value: props.waterType?.trim() || null, name: true },
+  // 使用水緊接水溫，有填才有。隨手寫的一段文字：照一般文字斷行（wrap），不套名稱的斷行規則——
+  // 那套規則不拆英文詞，320 寬會把「Kirkland Signature」從字中間斷開（《03》§4.1「使用水」）
+  { label: '使用水', value: props.waterType?.trim() || null, wrap: true },
   { label: '沖煮時間', value: props.totalTime === null ? null : secondsToClock(props.totalTime) },
   // 有分段時手法名稱是分段的標題，不另外一列
   { label: '沖煮手法', value: hasSteps.value ? null : props.methodName, name: true },
@@ -86,7 +88,7 @@ const hasTasting = computed(() => hasIntensity.value || props.flavorTags.length 
   <FormSection v-if="brewRows.length || hasSteps" title="沖煮">
     <FormCard>
       <dl>
-        <ReadonlyRow v-for="row in brewRows" :key="row.label" :label="row.label"><NameText v-if="row.name" :name="row.value" /><template v-else>{{ row.value }}</template></ReadonlyRow>
+        <ReadonlyRow v-for="row in brewRows" :key="row.label" :label="row.label"><NameText v-if="row.name" :name="row.value" /><span v-else-if="row.wrap" class="free-text">{{ row.value }}</span><template v-else>{{ row.value }}</template></ReadonlyRow>
         <!-- 和記錄表單的分段摘要同一種寫法（PourStepsSummary 的 readonly：手法名稱的標題列，加上 PourStepList） -->
         <PourStepsSummary v-if="hasSteps" :steps="steps" :method-name="methodName" readonly />
       </dl>
@@ -109,3 +111,10 @@ const hasTasting = computed(() => hasIntensity.value || props.flavorTags.length 
     </FormCard>
   </FormSection>
 </template>
+
+<style scoped>
+/* 使用水：一般的斷行；一個詞比整行還寬時才從中間斷，不撐出卡片 */
+.free-text {
+  overflow-wrap: anywhere;
+}
+</style>

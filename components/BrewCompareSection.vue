@@ -44,7 +44,7 @@ const rows = computed(() => {
 const shownRows = computed(() => rows.value.map(diff => ({ ...diff, beforeChunks: diffValueChunks(diff.before), afterChunks: diffValueChunks(diff.after) })))
 
 // 使用者自己取的名稱（器材、手法）：只在名稱規則允許的空格斷（utils/nameBreak.ts，《03》§4.7「名稱的斷行」）
-const NAME_FIELDS = new Set(['grinder_id', 'dripper_id', 'kettle_id', 'brew_method_id', 'water_type'])
+const NAME_FIELDS = new Set(['grinder_id', 'dripper_id', 'kettle_id', 'brew_method_id'])
 
 const visible = computed(() => !!props.comparison.target && (props.summary || rows.value.length > 0))
 
