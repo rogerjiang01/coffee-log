@@ -72,9 +72,11 @@ async function toggleExtra(p, at) {
   const button = p.locator('button[aria-expanded]:has-text("濾紙與分享壺")')
   await button.evaluate(node => node.scrollIntoView({ block: 'center' }))
   await p.waitForTimeout(300)
-  const count = await button.evaluate((node, at) => {
+  const count = await button.evaluate(async (node, at) => {
     node.click()
     if (at === undefined) return -1
+    // Vue 在下一個 microtask 才改 class，過渡那時才開始
+    await new Promise(resolve => setTimeout(resolve, 0))
     const card = node.closest('.form-card')
     const animations = card.getAnimations({ subtree: true })
     for (const a of animations) {
