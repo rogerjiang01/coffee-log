@@ -281,6 +281,35 @@ export const STATES = [
   // F：型號，搜尋型錄裡沒有的型號
   { page: '新增器材', state: '選擇頁 型號 搜尋型錄裡沒有的', url: '/equipment/new', screen: true, act: async (p) => { await tapOpen(p, 'button:has-text("選擇型號")'); await search(p, 'Kinu M47') } },
   { page: '編輯器材', state: '選擇頁 型號', url: '/equipment/e1/edit', screen: true, act: p => tapOpen(p, 'button:has-text("Comandante")') },
+  // ── 選擇欄位沒選值時的 ›（2026-12-20，《03》§4.1）：有選、沒選混在一起；選了再取消回到「選填 ›」
+  // 器材區：濾杯（常用、已帶入）點已選的那一台取消、按 ✓，展開濾紙與分享壺，捲到器材區
+  { page: '新增紀錄', state: '器材區 清掉濾杯', url: '/brews/new', screen: true, act: async (p) => {
+    await tapOpen(p, '.sheet-trigger:not(#brew-bean)', 1)
+    await click(p, 'dialog[open] button[aria-pressed="true"]')
+    await click(p, 'dialog[open] .select-sheet button:has(svg path[d="M20 6 9 17l-5-5"])')
+    await p.waitForTimeout(700)
+    await click(p, 'button:has-text("濾紙與分享壺")')
+    await p.waitForTimeout(400)
+    await p.locator('h2:text-is("器材")').first().evaluate(node => node.scrollIntoView({ block: 'start' }))
+    await p.evaluate(() => scrollBy(0, -80))
+    await p.waitForTimeout(300)
+  } },
+  // 產地區：產國選了衣索比亞，處理法、品種沒選
+  { page: '新增豆子', state: '產地 選了產國', url: '/beans/new', screen: true, act: async (p) => {
+    await tapOpen(p, 'button:has-text("選填")', 0)
+    await click(p, 'dialog[open] button[aria-pressed="false"]:has-text("衣索比亞")')
+    await click(p, 'dialog[open] .select-sheet button:has(svg path[d="M20 6 9 17l-5-5"])')
+    await p.waitForTimeout(700)
+    await p.locator('#bean-country').evaluate(node => node.scrollIntoView({ block: 'center' }))
+    await p.waitForTimeout(300)
+  } },
+  // 鍵盤聚焦沒選值的原生選擇欄位（烘焙度）：焦點框把 › 一起框進去
+  { page: '新增豆子', state: '烘焙度 鍵盤焦點', url: '/beans/new', screen: true, act: async (p) => {
+    await p.keyboard.press('Shift')
+    await p.locator('#bean-roast-level').focus()
+    await p.locator('#bean-roast-level').evaluate(node => node.scrollIntoView({ block: 'center' }))
+    await p.waitForTimeout(300)
+  } },
   // 產國（依洲分組）、處理法（內建、我建立的）、品種
   { page: '新增豆子', state: '選擇頁 產國', url: '/beans/new', screen: true, act: p => tapOpen(p, 'button:has-text("選填")', 0) },
   { page: '新增豆子', state: '選擇頁 處理法', url: '/beans/new', screen: true, act: p => tapOpen(p, 'button:has-text("選填")', 1) },
