@@ -3,7 +3,8 @@
 // 這是使用者第一次能實際測試「選手法自動填分段」，所以案例對著
 // seed 進去的五個手法寫，數值錯了會直接影響他沖出來的東西。
 
-import { shouldRegenerateSteps, stepsFromTemplate, toStepRows } from '../../utils/brewSteps.ts'
+import { shouldRegenerateSteps, stepsAfterTemplate, stepsFromTemplate, toStepRows } from '../../utils/brewSteps.ts'
+import { stepsFromStopwatch } from '../../utils/stopwatch.ts'
 import { emptyStep } from '../../utils/brewSteps.ts'
 import type { MethodTemplate } from '../../utils/brewSteps.ts'
 import { createReport, equal } from '../helpers/report.mjs'
@@ -47,6 +48,8 @@ const templates: Record<string, MethodTemplate> = {
     { type: 'pour', basis: 'remaining', factor: 0.2, duration: null },
   ] },
 }
+
+const step3 = (type: 'bloom' | 'pour', water: number | null) => ({ ...emptyStep(type), cumulativeWater: water })
 
 export default function run() {
   const r = createReport('手法的分段模板')
@@ -169,6 +172,54 @@ export default function run() {
   r.check(shouldRegenerateSteps([emptyStep('bloom'), emptyStep('pour')], 5),
     '預設兩段對上模板五段，仍然帶入')
   r.check(shouldRegenerateSteps([], 5), '完全沒有分段時也帶入')
+
+  // 2026-12-14：用過碼錶的這一杯，手法模板重算只換累積水量（stepsAfterTemplate，《02》§5「碼錶」）。
+  // 碼錶量的是這一杯當下的實際時間，蓋掉就補不回來
+  r.section('沒用碼錶：照舊整組換成模板')
+  const three20 = stepsFromTemplate(templates.三段式!, 20, 15)!.steps // 40 / 196 / 300
+  const plain = { trigger: 'dose' as const, stopwatchUsed: false }
+  r.check(stepsAfterTemplate([emptyStep('bloom'), emptyStep('pour')], three20, plain) === three20, '粉重晚填：整組換成模板（段數跟著模板）')
+  r.check(stepsAfterTemplate(at20.steps, at18.steps, plain) === at18.steps, '改粉重、段數一致：整組換成模板')
+  r.check(stepsAfterTemplate([...at20.steps, emptyStep('pour')], at18.steps, plain) === null, '改粉重、段數被改過：不動')
+  r.check(stepsAfterTemplate([...at20.steps, emptyStep('pour')], three20, { trigger: 'method', stopwatchUsed: false }) === three20,
+    '換手法：不看段數，整組換成模板')
+
+  r.section('用過碼錶：只換累積水量')
+  // 碼錶三段：悶蒸 注水 8 停水 32、第 1 段 注水 10 停水 18、第 2 段 注水 12（滴漏不存）
+  const laps = [{ pour: 8, hold: 32 }, { pour: 10, hold: 18 }, { pour: 12, hold: 88 }]
+  const used = (trigger: 'method' | 'dose') => ({ trigger, stopwatchUsed: true })
+  const times = (list: typeof three20) => list.map(x => [x.holdSeconds, x.pourSeconds])
+
+  // 粉重晚填：選了三段式、粉重空著 → 碼錶 → 填入（水量全空）→ 填粉重
+  const late = stepsFromStopwatch([emptyStep('bloom'), emptyStep('pour')], laps)
+  const lateAfter = stepsAfterTemplate(late, three20, used('dose'))!
+  r.check(equal(lateAfter.map(x => x.cumulativeWater), [40, 196, 300]), '粉重晚填：模板第 n 段的累積水量給第 n 段')
+  r.check(equal(times(lateAfter), [[32, 8], [18, 10], [null, 12]]), '粉重晚填：停水時長、注水秒數維持碼錶的（停水不換成模板的 30／35，注水秒數不會變成 null）')
+  r.check(equal(lateAfter.map(x => x.note), ['', '', '']), '粉重晚填：備註維持碼錶填入時的（不換成模板的備註）')
+
+  // 改粉重：段數和模板一樣、水量已經有了 → 只換水量
+  const three18 = stepsFromTemplate(templates.三段式!, 18, 15)!.steps
+  const filled = stepsFromStopwatch(three20.map(x => ({ ...x, note: x === three20[0] ? '自己寫的' : x.note })), laps)
+  const redose = stepsAfterTemplate(filled, three18, used('dose'))!
+  r.check(equal(redose.map(x => x.cumulativeWater), three18.map(x => x.cumulativeWater)), '改粉重：累積水量換成新粉重的模板值')
+  r.check(equal(times(redose), [[32, 8], [18, 10], [null, 12]]) && redose[0]!.note === '自己寫的', '改粉重：秒數與備註都不動')
+
+  // 換手法、段數一樣：第一段的類型維持碼錶填入的
+  const to3 = stepsFromTemplate(templates.三段式!, 18, 16)!.steps
+  const switched3 = stepsAfterTemplate(filled, to3, used('method'))!
+  r.check(equal(switched3.map(x => x.cumulativeWater), to3.map(x => x.cumulativeWater)) && switched3[0]!.stepType === 'bloom'
+    && equal(times(switched3), [[32, 8], [18, 10], [null, 12]]), '換手法、段數一樣：換水量，第一段的類型、秒數維持碼錶的')
+
+  r.section('用過碼錶、段數和模板不一樣：不動水量（2026-12-15）')
+  // 照位置帶入時最後一段拿到的不是總水量，粉水比會算錯
+  const to46 = stepsFromTemplate(templates.四六!, 20, 15)!.steps // 50/120/180/240/300
+  r.check(stepsAfterTemplate(filled, to46, used('method')) === null,
+    '換手法、碼錶三段、模板五段：不動（照位置帶入的話最後一段是 180，不是總水量 300）')
+  const fiveLaps = [...laps.slice(0, 2), { pour: 9, hold: 20 }, { pour: 8, hold: 15 }, { pour: 7, hold: 60 }]
+  const five = stepsFromStopwatch([step3('bloom', 40), step3('pour', 150), step3('pour', 200), step3('pour', 260)], fiveLaps)
+  r.check(stepsAfterTemplate(five, three20, used('method')) === null, '換手法、碼錶五段、模板三段：不動（第 4、5 段不會沿用舊值、總水量不會停在 260）')
+  r.check(stepsAfterTemplate(five, three18, used('dose')) === null, '改粉重、段數和模板不同、已經有水量：不動')
+  r.check(stepsAfterTemplate(late, to46, used('dose')) === null, '粉重晚填、水量全空、段數和模板不同：不動（水量照舊空著，使用者到分段子頁補）')
 
   return r.finish()
 }

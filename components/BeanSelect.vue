@@ -1,9 +1,14 @@
 <script setup lang="ts">
-// 沖煮表單的豆子欄位（《02-功能規格》§5 區塊一）。
+// 沖煮表單的豆子欄位（《02-功能規格》§5 區塊一）。點了打開選擇頁（SelectSheet，2026-12-20，《03》§4.30；Figma A–C）。
 //
-// 未喝完的排前面。必須支援「就地新增」：只要豆名 ＋ 可選拍照，
-// 儲存後自動選定，**不得跳離頁面導致已填內容遺失**——所以新增流程
-// 完全在這個下拉裡完成，不做路由跳轉。
+// 清單：「未喝完」不加標題、「已喝完」有標題（和豆子列表同一個分組）。每列和豆子列表同一種（TwoLineRow 加縮圖：豆名；咖啡店、養豆），沒有 ›。
+// 豆子是必填：點已選的那一支沒反應（utils/selectSheet.ts）。✓ 才換，✕ 不改。
+// 搜尋比對豆名與咖啡店名（filterLookup，店名當別名），打字時不分組。找不到完全相符的，結果後面是「＋ 新增「…」」。
+// 清單最後是「＋ 新增豆子」，自成一區。
+//
+// **就地新增**（第二層，「新增豆子」）：只要豆名 ＋ 可選拍照。按 ✓ 存好、選定剛建立的那一支、整個選擇頁關掉，
+// **不得跳離頁面導致已填內容遺失**——所以新增流程完全在選擇頁裡完成，不做路由跳轉。
+// 從「新增「…」」進來時豆名帶入打的字（上次留下的內容優先）。‹ 回到清單，填到一半的內容留著。
 
 interface BeanOption {
   id: string
@@ -12,7 +17,12 @@ interface BeanOption {
   roaster?: string | null
   is_finished: boolean
   roast_date: string | null
+  /** 縮圖（2026-12-20，選擇頁的列和豆子列表同一種）。舊的快取裡沒有這兩欄 */
+  photo_path?: string | null
+  roast_level?: RoastLevel | null
 }
+
+const BEAN_OPTION_SELECT = 'id, name, roaster, is_finished, roast_date, photo_path, roast_level'
 
 const props = defineProps<{
   modelValue: string | null
@@ -26,13 +36,23 @@ const emit = defineEmits<{
 const supabase = useSupabaseClient()
 const cache = useQueryCache()
 const userId = useCurrentUserId()
-const { upload } = useBeanPhotos()
+const { upload, thumbnailUrls } = useBeanPhotos()
 
 const beans = ref<BeanOption[]>([])
+const photoUrls = ref<Map<string, string>>(new Map())
 const loading = ref(true)
+const loadError = ref('')
+
+// ── 選擇頁 ──
+/** 掛在 DOM 上（關閉的動畫結束才拿掉） */
+const shown = ref(false)
 const open = ref(false)
 const query = ref('')
 const creating = ref(false)
+const draftId = ref<string | null>(null)
+let selection = createSelection<string>(null, true, draftId)
+const sheet = ref<{ revealSelected: () => boolean } | null>(null)
+
 // 就地新增的內容關掉不清空——使用者以為那只是「填一格」，
 // 不會想到還要按儲存。詳見 useInlineDraft。
 interface BeanInlineDraft { name: string, photo: CompressedImage | null }
@@ -68,7 +88,7 @@ function onDraftPhotoPicked(picked: CompressedImage | null) {
 }
 
 // 每次改動都寫回去，而不是只在關閉時寫：關閉的路徑不只一條
-//（按返回、點外面、Esc、整個元件被卸載），漏掉任何一條都會掉資料
+//（‹、✕、返回鍵、整個元件被卸載），漏掉任何一條都會掉資料
 watch([draftName, draftPhoto], () => {
   inlineDraft.save({ name: draftName.value, photo: draftPhoto.value })
 })
@@ -85,30 +105,38 @@ onBeforeUnmount(() => {
 const saving = ref(false)
 const createError = ref('')
 
-const root = ref<HTMLElement | null>(null)
-const panel = ref<HTMLElement | null>(null)
-const searchInput = ref<HTMLInputElement | null>(null)
-
 const selected = computed(() => beans.value.find(bean => bean.id === props.modelValue) ?? null)
-const matches = computed(() =>
-  filterLookup(
-    query.value,
-    // 咖啡店名當成別名比對：打店名也找得到這支豆子
-    beans.value.map(bean => ({ id: bean.id, name: bean.name, aliases: bean.roaster?.trim() ? [bean.roaster.trim()] : [], user_id: null })),
-  ).map(match => beans.value.find(bean => bean.id === match.id)!).filter(Boolean),
-)
+const searching = computed(() => query.value.trim().length > 0)
+const lookupShape = computed(() => beans.value.map(bean => ({
+  // 咖啡店名當成別名比對：打店名也找得到這支豆子
+  id: bean.id, name: bean.name, aliases: bean.roaster?.trim() ? [bean.roaster.trim()] : [], user_id: null,
+})))
+const matches = computed(() => {
+  const ids = new Set(filterLookup(query.value, lookupShape.value).map(match => match.id))
+  return beans.value.filter(bean => ids.has(bean.id))
+})
 const active = computed(() => matches.value.filter(bean => !bean.is_finished))
 const finished = computed(() => matches.value.filter(bean => bean.is_finished))
+const canCreate = computed(() => showCreateOption(query.value, true, hasExactMatch(query.value, lookupShape.value)))
 
 async function fetchBeans() {
   const { data, error } = await supabase
     .from('beans')
-    .select('id, name, roaster, is_finished, roast_date')
+    .select(BEAN_OPTION_SELECT)
     .order('is_finished', { ascending: true })
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
   if (error) throw toError(error)
   return (data ?? []) as unknown as BeanOption[]
+}
+
+async function loadPhotos(rows: BeanOption[]) {
+  try {
+    photoUrls.value = await thumbnailUrls(rows.map(bean => bean.photo_path ?? null))
+  }
+  catch {
+    photoUrls.value = new Map()
+  }
 }
 
 async function load() {
@@ -120,8 +148,10 @@ async function load() {
       if (props.modelValue) {
         emit('selected', rows.find(bean => bean.id === props.modelValue) ?? null)
       }
+      // 縮圖只在選擇頁開著時才要（用不到就不發請求）
+      if (shown.value) loadPhotos(rows)
     },
-    onError: (e) => { createError.value = `讀不到豆子：${errorText(e)}` },
+    onError: (e) => { loadError.value = `讀不到豆子：${errorText(e)}` },
   })
   loading.value = !hit
   await settled
@@ -130,52 +160,43 @@ async function load() {
 
 onMounted(() => {
   load()
-  document.addEventListener('click', onDocumentClick)
   void restoreInlineDraft()
 })
-onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
+
+const photoUrl = (bean: BeanOption) => bean.photo_path ? (photoUrls.value.get(bean.photo_path) ?? null) : null
+const rest = (bean: BeanOption) => beanListRest(bean.roast_date, bean.is_finished)
+const rowLabel = (bean: BeanOption) => beanRowLabel({ name: bean.name, roaster: bean.roaster ?? null, rest: rest(bean) })
 
 const trigger = ref<HTMLButtonElement | null>(null)
 
-const { style: panelStyle, isOutside } = useAnchoredPanel(root, panel, open)
-
-// 浮層開在 <dialog> 裡面時不能送 body：那裡是 inert，點了沒反應
-const portalTarget = usePortalTarget(root)
-
-function onDocumentClick(event: MouseEvent) {
-  // 浮層已 teleport 到 body，不能只檢查觸發元素的父層
-  if (open.value && isOutside(event.target as Node)) close()
-}
-
-async function toggle() {
-  open.value = !open.value
-  if (open.value) {
-    query.value = ''
-    creating.value = false
-    createError.value = ''
-    await nextTick()
-    // preventScroll：取得焦點時不要把畫面捲到這個欄位
-    searchInput.value?.focus({ preventScroll: true })
-  }
-}
-
-// 返回鍵關掉浮層，不離開頁面。就地新增的內容照樣留著——返回是「關閉」，不是「取消」
-useOverlayHistory(() => open.value, close)
-
-function close() {
-  open.value = false
+function openSheet() {
   query.value = ''
   creating.value = false
-  // 焦點還給觸發按鈕。不還的話焦點會掉到 <body>：
-  // 使用者按 Tab 會從整份文件的最上面重來，而焦點停在 body 時
-  // 按 Enter 什麼都不會發生——看起來就像「鍵盤失效」。
-  trigger.value?.focus()
+  createError.value = ''
+  selection = createSelection(props.modelValue, true, draftId)
+  shown.value = true
+  open.value = true
+  loadPhotos(beans.value)
 }
 
-function pick(id: string | null) {
+/** ✕、返回鍵：關掉，這次的改動不算 */
+function close() {
+  open.value = false
+  creating.value = false
+  // 焦點還給觸發按鈕。不還的話焦點會掉到 <body>：使用者按 Tab 會從整份文件的最上面重來
+  trigger.value?.focus({ preventScroll: true })
+}
+
+/** ✓：確定並關掉 */
+function done() {
+  const change = selection.commit()
+  if (change) commit(change.value)
+  close()
+}
+
+function commit(id: string | null) {
   emit('update:modelValue', id)
   emit('selected', beans.value.find(bean => bean.id === id) ?? null)
-  close()
 }
 
 function startCreate() {
@@ -186,26 +207,11 @@ function startCreate() {
   if (!draftName.value && !draftPhoto.value) draftName.value = query.value.trim()
 }
 
-/**
- * 「取消」是宣告「我不要建這個了」，與「關閉」不同——
- * 點浮層外面、按 Esc、切到別的欄位都只是離開，內容要留著。
- * 這裡是使用者唯一能明確清空的入口，所以它必須真的清空。
- */
-function cancelCreate() {
-  inlineDraft.clear()
-  draftName.value = ''
-  draftPhoto.value = null
-  photoNotice.value = ''
-  createError.value = ''
-  creating.value = false
-}
-
+/** 第二層的 ✓：存好、選定剛建立的那一支、整個選擇頁關掉 */
 async function create() {
+  if (saving.value) return
   const name = draftName.value.trim()
-  if (!name) {
-    createError.value = '豆名尚未填寫'
-    return
-  }
+  if (!name) return
   if (!userId.value) {
     createError.value = SESSION_EXPIRED
     return
@@ -216,7 +222,7 @@ async function create() {
   const { data, error } = await supabase
     .from('beans')
     .insert({ user_id: userId.value, name } as never)
-    .select('id, name, roaster, is_finished, roast_date')
+    .select(BEAN_OPTION_SELECT)
     .single()
 
   if (error || !data) {
@@ -230,6 +236,7 @@ async function create() {
     try {
       const path = await upload(userId.value, created.id, draftPhoto.value)
       await supabase.from('beans').update({ photo_path: path } as never).eq('id', created.id)
+      created.photo_path = path
     }
     catch {
       // 豆子已經建好，照片失敗不該讓整個流程回不去
@@ -245,14 +252,19 @@ async function create() {
   beans.value = [created, ...beans.value]
   // 就地新增的豆子要出現在豆子列表與總覽的沖煮中的豆子
   cache.invalidateAfter({ kind: 'bean' })
-  pick(created.id)
+  commit(created.id)
+  close()
 }
+
+// 清單晚一點才讀到：已選的那一列出現時捲到它
+watch(() => beans.value.length, () => {
+  if (open.value) nextTick(() => sheet.value?.revealSelected())
+})
 </script>
 
 <template>
-  <div ref="root" class="relative">
-    <!-- 表單的一列：標籤在左，已選的值在右側的膠囊裡；還沒選時不畫膠囊。
-         下拉開著的時候膠囊的文字換成強調色（Figma 的 dropdown_input） -->
+  <div>
+    <!-- 表單的一列：標籤在左，已選的值在右側的膠囊裡；還沒選時不畫膠囊。選擇頁開著的時候膠囊的文字換成強調色 -->
     <!-- 裡面有膠囊：65px 的列（《03》§4.1） -->
     <div class="sheet-row sheet-row--tall">
       <label class="sheet-label" for="brew-bean">豆子<span :style="{ color: 'var(--danger)' }" aria-hidden="true">*</span><span class="sr-only">必填</span><AlertIcon v-if="error" class="sheet-label-alert" /></label>
@@ -260,11 +272,11 @@ async function create() {
         ref="trigger"
         id="brew-bean"
         type="button"
-        role="combobox"
-        :aria-expanded="open"
+        aria-haspopup="dialog"
         :disabled="loading"
         class="sheet-trigger"
-        @click="toggle"
+        data-press="row"
+        @click="openSheet"
       >
         <!-- 豆子是必填（《02》§0），不寫「選填」：那是選填欄位還沒選時的字，
              與標籤上的 * 互相矛盾（tests/unit/required-placeholder.test.mjs） -->
@@ -274,110 +286,107 @@ async function create() {
 
     <!-- 錯誤顯示在卡片下方（FormNote 會傳送過去），這一列的標籤右邊有 circle-alert -->
     <FormNote v-if="error" tone="error">{{ error }}</FormNote>
+    <FormNote v-else-if="loadError" tone="error">{{ loadError }}</FormNote>
 
-    <Teleport :to="portalTarget">
-      <div
-        v-if="open"
-        ref="panel"
-        class="fixed z-40 flex flex-col overflow-hidden rounded-sm border"
-        :style="{ ...panelStyle, borderColor: 'var(--border)', background: 'var(--surface)', boxShadow: 'var(--overlay-shadow)' }"
-        @click.stop
-        @keydown.esc="close"
-      >
-        <template v-if="!creating">
-          <div class="shrink-0 border-b p-2" :style="{ borderColor: 'var(--border)' }">
-            <input
-              ref="searchInput"
-              v-model="query"
-              type="text"
-              placeholder="搜尋"
-              class="input-box"
-            >
-          </div>
-
-          <!-- 每一列是寫法 B（《03》§4.5.3，2026-12-11）：豆名一行，咖啡店名在下一行（小字、--text-muted），各自放不下加刪節號。
-               沒有店名的只有一行。按鈕的文字依序是豆名、店名，螢幕閱讀器的唸法和豆子列表一樣 -->
-          <ul class="min-h-0 flex-1 overflow-y-auto">
-            <li v-for="bean in active" :key="bean.id">
-              <button
-                type="button"
-                class="flex w-full flex-col justify-center px-3 sheet-option text-left"
-                :style="{ minHeight: 'var(--touch-min)', background: bean.id === modelValue ? 'var(--accent-wash)' : undefined }"
-                @click="pick(bean.id)"
-              >
-                <span class="truncate">{{ bean.name }}</span>
-                <span v-if="bean.roaster?.trim()" class="truncate text-sm text-muted">{{ bean.roaster.trim() }}</span>
-              </button>
-            </li>
-            <template v-if="finished.length">
-              <li class="px-3 pt-2 text-sm text-muted">已喝完</li>
-              <li v-for="bean in finished" :key="bean.id">
-                <button
-                  type="button"
-                  class="flex w-full flex-col justify-center px-3 sheet-option text-left"
-                  :style="{ minHeight: 'var(--touch-min)', background: bean.id === modelValue ? 'var(--accent-wash)' : undefined }"
-                  @click="pick(bean.id)"
-                >
-                  <span class="truncate">{{ bean.name }}</span>
-                  <span v-if="bean.roaster?.trim()" class="truncate text-sm text-muted">{{ bean.roaster.trim() }}</span>
-                </button>
-              </li>
-            </template>
+    <SelectSheet
+      v-if="shown"
+      ref="sheet"
+      v-model:query="query"
+      :open="open"
+      title="選擇豆子"
+      search-placeholder="搜尋豆名或咖啡店"
+      :creating="creating"
+      create-title="新增豆子"
+      :create-disabled="!draftName.trim() || saving"
+      @done="done"
+      @close="close"
+      @back="creating = false"
+      @create-done="create"
+      @closed="shown = false"
+    >
+      <!-- 搜尋中：不分組，結果和「新增「…」」同一區 -->
+      <div v-if="searching" class="flex flex-col" :style="{ gap: 'var(--gap-group)' }">
+        <AppCard v-if="matches.length" radius="ml" border-inside class="overflow-hidden">
+          <ul>
+            <TwoLineRow v-for="bean in matches" :key="bean.id" selectable :selected="draftId === bean.id" :aria-label="rowLabel(bean)" @click="selection.pick(bean.id)">
+              <template #start>
+                <span class="bean-row-thumb block size-16 shrink-0 overflow-hidden">
+                  <BeanThumb :photo-url="photoUrl(bean)" :roast-level="bean.roast_level ?? null" alt="" />
+                </span>
+              </template>
+              <template #title><span class="min-w-0 line-clamp-2 wrap-break-word">{{ bean.name }}</span></template>
+              <template v-if="bean.roaster?.trim() || rest(bean)" #meta>
+                <span v-if="bean.roaster?.trim()" class="min-w-0 truncate">{{ bean.roaster }}</span>
+                <span v-if="rest(bean)" class="shrink-0 tabular-nums">{{ rest(bean) }}</span>
+              </template>
+            </TwoLineRow>
           </ul>
-
-          <div class="shrink-0 border-t p-2" :style="{ borderColor: 'var(--border)' }">
-            <button
-              type="button"
-              class="block w-full rounded-sm px-3 sheet-option text-left"
-              :style="{ minHeight: 'var(--touch-min)', color: 'var(--accent)' }"
-              @click="startCreate"
-            >
-              {{ query.trim() ? `新增「${query.trim()}」` : '新增豆子' }}
-            </button>
-          </div>
-        </template>
-
-        <!-- 就地新增：只要豆名，照片可選，全程留在這一頁 -->
-        <div v-else class="min-h-0 flex-1 overflow-y-auto p-3">
-          <label class="block text-sm" for="new-bean-name">
-            豆名
-            <span :style="{ color: 'var(--danger)' }" aria-hidden="true">*</span>
-            <span class="sr-only">必填</span>
-          </label>
-          <input
-            id="new-bean-name"
-            v-model="draftName"
-            type="text"
-            class="mt-1 input-box"
-          >
-
-          <div class="mt-3">
-            <PhotoField :preview-url="draftPhotoUrl" :notice="photoNotice" @picked="onDraftPhotoPicked" />
-          </div>
-
-          <p v-if="createError" role="alert" class="mt-2 text-sm" :style="{ color: 'var(--danger)' }">
-            {{ createError }}
-          </p>
-
-          <!-- 次要在左、主要在右，與 ConfirmDialog／DraftOverlay／
-               器材選擇器一致。這裡原本是反的。 -->
-          <div class="mt-3 flex gap-2">
-            <AppButton variant="outline"
-              class="flex-1"
-              @click="cancelCreate"
-            >
-              取消
-            </AppButton>
-            <AppButton
-              :busy="saving"
-              class="flex-1"
-              @click="create"
-            >
-              {{ saving ? '儲存中' : '儲存' }}
-            </AppButton>
-          </div>
-        </div>
+        </AppCard>
+        <SelectSheetAction v-if="canCreate" :label="createOptionLabel(query)" @click="startCreate" />
       </div>
-    </Teleport>
+
+      <template v-else>
+        <AppCard v-if="active.length" radius="ml" border-inside class="overflow-hidden">
+          <ul>
+            <TwoLineRow v-for="bean in active" :key="bean.id" selectable :selected="draftId === bean.id" :aria-label="rowLabel(bean)" @click="selection.pick(bean.id)">
+              <template #start>
+                <!-- 豆名就在旁邊，縮圖不另外唸一次（alt 留空） -->
+                <span class="bean-row-thumb block size-16 shrink-0 overflow-hidden">
+                  <BeanThumb :photo-url="photoUrl(bean)" :roast-level="bean.roast_level ?? null" alt="" />
+                </span>
+              </template>
+              <template #title><span class="min-w-0 line-clamp-2 wrap-break-word">{{ bean.name }}</span></template>
+              <template v-if="bean.roaster?.trim() || rest(bean)" #meta>
+                <span v-if="bean.roaster?.trim()" class="min-w-0 truncate">{{ bean.roaster }}</span>
+                <span v-if="rest(bean)" class="shrink-0 tabular-nums">{{ rest(bean) }}</span>
+              </template>
+            </TwoLineRow>
+          </ul>
+        </AppCard>
+        <FormSection v-if="finished.length" title="已喝完">
+          <AppCard radius="ml" border-inside class="overflow-hidden">
+            <ul>
+              <TwoLineRow v-for="bean in finished" :key="bean.id" selectable :selected="draftId === bean.id" :aria-label="rowLabel(bean)" @click="selection.pick(bean.id)">
+                <template #start>
+                  <span class="bean-row-thumb block size-16 shrink-0 overflow-hidden">
+                    <BeanThumb :photo-url="photoUrl(bean)" :roast-level="bean.roast_level ?? null" alt="" />
+                  </span>
+                </template>
+                <template #title><span class="min-w-0 line-clamp-2 wrap-break-word">{{ bean.name }}</span></template>
+                <template v-if="bean.roaster?.trim()" #meta>
+                  <span class="min-w-0 truncate">{{ bean.roaster }}</span>
+                </template>
+              </TwoLineRow>
+            </ul>
+          </AppCard>
+        </FormSection>
+        <SelectSheetAction label="新增豆子" @click="startCreate" />
+      </template>
+
+      <template #create>
+        <!-- 就地新增：只要豆名，照片可選，全程留在這一頁 -->
+        <div class="flex flex-col" :style="{ gap: 'var(--gap-group)' }">
+          <FormCard>
+            <FormRow>
+              <div class="sheet-row">
+                <label class="sheet-label" for="new-bean-name">豆名<span :style="{ color: 'var(--danger)' }" aria-hidden="true">*</span><span class="sr-only">必填</span></label>
+                <div class="sheet-value">
+                  <SheetText id="new-bean-name" v-model="draftName" placeholder="輸入豆名" />
+                </div>
+              </div>
+            </FormRow>
+          </FormCard>
+          <PhotoField :preview-url="draftPhotoUrl" :notice="photoNotice" @picked="onDraftPhotoPicked" />
+          <p v-if="createError" role="alert" class="form-note card-pad-x" :style="{ color: 'var(--danger)' }">{{ createError }}</p>
+        </div>
+      </template>
+    </SelectSheet>
   </div>
 </template>
+
+<style scoped>
+/* 縮圖和豆子列表的一樣（《03》§2.3.1 例外 a：照片與縮圖） */
+.bean-row-thumb {
+  border-radius: var(--radius-md);
+}
+</style>

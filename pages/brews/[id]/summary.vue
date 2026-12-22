@@ -48,6 +48,7 @@ interface SummaryBrew {
   copied_from_brew_id: string | null
   dose: number | null
   water_temp: number | null
+  water_type: string | null
   grind_setting: number | null
   total_time: number | null
   beans: (FirstCupBean & { photo_path: string | null, roaster: string | null }) | null
@@ -253,9 +254,11 @@ async function openDetail() {
                 <!-- 連結的名稱：「前往紀錄」加上卡片裡的參數 -->
                 <span class="sr-only">前往紀錄：</span>
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-4.5">
-                  <div v-for="item in params" :key="item.label" class="flex min-w-0 flex-col gap-0.5">
+                  <!-- 使用水（wide）佔滿兩欄、在最後一列。一般的斷行（不套名稱的斷行規則，《03》§4.1「使用水」）；一個詞比整行還寬才從中間斷 -->
+                  <div v-for="item in params" :key="item.label" class="flex min-w-0 flex-col gap-0.5" :class="{ 'col-span-2': item.wide }">
                     <dt class="text-body-l text-muted">{{ item.label }}</dt>
-                    <dd class="text-display-s font-medium tabular-nums">{{ item.value }}</dd>
+                    <dd v-if="item.wide" class="text-display-s font-medium" :style="{ overflowWrap: 'anywhere' }">{{ item.value }}</dd>
+                    <dd v-else class="text-display-s font-medium tabular-nums">{{ item.value }}</dd>
                   </div>
                 </dl>
               </AppCard>

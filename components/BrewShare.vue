@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 紀錄詳情頁與結算頁的分享：按下去一律出現對話框（《02》§7.1、《03》§4.13）。
-// 紀錄詳情是標題列最右端的圖示；結算頁是主圖右上角的圓鈕（floating，2026-11-26，《03》§4.17）。兩處流程完全相同。
+// 紀錄詳情是頁首右上角的圓鈕（和 ‹ 同一排，2026-12-16 從豆名旁邊移過去）；結算頁是主圖右上角的圓鈕（floating，2026-11-26，《03》§4.17）。兩處流程完全相同。
 //
 // **傳送模型**：每次分享都產生一條新連結，「分享心得筆記」跟著那一次傳送固定，
 // 之後不能改。所以這裡不查、也不記任何既有的分享——對話框永遠只有一種樣子。
@@ -203,15 +203,14 @@ async function retry() {
 
 <template>
   <!-- 頁首的圖示按鈕一律圓形（2026-11-27，main.css 的 .header-icon-button）：44px 的圓，外緣對齊頁面內距。
-       紀錄詳情：標題列最右端。標題列對齊基線，這個按鈕自己垂直置中（《03》§4.13.1）：
-       上下各 -2px 讓它的外框等於豆名一行的行高（2rem × 1.3），置中才對得準。
+       紀錄詳情：頁首右側、和 ‹ 同一排（2026-12-16，《03》§4.13.1；原本在豆名旁邊），固定浮在上方由 PageHeader 決定。
        結算頁：主圖右上角、完成鈕的左邊，加背景模糊 -->
   <button
     ref="trigger"
     type="button"
     aria-label="分享"
     class="header-icon-button"
-    :class="floating ? 'header-icon-button--on-media' : '-my-0.5 ml-auto self-center'"
+    :class="{ 'header-icon-button--on-media': floating }"
     @click="openDialog"
   >
     <ShareIcon />
@@ -225,12 +224,9 @@ async function retry() {
     @cancel.prevent="close"
     @click="onDialogClick"
   >
-    <div
-      class="w-full max-w-sm rounded-lg p-6"
-      :style="{ background: 'var(--surface)', color: 'var(--text)', boxShadow: 'var(--overlay-shadow)' }"
-    >
+    <div class="dialog-card w-full">
       <!-- 開啟時焦點在這裡。不是互動元素，不畫焦點框 -->
-      <h2 id="brew-share-title" ref="title" tabindex="-1" class="text-xl font-normal text-balance break-keep wrap-anywhere outline-none">
+      <h2 id="brew-share-title" ref="title" tabindex="-1" class="text-heading-l font-medium text-balance break-keep wrap-anywhere outline-none">
         分享紀錄
       </h2>
 

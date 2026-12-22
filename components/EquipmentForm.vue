@@ -3,12 +3,16 @@
 //
 // 原本是開在 /equipment 列表頂部的頁內表單：沒有暫存、返回鍵直接離開列表頁、
 // 分頁列與新增按鈕還在——按新增會靜默換掉編輯中的內容。改成獨立路由之後
-// 與豆子、沖煮紀錄的表單同一套：流程型畫面、自動暫存、底部是儲存（《03》§3）。
+// 與豆子、沖煮紀錄的表單同一套：流程型畫面、自動暫存（《03》§3）。
+//
+// **儲存是頁首右上的 ✓**（2026-12-21，`DoneButton`，在兩頁的 PageHeader 的 end；原本是表單最下面的滿寬按鈕）。
+// 表單裡沒有送出按鈕，存檔只有 ✓ 一個入口：頁面呼叫 defineExpose 的 submit()，停用與否看 canSubmit。
+// **任何欄位按 Return 都不送出**：<form> 的 submit 一律擋下、什麼都不做。沒有送出按鈕的表單，
+// 只有一個文字欄位時瀏覽器仍會在 Return 時送出（隱式送出），所以不能只靠拿掉按鈕。
 
 const props = defineProps<{
   initial?: Partial<EquipmentFormValues>
-  submitLabel: string
-  busy?: boolean
+  /** 儲存失敗的訊息（頁面給）。和「型號尚未選擇」顯示在同一個位置：表單最上面 */
   error?: string
   /** 自動暫存的 key。沒給就不做暫存。 */
   draftKey?: string
@@ -31,16 +35,23 @@ function initialValues(): EquipmentFormValues {
 const values = reactive<EquipmentFormValues>(initialValues())
 const selectedCatalog = ref<CatalogRow | null>(null)
 const summaryError = ref('')
+// 型號標籤旁的驚嘆號：選了型號（或輸入了自訂名稱）就消失，不等下一次按儲存（2026-12-15）。表單最上面的總提示照舊。
+// 「自訂名稱」那一列拿掉了（2026-12-20）：型錄沒有的型號在型號選擇頁的搜尋框直接輸入（CatalogSelect）
+const nameMissing = ref(false)
+watch(() => [values.catalog_id, values.custom_name] as const, ([catalog, name]) => {
+  if (catalog || name.trim()) nameMissing.value = false
+})
 
 const scaleSpec = computed<GrindScaleSpec>(() => grindScaleOf(selectedCatalog.value))
 
-// 換類型時型號跟著清掉：磨豆機的型號不能留在濾杯上。
+// 換類型時型號跟著清掉：磨豆機的型號不能留在濾杯上。自訂名稱也是型號（2026-12-20 起從型號選擇頁輸入），一起清。
 // 型號選單以類型為 key 重建，所以清除由這裡負責，而且只在使用者換類型時清——
 // 暫存還原與全部清除是把整組值寫回來，型號是跟著類型一起回來的，不能清。
 let writingBack = false
 watch(() => values.type, () => {
   if (writingBack) return
   values.catalog_id = null
+  values.custom_name = ''
   selectedCatalog.value = null
 }, { flush: 'sync' })
 
@@ -56,14 +67,19 @@ function writeBack(data: EquipmentFormValues) {
 }
 
 
+/** 型錄與自訂名稱至少要有一個：頁首 ✓ 的停用與 submit() 的檢查用同一個條件 */
+const canSubmit = computed(() => !!values.catalog_id || !!values.custom_name.trim())
+
+// submit() 的檢查留著（2026-12-21）：✓ 在 canSubmit 為 false 時停用、Return 也不送出，介面上走不到這裡；
+// 留著是最後一道防線——不該讓使用者看到資料庫的錯誤訊息（DB 的 name_or_catalog check 也擋）
 function submit() {
-  // 型錄與自訂名稱至少要有一個（DB 的 name_or_catalog check 也擋，
-  // 但不該讓使用者看到資料庫的錯誤訊息）
-  if (!values.catalog_id && !values.custom_name.trim()) {
-    summaryError.value = '選擇型號，或填寫名稱'
+  if (!canSubmit.value) {
+    summaryError.value = '型號尚未選擇'
+    nameMissing.value = true
     return
   }
   summaryError.value = ''
+  nameMissing.value = false
   emit('submit', { ...values })
 }
 
@@ -78,12 +94,33 @@ const draft = draftStorageKey
     })
   : null
 
-defineExpose({ clearDraft: () => draft?.clear() })
+// 錯誤訊息在表單最上面（2026-12-21）：按的是右上的 ✓，視線在上面；放在表單最下面可能被鍵盤擋住。
+// 出錯時捲進畫面（已經在畫面上就不動）。上緣留出頁首浮動按鈕與漸層的高度（.equipment-form__error 的 scroll-margin-top）
+const errorBox = ref<HTMLElement | null>(null)
+watch(() => props.error || summaryError.value, async (message) => {
+  if (!message) return
+  await nextTick()
+  errorBox.value?.scrollIntoView({ block: 'nearest' })
+})
+
+defineExpose({ clearDraft: () => draft?.clear(), submit, canSubmit })
 
 </script>
 
 <template>
-  <form novalidate @submit.prevent="submit">
+  <!-- 送出一律擋下、不做事：存檔只有頁首的 ✓（上面的註解） -->
+  <form novalidate @submit.prevent>
+    <p
+      v-if="error || summaryError"
+      ref="errorBox"
+      role="alert"
+      class="equipment-form__error mb-6 flex items-start gap-2 rounded-sm border px-3 py-3 text-sm"
+      :style="{ color: 'var(--danger)', borderColor: 'var(--danger)' }"
+    >
+      <AlertIcon class="mt-0.5" />
+      <span>{{ error || summaryError }}</span>
+    </p>
+
     <DraftBanner
       v-if="draft?.recovered.value"
       class="mb-6"
@@ -120,8 +157,10 @@ defineExpose({ clearDraft: () => draft?.clear() })
       <FormRow>
         <CatalogSelect
           :key="values.type"
-          v-model="values.catalog_id"
+          v-model:catalog-id="values.catalog_id"
+          v-model:custom-name="values.custom_name"
           :type="values.type"
+          :error="nameMissing"
           @selected="selectedCatalog = $event"
         />
       </FormRow>
@@ -136,23 +175,11 @@ defineExpose({ clearDraft: () => draft?.clear() })
         </FormNote>
         <FormNote v-if="scaleSpec.note" :field="isFreeformScale(scaleSpec) ? '型號' : undefined">{{ scaleSpec.note }}</FormNote>
       </template>
+      <!-- 型錄沒有的型號從搜尋框輸入（2026-12-20，取代「自訂名稱」那一列）：一直顯示，讓人知道缺型號時怎麼辦 -->
+      <FormNote v-else>型錄裡找不到的型號，可以在搜尋框直接輸入</FormNote>
     </FormCard>
 
     <FormCard>
-      <FormRow>
-        <div class="sheet-row">
-          <label class="sheet-label" for="equipment-name">
-            自訂名稱<span v-if="!values.catalog_id" :style="{ color: 'var(--danger)' }" aria-hidden="true">*</span>
-            <span v-if="!values.catalog_id" class="sr-only">必填</span>
-            <AlertIcon v-if="summaryError" class="sheet-label-alert" />
-          </label>
-          <div class="sheet-value">
-            <SheetText id="equipment-name" v-model="values.custom_name" :disabled="!!values.catalog_id" :placeholder="values.catalog_id ? '' : '輸入自訂名稱'" />
-          </div>
-        </div>
-      </FormRow>
-      <FormNote>{{ values.catalog_id ? "已選型號，用型錄的名稱" : "型錄沒有的器材，請填寫名稱" }}</FormNote>
-
       <FormRow label="備註" for="equipment-note">
         <SheetText id="equipment-note" v-model="values.note" />
       </FormRow>
@@ -164,26 +191,19 @@ defineExpose({ clearDraft: () => draft?.clear() })
     <DefaultEquipmentCard v-model="values.is_default" />
     </div>
 
-    <!-- 表單最下方的儲存：膠囊形（《03》§4.18 的例外） -->
-    <AppButton block
-      type="submit"
-      :busy="busy"
-      :style="{ marginTop: 'var(--gap-section)' }"
-    >
-      {{ busy ? "儲存中" : submitLabel }}
-    </AppButton>
-
-    <!-- 暫存狀態：使用者在按儲存之前擔心東西安不安全，視線在這裡（《03》§4.11） -->
-    <DraftStatus v-if="draft" :status="draft.status.value" class="mt-2" />
-
-    <p
-      v-if="error || summaryError"
-      role="alert"
-      class="mt-3 flex items-start gap-2 rounded-sm border px-3 py-3 text-sm"
-      :style="{ color: 'var(--danger)', borderColor: 'var(--danger)' }"
-    >
-      <AlertIcon class="mt-0.5" />
-      <span>{{ error || summaryError }}</span>
-    </p>
+    <!-- 暫存狀態：留在表單最下面、最後一張卡片的下方（2026-12-21，儲存移到頁首右上之後；《03》§4.11）。
+         左側和卡片下方的小字對齊（--card-pad），和卡片的距離 --gap-group -->
+    <DraftStatus
+      v-if="draft"
+      :status="draft.status.value"
+      :style="{ marginTop: 'var(--gap-group)', paddingInline: 'var(--card-pad)' }"
+    />
   </form>
 </template>
+
+<style scoped>
+/* 捲進畫面時停在頁首浮動按鈕與上緣漸層的下面（漸層高度：安全區 + 112px，《03》§3「頁首」） */
+.equipment-form__error {
+  scroll-margin-top: calc(env(safe-area-inset-top) + 112px);
+}
+</style>

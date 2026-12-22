@@ -51,6 +51,10 @@ export default function run() {
     && /v-if="NAME_FIELDS\.has\(diff\.field\)"/.test(compare)
     && /<NameText :name="diff\.before" \/>/.test(compare) && /<NameText [^>]*:name="diff\.after"/.test(compare),
     '比較區：器材與手法的改之前、改之後都用 NameText')
+  // 使用水（2026-12-21）是一段自由文字，**不**套名稱的斷行規則：那套規則不拆英文詞，320 寬時把「Kirkland Signature」從字中間斷開（《03》§4.1）
+  r.check(/\{ label: '使用水', value: [^}]*wrap: true \}/.test(read('components/BrewReadonlySections.vue'))
+    && !/<dd v-if="item\.wide"[^>]*><NameText/.test(read('pages/brews/[id]/summary.vue')),
+    '使用水不套 NameText：紀錄詳情是一般的斷行（wrap）、結算頁也不用 NameText')
   r.check(/<template #lead><span class="mx-2[^"]*"[^>]*>→<\/span><\/template>/.test(compare), '比較區：「→」放進新值的第一段（不會自己一行）')
   const sections = read('components/BrewReadonlySections.vue')
   for (const label of ['磨豆機', '濾杯', '手沖壺', '濾紙', '分享壺', '沖煮手法']) {

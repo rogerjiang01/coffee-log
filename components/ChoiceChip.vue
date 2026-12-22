@@ -15,7 +15,7 @@ defineProps<{ selected?: boolean, readonly?: boolean }>()
 
 <template>
   <span v-if="readonly" class="choice-chip choice-chip--readonly"><slot /></span>
-  <button v-else type="button" class="choice-chip" :aria-pressed="selected">
+  <button v-else type="button" class="choice-chip" data-press="chip" :aria-pressed="selected">
     <slot />
   </button>
 </template>
@@ -34,7 +34,11 @@ defineProps<{ selected?: boolean, readonly?: boolean }>()
   font-size: var(--text-heading-m);
   line-height: var(--text-heading-m--line-height);
   color: var(--text);
-  transition: background var(--motion-duration) var(--motion-ease);
+  /* 框線、文字、底色同一個時間一起變（2026-12-20）：原本只有底色有過渡，框線與文字一下就換好。
+     時間是選項膠囊的特例 --motion-duration-chip（100ms），卡片與列維持 175ms（《03》§4.20） */
+  transition-property: background-color, border-color, color;
+  transition-duration: var(--motion-duration-chip);
+  transition-timing-function: var(--motion-ease);
 }
 .choice-chip::before {
   content: "";
@@ -45,6 +49,13 @@ defineProps<{ selected?: boolean, readonly?: boolean }>()
   border-color: var(--accent);
   background: var(--accent-wash);
   color: var(--on-accent-wash);
+}
+/* 按下（2026-12-16，《03》§4.29）：未選與已選各自的底色變深一階，不換色相。何時加上 data-pressed 在 utils/pressState.ts */
+.choice-chip[data-pressed] {
+  background: var(--surface-pressed);
+}
+.choice-chip[aria-pressed="true"][data-pressed] {
+  background: var(--accent-wash-pressed);
 }
 .choice-chip--readonly {
   border-color: transparent;

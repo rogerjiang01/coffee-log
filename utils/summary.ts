@@ -4,6 +4,7 @@ import { roastLabels, restDays, type RoastLevel } from './roast.ts'
 import { brewRatioLabel, secondsToClock, toStepInputs, totalWater, type StepRow } from './brewSteps.ts'
 import { totalsCard, type StatBrew } from './dashboard.ts'
 import { componentReadonlyRows, type BeanComponentRow } from './bean.ts'
+import { waterTempLabel } from './waterTemp.ts'
 
 /**
  * 這是不是使用者的第一筆紀錄（不含範例紀錄）。是的話小數據列的「紀錄」寫「第一筆」，不寫「第 1 筆」。
@@ -18,6 +19,8 @@ export function isFirstRecord(stats: readonly StatBrew[], brewId: string): boole
 export interface SummaryRow {
   label: string
   value: string
+  /** 佔滿兩欄、一般的斷行（不套名稱的斷行規則）。只有沖煮參數的「使用水」 */
+  wide?: boolean
 }
 
 export interface FirstCupBean {
@@ -68,6 +71,7 @@ export function firstCupBean(bean: FirstCupBean | null, brewedAt: string, stats:
 export interface SummaryParamsBrew {
   dose: number | null
   water_temp: number | null
+  water_type?: string | null
   grind_setting: number | null
   total_time: number | null
 }
@@ -80,8 +84,11 @@ export const PARAM_EMPTY = '—'
  *   粉重　　　總水量
  *   粉水比　　水溫
  *   刻度　　　時間
- * 單位接在數值後面，和紀錄詳情相同（「15 g」「92 °C」）；時間是 m:ss。
+ * 單位接在數值後面，和紀錄詳情相同（「15 g」「92 °C」，水溫整數不補 .0）；時間是 m:ss。
  * 「刻度」「時間」是簡稱：兩欄的卡片放不下全稱（《04》）。
+ *
+ * **使用水**（2026-12-21）：有填才有，**佔滿兩欄放在最後一列**，沒填整列不出現。
+ * 不插在水溫的格子後面：那會把刻度、時間往後推，固定的兩欄三列就亂了；使用水是一段文字，半欄放不下長名稱。
  */
 export function summaryParams(brew: SummaryParamsBrew, steps: StepRow[]): SummaryRow[] {
   const number = (value: number | null, unit = '') => (value === null ? null : `${Number(value)}${unit}`)
@@ -90,9 +97,12 @@ export function summaryParams(brew: SummaryParamsBrew, steps: StepRow[]): Summar
     ['粉重', number(brew.dose, ' g')],
     ['總水量', number(water, ' g')],
     ['粉水比', brewRatioLabel(water, brew.dose)],
-    ['水溫', number(brew.water_temp, ' °C')],
+    ['水溫', waterTempLabel(brew.water_temp)],
     ['刻度', number(brew.grind_setting)],
     ['時間', brew.total_time === null ? null : secondsToClock(brew.total_time) || null],
   ]
-  return rows.map(([label, value]) => ({ label, value: value ?? PARAM_EMPTY }))
+  const result: SummaryRow[] = rows.map(([label, value]) => ({ label, value: value ?? PARAM_EMPTY }))
+  const waterType = brew.water_type?.trim()
+  if (waterType) result.push({ label: '使用水', value: waterType, wide: true })
+  return result
 }

@@ -1,11 +1,14 @@
 // › 只出現在允許的地方（《03》§1、§4.16、§4.24，2026-12-01）。
 //
-// 整張可點的卡片不加 ›。例外是分組卡片裡的列（TwoLineRow）與總覽卡片的標題列（AppCard 的 arrow）。
+// 整張可點的卡片不加 ›。例外是分組卡片裡的列（TwoLineRow）、總覽卡片的標題列（AppCard 的 arrow），
+// 以及選擇欄位沒選值時提示字的右邊（SheetPill 的 empty，2026-12-20，《03》§4.1）。
+// 列表的列與選擇欄位共用同一個 ChevronRightIcon，所以另外管「誰放了 ChevronRightIcon」。
 //
 // 兩層：
 //   1. 畫 › 的檔案：看圖示路徑的**幾何形狀**（三個點、中間那個在最右邊），不比對路徑字串——
 //      同一個 › 有很多種寫法（m9 18 6-6-6-6、M9 6l6 6-6 6、polyline），比對字串換一種寫法就漏掉
-//   2. 用 arrow 這個 prop 的地方：看 prop，不看元件名稱。FormCard、BrewCard 這類根元素就是 AppCard 的元件，
+//   2. 放 ChevronRightIcon 的地方：只有 TwoLineRow 與 SheetPill
+//   3. 用 arrow 這個 prop 的地方：看 prop，不看元件名稱。FormCard、BrewCard 這類根元素就是 AppCard 的元件，
 //      傳 arrow 會一路落到 AppCard 上，只找 <AppCard arrow> 會漏掉
 // ‹（BackButton）中間那個點在最左邊，不會被算進來。
 // 看不到的：把 ‹ 或 ⌄ 用 CSS 轉過來當 ›、用 border 或背景圖畫的箭頭。
@@ -15,7 +18,17 @@ import { parseUi, stripCssComments, textUnits, ui, uiFiles } from '../helpers/ui
 import { mustCatch, mustPass, where } from '../helpers/rule.mjs'
 
 /** 畫 › 的檔案。要新增先對照《03》§1 */
-const DRAWN_IN = ['components/AppCard.vue', 'components/TwoLineRow.vue']
+const DRAWN_IN = ['components/AppCard.vue', 'components/ChevronRightIcon.vue']
+
+/** 放 ChevronRightIcon 的檔案（列表的列；選擇欄位沒選值時，2026-12-20）。要新增先對照《03》§1、§4.1 */
+const ICON_USED_IN = ['components/TwoLineRow.vue', 'components/SheetPill.vue']
+
+/** 放了 ChevronRightIcon 的元素 */
+export function iconUses(parsed) {
+  return parsed.elements
+    .filter(el => el.tag === 'ChevronRightIcon' || el.tag === 'chevron-right-icon')
+    .map(el => ({ file: parsed.path, line: el.line, text: parsed.path }))
+}
 
 /** 開 AppCard 的 arrow 的地方（總覽的卡片，《03》§4.16）。要新增先對照《03》§1。一行一處，用標題分辨同一個檔案裡的不同卡片 */
 const ARROW_USED_IN = [
@@ -115,6 +128,15 @@ export default function run() {
     const count = drawn.filter(hit => hit.file === file).length
     r.check(count === 1, `${file}：一個 ›（找到 ${count} 個）`)
   }
+  const icons = parsed.flatMap(iconUses)
+  const strayIcons = icons.filter(hit => !ICON_USED_IN.includes(hit.file))
+  r.check(strayIcons.length === 0, strayIcons.length
+    ? `違反《03》§1、§4.1：ChevronRightIcon 只放在 ${ICON_USED_IN.join('、')}。改法：整張可點的卡片不加 ›，分組卡片的列用 TwoLineRow，選擇欄位用 SheetPill 的 empty。出現在 ${strayIcons.map(where).join('、')}`
+    : `ChevronRightIcon 只放在 ${ICON_USED_IN.join('、')}（《03》§1、§4.1）`)
+  for (const file of ICON_USED_IN) {
+    const count = icons.filter(hit => hit.file === file).length
+    r.check(count === 1, `${file}：放一個 ChevronRightIcon（找到 ${count} 個）`)
+  }
   const { extra, stale } = arrowProblems(parsed.flatMap(arrowUses), ARROW_USED_IN)
   r.check(extra.length === 0, extra.length
     ? `違反《03》§1、§4.16：AppCard 的 arrow 只用在總覽的卡片。改法：拿掉 arrow；真的要新增，先對照《03》§1 再改清單。出現在 ${extra.map(where).join('、')}`
@@ -135,6 +157,9 @@ export default function run() {
   mustPass(r, draw('<svg><path d="M15.5 4 7.5 12l8 8" /></svg>'), 'BackButton 的 ‹')
   mustPass(r, draw('<svg><path d="m6 9 6 6 6-6" /></svg><svg><path d="M20 6 9 17l-5-5" /></svg>'), '收合區的 ⌄、打勾')
   mustPass(r, draw('<!-- 右端 › --><p v-if="a > 1">舊值 → 新值</p>'), '註解、程式的大於、差異區的 →')
+  const icon = (path, body) => iconUses(parseUi(path, `<template><div>${body}</div></template>`)).filter(hit => !ICON_USED_IN.includes(hit.file))
+  mustCatch(r, icon('components/BrewCard.vue', '<ChevronRightIcon />'), '別的元件放 ChevronRightIcon')
+  mustPass(r, icon('components/SheetPill.vue', '<ChevronRightIcon v-if="empty" />'), 'SheetPill 沒選值時的 ›')
   const uses = body => arrowProblems(arrowUses(parseUi('pages/index.vue', `<template><div>${body}</div></template>`)), ['pages/index.vue 累計']).extra
   mustCatch(r, uses('<AppCard title="累計" arrow /><AppCard title="本月" arrow />'), '總覽多一張卡片開 arrow')
   mustCatch(r, uses('<AppCard title="累計" arrow /><AppCard title="累計" :arrow="true" />'), '同一個標題開兩次')

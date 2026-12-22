@@ -20,8 +20,10 @@
 //        豆子圖樣：沒有文字、沒有可以操作的東西，《03》§4.17）不算。規則與細節在 inspect.mjs
 //      c console 錯誤、未處理的錯誤與 promise rejection、往本機以外的請求（Google Fonts 由本機的快取供應，見 env.mjs）。
 //        「Failed to preconnect」不算：那是 <link rel="preconnect"> 的連線，不是請求，只在離線時出現
+//      d 文字的顏色（2026-12-15，inspect.mjs 的 textColors）：看得到的文字（含輸入框裡的值）實際的顏色是純黑 rgb(0, 0, 0)，
+//        或不是 tokens.css 裡任何一個變數在這一頁算出來的顏色。12-15 抓到 <dialog> 的預設 color: CanvasText
 //      已知的照 known.mjs 放行。沒過的寫進報告，結束碼是 1
-//      開跑前先自我檢查（self-test.mjs）：溢出檢查的反例與正例、往外的請求會被擋下而且算沒過。不對就直接結束、結束碼 1
+//      開跑前先自我檢查（self-test.mjs）：溢出檢查與文字顏色檢查的反例與正例、往外的請求會被擋下而且算沒過。不對就直接結束、結束碼 1
 //   5. 輸出到 tmp-screenshots/shots/<commit 短碼>/（已在 .gitignore）：
 //      頁面_狀態_寬.png（有主圖的另有 頁面_狀態_寬_第一屏.png）、index.html（依頁面分組，390 與 320 並排）、report.md、results.json
 //      --only 只重截符合的狀態，index.html 與 report.md 用這個資料夾裡全部的結果重寫
@@ -35,7 +37,7 @@ import { webkit } from 'playwright'
 import { PREVIEW_LOG, ROOT, SB, parseArgs, startEnv } from '../verify/env.mjs'
 import { STATES, labelOf, openState } from '../verify/states.mjs'
 import { applyExceptions } from '../../tests/helpers/rule.mjs'
-import { inspect } from './inspect.mjs'
+import { inspect, textColors } from './inspect.mjs'
 import { KNOWN } from './known.mjs'
 import { selfTest } from './self-test.mjs'
 
@@ -44,6 +46,8 @@ export const NOW = Date.parse('2026-12-02T10:00:00+08:00')
 const WIDTHS = [{ width: 390, height: 844 }, { width: 320, height: 568 }]
 const IMG = fs.readFileSync(`${ROOT}public/splash/v1/cover-1.webp`)
 const { only } = parseArgs()
+/** tokens.css 裡的每一個變數名稱（文字顏色檢查拿來比對：在頁面裡逐一算出顏色，不是顏色的會被丟掉） */
+const TOKEN_NAMES = [...new Set(fs.readFileSync(`${ROOT}assets/css/tokens.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/--[\w-]+(?=\s*:)/g))]
 
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim()
 const commit = git('rev-parse', '--short', 'HEAD')
@@ -90,11 +94,21 @@ try {
         for (const d of found.dates) issues.push(['資料庫格式的日期', d])
         if (found.scrollWidth > found.width) issues.push(['橫向溢出', `頁面可以橫向捲動：scrollWidth ${found.scrollWidth}（視窗 ${found.width}）`])
         for (const el of found.overflow) issues.push(['橫向溢出', el])
+        const colors = await page.evaluate(textColors, TOKEN_NAMES)
+        for (const c of colors.found) {
+          issues.push(c.black
+            ? ['純黑文字', `${c.el}「${c.text}」${c.color}${c.count > 1 ? `（${c.count} 處）` : ''}`]
+            : ['文字顏色不是 token', `${c.el}「${c.text}」${c.color}${c.count > 1 ? `（${c.count} 處）` : ''}`])
+        }
         if (s.hero) {
           await page.evaluate(() => scrollTo(0, 0))
           await page.waitForTimeout(300)
           files.push(fileOf(s, viewport.width, '_第一屏'))
           await page.screenshot({ path: `${OUT}/${files[0]}` })
+        }
+        if (s.screen) {
+          files.push(fileOf(s, viewport.width, '_畫面'))
+          await page.screenshot({ path: `${OUT}/${files.at(-1)}` })
         }
         // 整頁：先把視窗拉到整頁的高度再截。WebKit 的 fullPage 會把固定在畫面底部的東西（分頁列、浮動按鈕）
         // 畫在第一屏的位置、壓在內容中間；拉高之後它們落在頁面的最下面，和手機上捲到底時看到的一樣

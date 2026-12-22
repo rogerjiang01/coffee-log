@@ -102,6 +102,47 @@ export default async function run() {
   r.check((await pg.rows(`select 1 from brews where id='${copy}'`)).length === 1, '複製出來的紀錄本身不受影響')
   r.check((await pg.rows(`select 1 from brew_steps where brew_id='${copy}'`)).length === 4, '它的分段也還在')
 
+  r.section('碼錶（2026-12-14）：注水秒數與 stopwatch_used')
+  const fresh = (await pg.rows(`insert into brews (user_id,bean_id,dose) values ('${A}','${bean}',15) returning id, stopwatch_used`))[0]
+  r.check(fresh.stopwatch_used === false, '沒用碼錶的紀錄 stopwatch_used 是 false（預設值，使用者不必填）')
+  const timedSteps = toStepRows([
+    { stepType: 'bloom', cumulativeWater: 40, holdSeconds: 32, pourSeconds: 8, note: '' },
+    { stepType: 'pour', cumulativeWater: 160, holdSeconds: 18, pourSeconds: 10, note: '' },
+    { stepType: 'pour', cumulativeWater: 260, holdSeconds: null, pourSeconds: 12, note: '' },
+  ])
+  const sw = (await pg.rows(`insert into brews (user_id,bean_id,dose,total_time,stopwatch_used) values ('${A}','${bean}',15,168,true) returning id`))[0].id
+  for (const row of timedSteps) {
+    await pg.exec(`insert into brew_steps (brew_id,user_id,step_index,hold_seconds,pour_seconds,cumulative_water,step_type)
+      values ('${sw}','${A}',${row.step_index},${row.hold_seconds ?? 'null'},${row.pour_seconds ?? 'null'},${row.cumulative_water},'${row.step_type}')`)
+  }
+  const swRows = await pg.rows(`select step_index,hold_seconds,pour_seconds,cumulative_water,step_type,note from brew_steps where brew_id='${sw}' order by step_index`)
+  r.check(equal(swRows.map(x => x.pour_seconds), [8, 10, 12]) && equal(swRows.map(x => x.hold_seconds), [32, 18, null]),
+    '注水秒數原樣存（最後一段也存），停水時長照舊最後一段 null')
+  r.check(equal(toStepInputs(swRows).map(x => x.pourSeconds), [8, 10, 12]), '讀回來一致')
+  const nullable = await pg.rows(`select table_name, column_name, is_nullable, column_default from information_schema.columns
+    where (table_name='brew_steps' and column_name='pour_seconds') or (table_name='brews' and column_name='stopwatch_used') order by table_name`)
+  r.check(nullable.length === 2 && nullable.find(c => c.column_name === 'pour_seconds').is_nullable === 'YES',
+    'pour_seconds 可為 NULL：沒用碼錶就是 NULL')
+  r.check(nullable.find(c => c.column_name === 'stopwatch_used').column_default === 'false', 'stopwatch_used 預設 false')
+
+  r.section('水溫一位小數與使用水（2026-12-21）')
+  const temps = await pg.rows(`select table_name, column_name, data_type, numeric_precision p, numeric_scale s
+    from information_schema.columns
+    where (table_name='brews' and column_name='water_temp') or (table_name='brew_steps' and column_name='temp_override')`)
+  r.check(temps.length === 2 && temps.every(c => c.data_type === 'numeric' && c.p === 4 && c.s === 1),
+    `water_temp 與 temp_override 都是 numeric(4,1)：${JSON.stringify(temps.map(c => [c.column_name, c.data_type, c.p, c.s]))}`)
+  const warm = (await pg.rows(`insert into brews (user_id,bean_id,dose,water_temp,water_type)
+    values ('${A}','${bean}',15,92.5,'Volvic 富維克') returning id, water_temp, water_type`))[0]
+  r.check(Number(warm.water_temp) === 92.5, `92.5 原樣存、原樣讀（${warm.water_temp}）`)
+  r.check(warm.water_type === 'Volvic 富維克', '使用水是自由文字，原樣存')
+  const whole = (await pg.rows(`insert into brews (user_id,bean_id,dose,water_temp) values ('${A}','${bean}',15,92) returning water_temp, water_type`))[0]
+  r.check(Number(whole.water_temp) === 92 && whole.water_type === null, `整數照樣存（${whole.water_temp}）；使用水沒填是 NULL`)
+  const stepTemp = (await pg.rows(`insert into brew_steps (brew_id,user_id,step_index,cumulative_water,temp_override)
+    values ('${warm.id}','${A}',1,40,88.5) returning temp_override`))[0]
+  r.check(Number(stepTemp.temp_override) === 88.5, '分段的 temp_override 也能存一位小數（介面不露出）')
+  await r.mustReject(pg.query(`insert into brews (user_id,bean_id,dose,water_temp) values ('${A}','${bean}',15,1000)`),
+    '整數部分超過三位放不進 numeric(4,1)（介面的輸入框最多三位整數，擋在前面）')
+
   r.section('舊資料搬移（跑的是 migration 裡那兩段 UPDATE）')
   // 驗的是 20260914100000 真正會跑的 SQL，不是它的仿製品：
   // 重建舊欄位、灌入舊格式的資料、執行從檔案讀出來的 UPDATE。

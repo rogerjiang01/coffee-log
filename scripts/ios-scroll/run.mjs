@@ -64,17 +64,29 @@ finally {
 }
 
 // ── 判讀 ────────────────────────────────────────────────────
+/** 浮層裡的捲動容器（情境的 inner，2026-12-20）：expectInner 'moves' ＝ 至少捲了 INNER_MOVED_PX；'still' ＝ 不到 2px */
+const INNER_MOVED_PX = 50
+function innerVerdict(s, meta) {
+  if (!s.inner) return null
+  const { innerBefore: before, innerAfter: after } = meta
+  if (typeof before !== 'number' || typeof after !== 'number') return { ok: false, text: `浮層的捲動容器找不到（${s.inner}）` }
+  const moved = Math.round(after - before)
+  const kind = Math.abs(moved) >= INNER_MOVED_PX ? 'moves' : Math.abs(moved) < 2 ? 'still' : 'little'
+  const text = `浮層裡 ${Math.round(before)} → ${Math.round(after)}（${moved >= 0 ? '+' : ''}${moved}）`
+  return { ok: !s.expectInner || s.expectInner === kind, text: s.expectInner ? `${text}，預期${s.expectInner === 'moves' ? '要捲' : '不動'}` : text }
+}
 const results = []
 for (const s of scenarios) {
   const meta = JSON.parse(fs.readFileSync(`${OUT}/${s.id}.json`, 'utf8'))
   if (meta.error) { results.push({ s, meta, error: meta.error, ok: false }); continue }
   const rows = parseSamples(fs.readFileSync(`${OUT}/${s.id}.csv`, 'utf8'))
   const verdict = judge(rows, { distance: s.distance ?? 400, maxScroll: meta.maxScroll, releases: meta.releases })
-  results.push({ s, meta, rows, verdict, ok: !s.expect || s.expect.includes(verdict.kind) })
+  const inner = innerVerdict(s, meta)
+  results.push({ s, meta, rows, verdict, inner, ok: (!s.expect || s.expect.includes(verdict.kind)) && (!inner || inner.ok) })
 }
 const seconds = Math.round((Date.now() - started) / 1000)
 
-const line = r => r.error ? `✗ ${r.s.label}：${r.error}` : `${r.ok ? '✓' : '✗'} ${r.s.label}：${r.verdict.text}`
+const line = r => r.error ? `✗ ${r.s.label}：${r.error}` : `${r.ok ? '✓' : '✗'} ${r.s.label}：${r.verdict.text}${r.inner ? `；${r.inner.text}` : ''}`
 const head = `iOS 捲動測試 ${commit}${dirty ? '（工作區有沒 commit 的修改）' : ''}，${VIEWPORT.width}×${VIEWPORT.height}，${results.length} 個情境，${seconds} 秒`
 fs.writeFileSync(`${OUT}/report.md`, [
   `# ${head}`, '',

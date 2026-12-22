@@ -45,12 +45,13 @@ async function load() {
     const [brewResult, stepResult, tagResult] = await Promise.all([
       supabase
         .from('brews')
-        .select('bean_id, brew_method_id, dose, water_temp, grinder_id, grind_setting, dripper_id, kettle_id, filter_id, server_id, total_time, brewed_at, rating, is_favorite, tasting_notes, intensity')
+        .select('bean_id, brew_method_id, dose, water_temp, water_type, grinder_id, grind_setting, dripper_id, kettle_id, filter_id, server_id, total_time, brewed_at, rating, is_favorite, tasting_notes, intensity')
         .eq('id', id.value)
         .maybeSingle(),
       supabase
         .from('brew_steps')
-        .select('step_index, hold_seconds, cumulative_water, step_type, note')
+        // pour_seconds 一定要讀：儲存是整份分段刪掉再寫，沒讀進來就會把碼錶量的注水秒數洗掉（2026-12-14）
+        .select('step_index, hold_seconds, pour_seconds, cumulative_water, step_type, note')
         .eq('brew_id', id.value)
         .order('step_index'),
       supabase.from('brew_flavor_tags').select('flavor_tag_id').eq('brew_id', id.value),
@@ -82,6 +83,7 @@ async function load() {
       brew_method_id: (brew.brew_method_id as string | null) ?? null,
       dose: (brew.dose as number | null) ?? null,
       water_temp: (brew.water_temp as number | null) ?? null,
+      water_type: (brew.water_type as string | null) ?? '',
       grinder_id: (brew.grinder_id as string | null) ?? null,
       grind_setting: (brew.grind_setting as number | null) ?? null,
       dripper_id: (brew.dripper_id as string | null) ?? null,
@@ -134,6 +136,7 @@ async function onSubmit(payload: {
       brew_method_id: values.brew_method_id,
       dose: values.dose,
       water_temp: values.water_temp,
+      water_type: waterTypeForSave(values.water_type),
       grinder_id: values.grinder_id,
       grind_setting: values.grind_setting,
       dripper_id: values.dripper_id,

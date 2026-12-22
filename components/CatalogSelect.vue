@@ -1,42 +1,57 @@
 <script setup lang="ts">
-// 器材型錄的可搜尋下拉，行為與查表欄位一致（《02》§10）。
+// 器材的型號（2026-12-20，《02》§10、《03》§4.30；Figma F）：器材表單（EquipmentForm）與記錄表單裡的「新增{類型}」共用。
+// 點了打開選擇頁「選擇型號」：搜尋框、型錄一張卡片（每列一行）。
 //
-// 型錄是唯讀的系統表，因此沒有「新增」那一列——自建器材走 custom_name。
-
-// CatalogRow 與 catalogDisplayName 定義在 utils/equipment.ts，由 Nuxt 自動匯入
+// **型號必填**：一台器材不是型錄裡的型號，就是自訂名稱（user_equipment 的 name_or_catalog）。
+// 「自訂名稱」那一列拿掉了：型錄沒有的型號在搜尋框直接輸入，結果後面的「＋ 新增「…」」把打的字當成這台器材的自訂名稱
+// （custom_name，catalog_id 清空），選定並關掉，回到打開它的地方。
+// 必填：點已選的那一列沒反應。✓ 才換，✕ 不改。目前是自訂名稱時，清單最上面是那個名稱、已選。
 
 const props = defineProps<{
-  modelValue: string | null
+  catalogId: string | null
+  customName: string
   type: EquipmentType
+  /** 標籤右邊的 circle-alert：按儲存時還沒選型號 */
+  error?: boolean
 }>()
 
 const emit = defineEmits<{
-  'update:modelValue': [string | null]
+  'update:catalogId': [string | null]
+  'update:customName': [string]
   'selected': [CatalogRow | null]
 }>()
+
+/** 選擇頁上代表目前自訂名稱那一列的值（不是資料庫的 id） */
+const CUSTOM = '\u0000custom'
 
 const supabase = useSupabaseClient()
 
 const items = ref<CatalogRow[]>([])
 const loading = ref(true)
+const shown = ref(false)
 const open = ref(false)
 const query = ref('')
-const root = ref<HTMLElement | null>(null)
-const panel = ref<HTMLElement | null>(null)
-const searchInput = ref<HTMLInputElement | null>(null)
+const draftId = ref<string | null>(null)
+let selection = createSelection<string>(null, true, draftId)
 
-const selected = computed(() => items.value.find(item => item.id === props.modelValue) ?? null)
+const trigger = ref<HTMLButtonElement | null>(null)
+const inputId = useId()
+
+const selected = computed(() => items.value.find(item => item.id === props.catalogId) ?? null)
+const custom = computed(() => (props.catalogId ? '' : props.customName.trim()))
+const pillText = computed(() => (selected.value ? catalogDisplayName(selected.value) : custom.value))
 
 // 借用查表欄位的過濾邏輯，把型錄列映射成同樣的形狀
-const matches = computed(() =>
-  filterLookup(
-    query.value,
-    items.value.map(row => ({ id: row.id, name: catalogDisplayName(row), aliases: [row.brand, row.model], user_id: null })),
-  ).map(match => items.value.find(row => row.id === match.id)!).filter(Boolean),
-)
+const lookupShape = computed(() =>
+  items.value.map(row => ({ id: row.id, name: catalogDisplayName(row), aliases: [row.brand, row.model, `${row.brand} ${row.model}`], user_id: null })))
+const matches = computed(() => {
+  const ids = new Set(filterLookup(query.value, lookupShape.value).map(match => match.id))
+  return items.value.filter(row => ids.has(row.id))
+})
+const searching = computed(() => query.value.trim().length > 0)
+const canCreate = computed(() => showCreateOption(query.value, true, hasExactMatch(query.value, lookupShape.value)))
 
-// 型錄是純系統表，一個工作階段內不會變，讀過就留著——
-// 反覆開關器材選擇器時不必每次都等一趟來回。
+// 型錄是純系統表，一個工作階段內不會變，讀過就留著
 async function fetchCatalog(type: string) {
   const { data } = await supabase
     .from('equipment_catalog')
@@ -56,6 +71,8 @@ async function load() {
   try {
     const type = props.type
     items.value = await systemTable.read<CatalogRow>(`equipment_catalog:${type}`, () => fetchCatalog(type))
+    // 編輯既有器材時型號早就設好了：載完補送一次，父層才拿得到刻度規格
+    if (props.catalogId) emit('selected', selected.value)
   }
   finally {
     // finally：任何失敗都不能讓元件停在「讀取中」
@@ -63,124 +80,84 @@ async function load() {
   }
 }
 
-onMounted(() => {
-  load()
-  document.addEventListener('click', onDocumentClick)
-})
-onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
-watch(() => props.type, () => {
-  emit('update:modelValue', null)
-  emit('selected', null)
-  load()
-})
+onMounted(load)
 
-const trigger = ref<HTMLButtonElement | null>(null)
-
-const { style: panelStyle, isOutside } = useAnchoredPanel(root, panel, open)
-
-// 浮層開在 <dialog> 裡面時不能送 body：那裡是 inert，點了沒反應
-const portalTarget = usePortalTarget(root)
-
-function onDocumentClick(event: MouseEvent) {
-  // 浮層已 teleport 到 body，不能只檢查觸發元素的父層
-  if (open.value && isOutside(event.target as Node)) close()
+function openSheet() {
+  query.value = ''
+  selection = createSelection(props.catalogId ?? (custom.value ? CUSTOM : null), true, draftId)
+  shown.value = true
+  open.value = true
 }
-
-async function toggle() {
-  open.value = !open.value
-  if (open.value) {
-    query.value = ''
-    await nextTick()
-    // preventScroll：取得焦點時不要把畫面捲到這個欄位
-    searchInput.value?.focus({ preventScroll: true })
-  }
-}
-
-// 返回鍵關掉浮層，不離開頁面。
-useOverlayHistory(() => open.value, close)
 
 function close() {
   open.value = false
-  query.value = ''
-  // 焦點還給觸發按鈕。不還的話焦點會掉到 <body>：
-  // 使用者按 Tab 會從整份文件的最上面重來，而焦點停在 body 時
-  // 按 Enter 什麼都不會發生——看起來就像「鍵盤失效」。
-  trigger.value?.focus()
+  // 焦點還給觸發按鈕，不然會掉到 <body>
+  trigger.value?.focus({ preventScroll: true })
 }
 
-function pick(row: CatalogRow | null) {
-  emit('update:modelValue', row?.id ?? null)
-  emit('selected', row)
+function done() {
+  const change = selection.commit()
+  if (change && change.value && change.value !== CUSTOM) {
+    const row = items.value.find(item => item.id === change.value) ?? null
+    emit('update:catalogId', change.value)
+    emit('update:customName', '')
+    emit('selected', row)
+  }
+  close()
+}
+
+/** 「新增「…」」：打的字當成這台器材的自訂名稱，選定並關掉 */
+function useCustomName() {
+  emit('update:catalogId', null)
+  emit('update:customName', query.value.trim())
+  emit('selected', null)
   close()
 }
 </script>
 
 <template>
-  <div ref="root" class="relative">
-    <!-- 表單的一列：標籤在左，已選的值在右側的膠囊裡；還沒選時不畫膠囊。
-         下拉開著的時候膠囊的文字換成強調色（Figma 的 dropdown_input） -->
-    <!-- 裡面有膠囊：65px 的列（《03》§4.1） -->
+  <div>
+    <!-- 表單的一列：標籤在左，已選的型號在右側的膠囊裡；還沒選時寫「選擇型號」，不畫膠囊。
+         必填的列自己寫標籤（tests/unit/required-placeholder.test.mjs 靠這個標記找必填欄位） -->
     <div class="sheet-row sheet-row--tall">
-      <label class="sheet-label" for="catalog-select">型號</label>
+      <label class="sheet-label" :for="inputId">型號<span :style="{ color: 'var(--danger)' }" aria-hidden="true">*</span><span class="sr-only">必填</span><AlertIcon v-if="error" class="sheet-label-alert" /></label>
       <button
+        :id="inputId"
         ref="trigger"
-        id="catalog-select"
         type="button"
-        role="combobox"
-        :aria-expanded="open"
+        aria-haspopup="dialog"
         :disabled="loading"
         class="sheet-trigger"
-        @click="toggle"
+        data-press="row"
+        @click="openSheet"
       >
-        <SheetPill :empty="!selected" :active="open">{{ selected ? catalogDisplayName(selected) : '選填' }}</SheetPill>
+        <SheetPill :empty="!pillText" :active="open">{{ pillText || '選擇型號' }}</SheetPill>
       </button>
     </div>
 
-    <Teleport :to="portalTarget">
-      <div
-        v-if="open"
-        ref="panel"
-        class="fixed z-40 flex flex-col overflow-hidden rounded-sm border"
-        :style="{ ...panelStyle, borderColor: 'var(--border)', background: 'var(--surface)', boxShadow: 'var(--overlay-shadow)' }"
-        @click.stop
-        @keydown.esc="close"
-      >
-        <div class="shrink-0 border-b p-2" :style="{ borderColor: 'var(--border)' }">
-          <input
-            ref="searchInput"
-            v-model="query"
-            type="text"
-            placeholder="搜尋"
-            class="input-box"
-          >
-        </div>
-
-        <ul class="min-h-0 flex-1 overflow-y-auto">
-          <li v-if="modelValue">
-            <button
-              type="button"
-              class="block w-full px-3 sheet-option text-left text-sm"
-              :style="{ minHeight: 'var(--touch-min)', color: 'var(--text-muted)' }"
-              @click="pick(null)"
-            >
-              清除
-            </button>
-          </li>
-          <li v-for="row in matches" :key="row.id">
-            <button
-              type="button"
-              class="block w-full px-3 sheet-option text-left"
-              :style="{ minHeight: 'var(--touch-min)', background: row.id === modelValue ? 'var(--accent-wash)' : undefined }"
-              @click="pick(row)"
-            >
-              {{ catalogDisplayName(row) }}
-            </button>
-          </li>
-          <li v-if="!matches.length" class="px-3 py-3 text-sm text-muted">
-            型錄沒有這個型號，請填寫下方的自訂名稱
-          </li>
-        </ul>
+    <SelectSheet
+      v-if="shown"
+      v-model:query="query"
+      :open="open"
+      title="選擇型號"
+      search-placeholder="搜尋或輸入型號"
+      @done="done"
+      @close="close"
+      @closed="shown = false"
+    >
+      <div class="flex flex-col" :style="{ gap: 'var(--gap-group)' }">
+        <AppCard v-if="(searching ? matches.length : items.length) || (!searching && custom)" radius="ml" border-inside class="overflow-hidden">
+          <ul>
+            <TwoLineRow v-if="!searching && custom" selectable :selected="draftId === CUSTOM" @click="selection.pick(CUSTOM)">
+              <template #title><span class="min-w-0 truncate">{{ custom }}</span></template>
+            </TwoLineRow>
+            <TwoLineRow v-for="row in (searching ? matches : items)" :key="row.id" selectable :selected="draftId === row.id" @click="selection.pick(row.id)">
+              <template #title><span class="min-w-0 truncate">{{ catalogDisplayName(row) }}</span></template>
+            </TwoLineRow>
+          </ul>
+        </AppCard>
+        <SelectSheetAction v-if="canCreate" :label="createOptionLabel(query)" @click="useCustomName" />
       </div>
-    </Teleport>
+    </SelectSheet>
   </div>
 </template>

@@ -20,6 +20,8 @@ const props = defineProps<{
    * 複製沿用來源那一筆、編輯不覆蓋當初的選擇，都不給
    */
   defaultEquipment?: boolean
+  /** 碼錶（useBrewStopwatch）。只有新增頁給，編輯頁沒有碼錶（《02》§5「碼錶」） */
+  stopwatch?: BrewStopwatch
 }>()
 
 const emit = defineEmits<{
@@ -48,6 +50,7 @@ const baseValues: BrewFormValues = {
   brew_method_id: props.initial?.brew_method_id ?? null,
   dose: props.initial?.dose ?? null,
   water_temp: props.initial?.water_temp ?? null,
+  water_type: props.initial?.water_type ?? '',
   grinder_id: props.initial?.grinder_id ?? null,
   grind_setting: props.initial?.grind_setting ?? null,
   dripper_id: props.initial?.dripper_id ?? null,
@@ -55,6 +58,7 @@ const baseValues: BrewFormValues = {
   filter_id: props.initial?.filter_id ?? null,
   server_id: props.initial?.server_id ?? null,
   total_time: props.initial?.total_time ?? null,
+  stopwatch_used: props.initial?.stopwatch_used ?? false,
   brewed_at: props.initial?.brewed_at ?? toLocalInput(new Date()),
   rating: props.initial?.rating ?? null,
   is_favorite: props.initial?.is_favorite ?? false,
@@ -110,17 +114,8 @@ function toggleStepTimes() {
   return setRecordStepTimes(next)
 }
 
-// 全頁器材選擇器：整個流程留在這一頁，沖煮表單已填的內容完全不動
-const pickerType = ref<EquipmentType | null>(null)
 // 「濾紙與分享壺」展開了沒有：收合時那張卡片只有一列，是膠囊形
 const extraEquipmentOpen = ref(false)
-const equipmentFields: { type: EquipmentType; label: string; key: keyof BrewFormValues }[] = [
-  { type: 'grinder', label: '磨豆機', key: 'grinder_id' },
-  { type: 'dripper', label: '濾杯', key: 'dripper_id' },
-  { type: 'kettle', label: '手沖壺', key: 'kettle_id' },
-  { type: 'filter', label: '濾紙', key: 'filter_id' },
-  { type: 'server', label: '分享壺', key: 'server_id' },
-]
 
 function equipmentName(id: string | null) {
   if (!id) return null
@@ -128,20 +123,17 @@ function equipmentName(id: string | null) {
   return item ? equipmentOptionName(item) : null
 }
 
-const pickerValue = computed<string | null>({
-  get: () => {
-    const field = equipmentFields.find(entry => entry.type === pickerType.value)
-    return field ? (values[field.key] as string | null) : null
-  },
-  set: (next) => {
-    const field = equipmentFields.find(entry => entry.type === pickerType.value)
-    if (field) (values[field.key] as string | null) = next
-  },
-})
 const flavorTagIds = ref<string[]>(props.initialFlavorTagIds ?? [])
 const beanError = ref('')
 const doseError = ref('')
 const summaryError = ref('')
+// 必填欄位的提示（欄位下方那一行與標籤旁的驚嘆號）：那個欄位一填好值就消失，不等下一次按儲存（2026-12-15）。
+// 按鈕旁的總提示照舊，等下一次按儲存才重算
+// （兩個一起看：手法與粉重的重算只走 watchTemplateTriggers，template-trigger-wiring.test 擋單獨 watch 粉重的寫法）
+watch(() => [values.bean_id, values.dose] as const, ([bean, dose]) => {
+  if (bean !== null) beanError.value = ''
+  if (dose !== null) doseError.value = ''
+})
 
 // 器材：新增時各類型的常用器材自動帶入（規則見 utils/defaultEquipment.ts）
 const equipment = ref<UserEquipmentRow[]>([])
@@ -237,11 +229,28 @@ function templateResult() {
   return stepsFromTemplate(method.template, values.dose, method.ratio)
 }
 
-function applyTemplate() {
+// 選了手法、粉重還沒填：分段卡片與分段子頁的手法卡片說明要等粉重（PourStepsSummary、PourStepsSheet 的 awaitingDose）。
+// 只看手法有沒有模板可帶；帶入的邏輯本身不動
+const awaitingDose = computed(() => {
+  const id = values.brew_method_id
+  if (!id || values.dose !== null) return false
+  const method = methodTemplates.value.get(id)
+  return Boolean(method?.template?.steps?.length && method.ratio)
+})
+
+// 換手法與改粉重都走 stepsAfterTemplate：沒用過碼錶時整組換成模板；
+// 用過碼錶（values.stopwatch_used）時只換累積水量，碼錶量的停水、注水秒數與段數不動（《02》§5「碼錶」）
+function regenerate(trigger: 'method' | 'dose') {
   const result = templateResult()
   if (!result) return
-  steps.value = result.steps
+  const next = stepsAfterTemplate(steps.value, result.steps, { trigger, stopwatchUsed: values.stopwatch_used })
+  if (!next) return
+  steps.value = next
   methodNotice.value = result.notice ?? ''
+}
+
+function applyTemplate() {
+  regenerate('method')
 }
 
 // 選了手法就整組帶入；粉重還沒填時 templateResult 回 null，等粉重填好再套用。
@@ -249,6 +258,7 @@ function applyTemplate() {
 // 粉重變動時整組重算——總水量由粉重決定，不重算等於留著舊粉重的分段。
 // 這會蓋掉使用者手動改過的值，是刻意的取捨：規則要能被預測。
 // 理由與被撤掉的逐段機制寫在 shouldRegenerateSteps 的註解裡。
+// 例外：用過碼錶的這一杯只換累積水量（stepsAfterTemplate）。
 //
 // 兩者都只在「使用者改的」時候觸發；暫存還原與全部清除走 writeBack，不重算
 // （規則與原因見 utils/templateTrigger.ts）
@@ -258,11 +268,7 @@ const { writeBack } = watchTemplateTriggers({
   onMethodChange: applyTemplate,
   onDoseChange: () => {
     if (!values.brew_method_id) return
-    const result = templateResult()
-    if (!result) return
-    if (!shouldRegenerateSteps(steps.value, result.steps.length)) return
-    steps.value = result.steps
-    methodNotice.value = result.notice ?? ''
+    regenerate('dose')
   },
 })
 
@@ -389,7 +395,8 @@ const draft = draftStorageKey
         if (data.duration) interactionTime.carryOver(data.duration)
         writeBack(() => {
           Object.assign(values, data.values)
-          if (data.steps?.length) steps.value = withoutStir(data.steps)
+          // 碼錶之前（2026-12-14 以前）的暫存沒有 pourSeconds：補成 null
+          if (data.steps?.length) steps.value = withoutStir(data.steps.map(step => ({ ...step, pourSeconds: step.pourSeconds ?? null })))
           flavorTagIds.value = data.flavorTagIds ?? []
         })
       },
@@ -419,8 +426,43 @@ const draft = draftStorageKey
     })
   : null
 
+// ── 碼錶的「填入紀錄」（2026-12-14，《02》§5「碼錶」）──────────────
+// 規則在 utils/stopwatch.ts 的 stepsFromStopwatch：段數以碼錶為準，同位置的累積水量與備註保留，
+// 停水時長、注水秒數用碼錶的，最後一段的停水時長照舊是 null。沖煮時間是按「結束沖煮」的時間。
+// 「記錄停水時長」關著就打開（偏好，寫進 profiles）：填進去的停水時長要看得到。
+// 不經過 writeBack：沖煮時間與分段都不是手法模板的觸發條件，填進去之後照常寫入暫存
+/** 碼錶畫面在 DOM 裡：展開時放進來，收起的動畫結束（BrewStopwatch 的 closed）才拿掉 */
+const stopwatchShown = ref(false)
+watch(() => props.stopwatch?.expanded.value, (expanded) => {
+  if (expanded) stopwatchShown.value = true
+}, { immediate: true })
+
+function fillFromStopwatch({ total, laps }: { total: number, laps: StopwatchLap[] }) {
+  steps.value = stepsFromStopwatch(steps.value, laps)
+  values.total_time = total
+  values.stopwatch_used = true
+  if (!recordStepTimes.value) void setRecordStepTimes(true)
+  // 碼錶不清掉（2026-12-20）：收起、回到表單，維持結束的狀態，頁首是計時膠囊（總時間與最後一段）。
+  // 點膠囊打開沖煮完成的畫面，可以再按一次「填入紀錄」，照同樣的規則覆蓋
+  props.stopwatch?.collapse()
+}
+
+// 碼錶的狀態只在這三種時候清掉（《02》§5「碼錶」）：表單暫存被放棄（「重新開始」「全部清除」）、儲存成功，
+// 以及碼錶自己的「重新計時」（useBrewStopwatch 的 restart）。填入紀錄不清
+function discardDraft() {
+  draft?.discard()
+  props.stopwatch?.clear()
+}
+function clearAllDraft() {
+  draft?.clearAll()
+  props.stopwatch?.clear()
+}
+
 // 儲存成功後由頁面呼叫，清掉這份暫存
-defineExpose({ clearDraft: () => draft?.clear() })
+defineExpose({ clearDraft: () => {
+  draft?.clear()
+  props.stopwatch?.clear()
+} })
 
 </script>
 
@@ -431,7 +473,7 @@ defineExpose({ clearDraft: () => draft?.clear() })
     <DraftBanner
       v-if="draft?.recovered.value"
       :note="draftNote"
-      @clear-all="draft.clearAll()"
+      @clear-all="clearAllDraft"
     />
 
     <p
@@ -447,7 +489,7 @@ defineExpose({ clearDraft: () => draft?.clear() })
       v-if="draft"
       :open="draft.pending.value !== null"
       @accept="draft.accept()"
-      @discard="draft.discard()"
+      @discard="discardDraft"
     />
     <!--
       data-section 是記錄耗時的分段依據（《01》§9），不是樣式，也不影響任何顯示。
@@ -492,10 +534,12 @@ defineExpose({ clearDraft: () => draft?.clear() })
     <FormSection title="器材" data-section="params">
       <FormCard>
         <FormRow>
-          <EquipmentTrigger
+          <EquipmentSelect
+            v-model="values.grinder_id"
             label="磨豆機"
+            type="grinder"
             :name="equipmentName(values.grinder_id)"
-            @open="pickerType = 'grinder'"
+            @created="loadEquipment"
           />
         </FormRow>
         <FormRow>
@@ -508,17 +552,21 @@ defineExpose({ clearDraft: () => draft?.clear() })
       </FormCard>
       <FormCard>
         <FormRow>
-          <EquipmentTrigger
+          <EquipmentSelect
+            v-model="values.dripper_id"
             label="濾杯"
+            type="dripper"
             :name="equipmentName(values.dripper_id)"
-            @open="pickerType = 'dripper'"
+            @created="loadEquipment"
           />
         </FormRow>
         <FormRow>
-          <EquipmentTrigger
+          <EquipmentSelect
+            v-model="values.kettle_id"
             label="手沖壺"
+            type="kettle"
             :name="equipmentName(values.kettle_id)"
-            @open="pickerType = 'kettle'"
+            @created="loadEquipment"
           />
         </FormRow>
       </FormCard>
@@ -528,17 +576,21 @@ defineExpose({ clearDraft: () => draft?.clear() })
         <FormRow flush>
           <CollapsibleSection v-model:open="extraEquipmentOpen" title="濾紙與分享壺" storage-key="brewForm.equipment.expanded">
             <FormRow>
-              <EquipmentTrigger
+              <EquipmentSelect
+                v-model="values.filter_id"
                 label="濾紙"
+                type="filter"
                 :name="equipmentName(values.filter_id)"
-                @open="pickerType = 'filter'"
+                @created="loadEquipment"
               />
             </FormRow>
             <FormRow>
-              <EquipmentTrigger
+              <EquipmentSelect
+                v-model="values.server_id"
                 label="分享壺"
+                type="server"
                 :name="equipmentName(values.server_id)"
-                @open="pickerType = 'server'"
+                @created="loadEquipment"
               />
             </FormRow>
           </CollapsibleSection>
@@ -548,7 +600,8 @@ defineExpose({ clearDraft: () => draft?.clear() })
 
     <!-- 分段緊接粉重與水溫：手法選定後會依粉重換算並填入分段，兩者相隔太遠使用者看不到這件事發生。
          沖煮時間在分段正下方：最後一注之後的時間不由分段表達（最後一段沒有停水時長），
-         它就是沖煮時間的一部分。Figma 在這個位置畫的是「開啟碼錶」，碼錶這一輪不做，改放沖煮時間。 -->
+         它就是沖煮時間的一部分。Figma 早期在這個位置畫過「開啟碼錶」；碼錶的入口後來放在新增紀錄頁首右側的
+         「開始沖煮」（2026-12-14，pages/brews/new.vue），這裡維持沖煮時間。 -->
     <FormSection title="沖煮" data-section="params">
       <FormCard>
         <FormRow>
@@ -564,7 +617,18 @@ defineExpose({ clearDraft: () => draft?.clear() })
         <FormNote v-if="doseError" tone="error">{{ doseError }}</FormNote>
         <FormNote v-if="ratio">粉水比 {{ ratio }}</FormNote>
         <FormRow label="水溫" for="brew-temp">
-          <NumberField id="brew-temp" v-model="values.water_temp" unit="°C" integer />
+          <!-- 最多一位小數、三位整數（brews.water_temp 是 numeric(4,1)，2026-12-21）；多打的位數打不進去 -->
+          <NumberField
+            id="brew-temp"
+            v-model="values.water_temp"
+            unit="°C"
+            :decimals="WATER_TEMP_DECIMALS"
+            :max-integer-digits="WATER_TEMP_INTEGER_DIGITS"
+          />
+        </FormRow>
+        <!-- 使用水（2026-12-21）：選填、自由輸入，緊接水溫。存的時候前後空白去掉、空字串存成 null（waterTypeForSave） -->
+        <FormRow label="使用水" for="brew-water-type">
+          <SheetText id="brew-water-type" v-model="values.water_type" :maxlength="WATER_TYPE_MAX_LENGTH" />
         </FormRow>
       </FormCard>
 
@@ -573,6 +637,7 @@ defineExpose({ clearDraft: () => draft?.clear() })
         <PourStepsSummary
           :steps="steps"
           :method-name="methodName"
+          :awaiting-dose="awaitingDose"
           :show-times="recordStepTimes"
           @open="stepsOpen = true"
         />
@@ -650,13 +715,15 @@ defineExpose({ clearDraft: () => draft?.clear() })
       </p>
     </div>
 
-    <EquipmentPicker
-      v-if="pickerType"
-      v-model="pickerValue"
-      :open="!!pickerType"
-      :type="pickerType"
-      @close="pickerType = null"
-      @created="loadEquipment"
+    <!-- 碼錶畫面（新增頁才有）。收起後不在 DOM 裡，碼錶照樣在走（狀態在 useBrewStopwatch）。
+         收起時等收起的動畫結束（closed）才拿掉，否則動畫還沒開始就被卸載（2026-12-15） -->
+    <BrewStopwatch
+      v-if="stopwatch && stopwatchShown"
+      :open="stopwatch.expanded.value"
+      :stopwatch="stopwatch"
+      :first-step-type="steps[0]?.stepType ?? 'bloom'"
+      @fill="fillFromStopwatch"
+      @closed="stopwatchShown = false"
     />
 
     <PourStepsSheet
@@ -667,6 +734,7 @@ defineExpose({ clearDraft: () => draft?.clear() })
       :dose="values.dose"
       :methods="methods"
       :method-notice="methodNotice"
+      :awaiting-dose="awaitingDose"
       :show-times="recordStepTimes"
       :times-pending="!stepTimesLoaded || stepTimesSaving"
       :times-error="stepTimesError"

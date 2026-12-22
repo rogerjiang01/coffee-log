@@ -40,12 +40,15 @@ const banned = {
   // 分段子頁的開關與回饋（2026-11-17）：欄位叫「停水時長」，不叫「時間欄位」
   時間欄位: '停水時長',
   給水: '注水',
-  總沖煮時間: '沖煮時間',
+  // 「總沖煮時間」「總時間」只在碼錶裡用（2026-12-14，《04》一）：檢查在下面「碼錶的兩個總時間」
   萃取時間: '沖煮時間',
   各段水量: '各段累積水量',
   累計水量: '累積水量',
   研磨度: '研磨刻度',
   水粉比: '粉水比',
+  // 記錄表單水溫下面那一列（2026-12-21，《04》二）
+  水質: '使用水',
+  水種: '使用水',
   粉量: '粉重',
   豆量: '粉重',
   養豆期: '養豆天數',
@@ -73,6 +76,11 @@ const banned = {
   相對上一次: '和 M/D 那一杯相比',
   // 結算頁的本週目標卡片已經有標題「本週目標」（《04》十一）
   本週目標達成: '已達成',
+  // 分段卡片等粉重的說明（2026-12-12，《04》五）：不是錯誤，不用「請」
+  請先填寫粉重: '填入粉重後帶入分段',
+  // 分段子頁手法卡片下方原本的兩行常駐說明，已停用（2026-12-14，《04》五、《03》§4.4）
+  選擇沖煮手法會依粉重帶入分段: '（已停用；粉重還沒填時才寫「填入粉重後帶入分段」）',
+  參考框架: '（已停用：不在介面上註明內建手法只是參考，《03》§4.4）',
   // 器材選擇器的確認按鈕（2026-11-23，《04》九）
   選好了: '確定',
   首頁: '總覽',
@@ -88,6 +96,8 @@ const banned = {
   收回: '停止分享（第一版不做）',
   解除分享: '停止分享（第一版不做）',
   刪除連結: '停止分享（第一版不做）',
+  // 碼錶倒數中的大按鈕（2026-12-15，《04》十二）：倒數中止沒有丟掉任何東西，不叫「取消」
+  取消倒數: '停止倒數',
   公開頁: '（分享頁只在規格裡用）',
   預覽頁: '（分享頁只在規格裡用）',
   顯示心得筆記: '分享心得筆記',
@@ -239,6 +249,17 @@ export default function run() {
   r.check(/'total_time', '沖煮時間'/.test(read('utils/brewDiff.ts')), '差異區的 total_time 也叫「沖煮時間」')
   // 2026-11-25：紀錄詳情與分享頁的列在 BrewReadonlySections
   r.check(/label: '沖煮時間'/.test(read('components/BrewReadonlySections.vue')), '紀錄詳情頁的 total_time 也叫「沖煮時間」')
+
+  r.section('碼錶的兩個總時間（2026-12-14，《04》一）')
+  // 「總時間」（計時中，開始到現在）與「總沖煮時間」（沖煮完成的摘要）只在碼錶裡用；
+  // 其他地方 total_time 照舊叫「沖煮時間」，這兩個詞在別處出現就失敗
+  const TOTAL_WORDS = /總沖煮時間|總時間/
+  const STOPWATCH_FILES = ['components/BrewStopwatch.vue', 'components/HeaderPill.vue']
+  const totalOutside = texts => texts.filter(([path, text]) => TOTAL_WORDS.test(text) && !STOPWATCH_FILES.includes(path)).map(([path]) => path)
+  const outside = totalOutside(texts)
+  r.check(outside.length === 0, `「總時間」「總沖煮時間」只出現在碼錶（${STOPWATCH_FILES.join('、')}）${outside.length ? `；其他地方用「沖煮時間」：${outside.join('、')}` : ''}`)
+  r.check(/總沖煮時間/.test(stripComments(read('components/BrewStopwatch.vue'))) && /總時間/.test(stripComments(read('components/HeaderPill.vue'))), '碼錶確實用了這兩個詞（檢查沒有落空）')
+  r.check(totalOutside([['components/BrewReadonlySections.vue', "label: '總沖煮時間'"]]).length === 1, '反例：紀錄詳情寫「總沖煮時間」會被抓到')
 
   r.section('差異區的分段標籤')
   const diff = read('utils/brewDiff.ts')

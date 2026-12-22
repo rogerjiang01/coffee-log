@@ -26,8 +26,10 @@ export default function run() {
 
   r.section('器材：名稱來自型錄、改不了，維持標籤')
   r.check(/<SampleBadge\s+v-if="row\.is_sample"/.test(read('pages/equipment/index.vue')), '器材卡片有「範例」標籤')
-  r.check(/:disabled="!!values\.catalog_id"/.test(read('components/EquipmentForm.vue')),
-    '前提：選了型錄之後自訂名稱不能編輯（這條變了，器材的標籤要重新決定）')
+  // 2026-12-20：「自訂名稱」那一列拿掉了，型錄沒有的型號從型號選擇頁的搜尋框輸入；選了型錄時名稱就是型錄的，沒有地方改
+  r.check(!/id="equipment-name"/.test(read('components/EquipmentForm.vue'))
+    && /const custom = computed\(\(\) => \(props\.catalogId \? '' : props\.customName\.trim\(\)\)\)/.test(read('components/CatalogSelect.vue')),
+    '前提：選了型錄之後名稱就是型錄的，沒有可以改的名稱欄位（這條變了，器材的標籤要重新決定）')
 
   r.section('沿用既有標籤樣式，不新增顏色')
   const badge = read('components/SampleBadge.vue')

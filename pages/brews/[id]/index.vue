@@ -29,6 +29,7 @@ interface BrewDetail {
   server_id: string | null
   dose: number | null
   water_temp: number | null
+  water_type: string | null
   grind_setting: number | null
   total_time: number | null
   brewed_at: string
@@ -90,7 +91,7 @@ async function fetchBrew() {
     .from('brews')
     .select(`
       id, bean_id, copied_from_brew_id, brew_method_id, grinder_id, dripper_id, kettle_id, filter_id, server_id,
-      dose, water_temp, grind_setting, total_time, brewed_at,
+      dose, water_temp, water_type, grind_setting, total_time, brewed_at,
       rating, is_favorite, tasting_notes, intensity,
       beans ( id, name, roaster, roast_date, photo_path ),
       brew_methods ( name ),
@@ -200,12 +201,25 @@ async function destroy() {
 </script>
 
 <template>
-  <!-- --detail-side-col：右側一欄的寬（豆袋照片 64、size-16 ＋ 和左欄的間距 16、gap-4）。標題列的豆名停在它的左緣 -->
-  <main class="mx-auto px-5 pt-10" :style="{ maxWidth: 'var(--content-max)', '--detail-side-col': 'calc(4rem + 1rem)' }">
+  <main class="mx-auto px-5 pt-10" :style="{ maxWidth: 'var(--content-max)' }">
     <!-- ‹ 在所有狀態判斷之外：讀取中、讀取失敗、找不到都要看得到。
          歷史式：回到使用者實際來的地方（紀錄分頁、豆子的比較表、分享頁的「前往紀錄」），
          沒有上一頁（外部連結直接打開）才回紀錄分頁（《03》§3、BREW_BACK_FALLBACK） -->
-    <PageHeader :back="BREW_BACK_FALLBACK" />
+    <PageHeader :back="BREW_BACK_FALLBACK">
+      <!-- 右上角是分享（2026-12-16，《03》§3、§4.13.1；原本在豆名旁邊）：和 ‹ 同一排、同樣固定浮在上方、同樣是 44px 的圓。
+           紀錄讀到之後才有 -->
+      <template #end>
+        <BrewShare
+          v-if="brew"
+          :brew-id="brew.id"
+          :bean-name="brew.beans?.name ?? '沒有指定豆子'"
+          :roaster="roaster"
+          :brewed-at="brew.brewed_at"
+          :has-notes="!!brew.tasting_notes?.trim()"
+          :photo-path="brew.beans?.photo_path ?? null"
+        />
+      </template>
+    </PageHeader>
 
     <p v-if="loadError" role="alert" class="mt-4 text-sm" :style="{ color: 'var(--danger)' }">{{ loadError }}</p>
     <!-- 整頁都讀不到時才給重試；已經有內容（例如只有分段讀不到）時，紅字就夠了 -->
@@ -232,41 +246,25 @@ async function destroy() {
     </template>
 
     <template v-else-if="brew">
-      <!-- 最右端是分享（《03》§4.13.1）：它自己垂直置中，不跟著豆名對齊基線。
-           範例紀錄的標示寫在豆名裡（「範例-…」，《01》§13.2），不另外放標籤。
-           **豆名的右緣固定停在照片那一欄的左緣**（2026-11-29）：從內容右緣往左 --detail-side-col（照片 64 ＋ 和左欄的間距 16 ＝ 80），
-           不論有沒有照片。分享鈕（44）靠右、在這一欄裡；原本豆名一路排到分享鈕旁邊，只隔 8px -->
+      <!-- 範例紀錄的標示寫在豆名裡（「範例-…」，《01》§13.2），不另外放標籤。
+           **店名與豆名用整個內容寬**（2026-12-16：分享移到右上角，拿掉原本為分享鈕留的右側一欄 --detail-side-col，2026-11-29 起是 80px） -->
       <!-- 咖啡店名在豆名上一行（《03》§4.5.3 寫法 A，和豆子詳情、結算頁的主圖標題一樣）：Heading S、--text-muted。
-           不是連結，豆名的連結維持原樣。右緣和豆名停在同一條線。沒有店名時不留空行。
+           不是連結，豆名的連結維持原樣。沒有店名時不留空行。
            放在 h1 外面、DOM 順序在前：螢幕閱讀器先唸店名再唸豆名，和豆子詳情相同 -->
-      <p
-        v-if="roaster" class="mt-4 text-heading-s font-medium break-words text-muted"
-        :style="{ maxWidth: 'calc(100% - var(--detail-side-col))' }"
-      >{{ roaster }}</p>
-      <div class="flex items-baseline gap-2" :class="roaster ? 'mt-1.5' : 'mt-4'">
-        <h1 class="min-w-0 text-display-m font-medium" :style="{ maxWidth: 'calc(100% - var(--detail-side-col))' }">
-          <!-- 豆名通往豆子詳情（《02》§7.2）。連結樣式照《03》：--accent、底線。
-               行內元素的上下內距不影響行高，只把可點範圍加到 44px -->
-          <NuxtLink
-            v-if="brew.beans"
-            :to="`/beans/${brew.beans.id}`"
-            class="py-1.5 underline underline-offset-4"
-            :style="{ color: 'var(--accent)' }"
-          >{{ brew.beans.name }}</NuxtLink>
-          <template v-else>沒有指定豆子</template>
-        </h1>
-        <BrewShare
-          :brew-id="brew.id"
-          :bean-name="brew.beans?.name ?? '沒有指定豆子'"
-          :roaster="roaster"
-          :brewed-at="brew.brewed_at"
-          :has-notes="!!brew.tasting_notes?.trim()"
-          :photo-path="brew.beans?.photo_path ?? null"
-        />
-      </div>
+      <p v-if="roaster" class="mt-4 text-heading-s font-medium break-words text-muted">{{ roaster }}</p>
+      <h1 class="min-w-0 text-display-m font-medium" :class="roaster ? 'mt-1.5' : 'mt-4'">
+        <!-- 豆名通往豆子詳情（《02》§7.2）。連結樣式照《03》：--accent、底線。
+             行內元素的上下內距不影響行高，只把可點範圍加到 44px -->
+        <NuxtLink
+          v-if="brew.beans"
+          :to="`/beans/${brew.beans.id}`"
+          class="py-1.5 underline underline-offset-4"
+          :style="{ color: 'var(--accent)' }"
+        >{{ brew.beans.name }}</NuxtLink>
+        <template v-else>沒有指定豆子</template>
+      </h1>
       <!-- 日期與星等在左、豆袋照片在右，垂直置中，與分享頁同一個版面（《03》§4.14）。
            標題列不動、維持全寬；沒有照片時只剩左邊一欄 -->
-      <!-- 間距 gap-4（16）與照片的 64 加起來就是 --detail-side-col（80），標題列的豆名停在同一條線 -->
       <div class="mt-1 flex items-center gap-4">
         <div class="min-w-0 flex-1">
           <!-- 日期時間一行、養豆天數一行（2026-11-25，《03》§4.22）：不擠成一行中間點分隔（§1）。
@@ -308,6 +306,7 @@ async function destroy() {
           :server="equipmentName(brew.server)"
           :dose="brew.dose"
           :water-temp="brew.water_temp"
+          :water-type="brew.water_type"
           :total-time="brew.total_time"
           :method-name="brew.brew_methods?.name ?? null"
           :steps="displaySteps"

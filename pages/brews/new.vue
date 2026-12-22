@@ -38,6 +38,19 @@ const draftKey = newBrewDraftKey(entry)
 // 複製回來源紀錄、指定豆子回那支豆子、都沒有回總覽
 const leaveTo = newBrewLeaveTarget(entry)
 
+// 碼錶（2026-12-14，《02》§5「碼錶」）：只有新增（含再沖一次）有，編輯頁沒有。狀態跟著這一張表單的暫存走
+const stopwatch = useBrewStopwatch(draftKey)
+const timerPhase = computed(() => {
+  const reading = stopwatch.reading.value
+  if (!reading) return ''
+  // 結束之後收起（重新整理、返回手勢）：最後一段在停水中結束是滴漏，在注水中結束是注水
+  if (stopwatch.state.value?.endedAt != null) {
+    const last = reading.laps.at(-1)!
+    return last.hold === null ? `注水 ${secondsToClock(last.pour)}` : `滴漏 ${secondsToClock(last.hold)}`
+  }
+  return `${reading.phase === 'pour' ? '注水' : '停水'} ${secondsToClock(reading.phaseSeconds)}`
+})
+
 onMounted(async () => {
   try {
     sweepExpiredDrafts(localStorage)
@@ -62,7 +75,7 @@ onMounted(async () => {
     const [brewResult, stepResult] = await Promise.all([
       supabase
         .from('brews')
-        .select('bean_id, brew_method_id, dose, water_temp, grinder_id, grind_setting, dripper_id, kettle_id, filter_id, server_id, total_time')
+        .select('bean_id, brew_method_id, dose, water_temp, water_type, grinder_id, grind_setting, dripper_id, kettle_id, filter_id, server_id, total_time')
         .eq('id', copyId)
         .maybeSingle(),
       supabase
@@ -82,6 +95,7 @@ onMounted(async () => {
         brew_method_id: (source.brew_method_id as string | null) ?? null,
         dose: (source.dose as number | null) ?? null,
         water_temp: (source.water_temp as number | null) ?? null,
+        water_type: (source.water_type as string | null) ?? '',
         grinder_id: (source.grinder_id as string | null) ?? null,
         grind_setting: (source.grind_setting as number | null) ?? null,
         dripper_id: (source.dripper_id as string | null) ?? null,
@@ -94,7 +108,8 @@ onMounted(async () => {
       copiedFrom.value = copyId
 
       const rows = (stepResult.data ?? []) as unknown as StepRow[]
-      // 完整分段，含備註與攪拌標記
+      // 完整分段，含備註與攪拌標記。注水秒數不帶（上面沒有選 pour_seconds，toStepInputs 給 null）：
+      // 那是上一杯碼錶量的，這一杯還沒沖；stopwatch_used 也從 false 開始（2026-12-14）
       if (rows.length) {
         initialSteps.value = toStepInputs(rows)
       }
@@ -140,6 +155,7 @@ async function onSubmit(payload: {
     brew_method_id: values.brew_method_id,
     dose: values.dose,
     water_temp: values.water_temp,
+    water_type: waterTypeForSave(values.water_type),
     grinder_id: values.grinder_id,
     grind_setting: values.grind_setting,
     dripper_id: values.dripper_id,
@@ -147,6 +163,8 @@ async function onSubmit(payload: {
     filter_id: values.filter_id,
     server_id: values.server_id,
     total_time: values.total_time,
+    // 碼錶的「填入紀錄」按過才是 true（《01》§3.5）
+    stopwatch_used: values.stopwatch_used,
     rating: values.rating,
     is_favorite: values.is_favorite,
     tasting_notes: values.tasting_notes.trim() || null,
@@ -212,7 +230,7 @@ async function onSubmit(payload: {
     duration: { total: formDurationSeconds, params: paramsDurationSeconds, tasting: tastingDurationSeconds },
   })
 
-  // 存成功了，這份暫存沒有用了
+  // 存成功了，這份暫存沒有用了（碼錶的狀態一起清，BrewForm 的 clearDraft）
   form.value?.clearDraft()
   cache.invalidateAfter({ kind: 'brew' })
   // 結算頁（《02》§5「結算頁」）：取代表單那一筆，返回時不會回到表單。
@@ -226,7 +244,24 @@ async function onSubmit(payload: {
   <main class="mx-auto pt-10 pb-16" :style="{ maxWidth: 'var(--content-max)', paddingInline: 'var(--form-gutter)' }">
     <!-- ‹ 是「離開」不是「取消」：暫存留著，回來還在（《04》）。
          會丟掉內容的動作才叫取消，這一頁沒有 -->
-    <PageHeader :title="copiedFrom ? '再沖一次' : '新增紀錄'" :back="leaveTo" back-label="離開" />
+    <PageHeader :title="copiedFrom ? '再沖一次' : '新增紀錄'" :back="leaveTo" back-label="離開">
+      <!-- 頁首右側是這一頁的主要動作（《03》§3）：碼錶的膠囊。還沒開始是「開始沖煮」；開始之後是計時膠囊，點了展開碼錶。
+           一進新增紀錄（含再沖一次）就在，固定浮在頁首原本的位置、捲動表單時一直看得到——和 ‹ 一樣由 PageHeader 固定（2026-12-16，
+           原本是這一頁自己的 .stopwatch-pill--fixed）；標題跟著頁面捲（《03》§3「頁首」）。
+           表單還在讀取時不放：按下去要能填回表單 -->
+      <template #end>
+        <template v-if="ready">
+          <HeaderPill v-if="!stopwatch.state.value" icon="play" @click="stopwatch.start()">開始沖煮</HeaderPill>
+          <HeaderPill
+            v-else
+            variant="timer"
+            :time="secondsToClock(stopwatch.reading.value?.total ?? 0)"
+            :phase="timerPhase"
+            @click="stopwatch.expand()"
+          />
+        </template>
+      </template>
+    </PageHeader>
 
     <!-- 骨架：表單的分組卡片先佔位，等資料回來換成真的表單。
          §6 不做進場動畫，所以是靜態色塊。 -->
@@ -247,6 +282,7 @@ async function onSubmit(payload: {
       <BrewForm
         ref="form"
         :draft-key="draftKey"
+        :stopwatch="stopwatch"
         :initial="initial"
         :initial-steps="initialSteps"
         :default-equipment="!copiedFrom"

@@ -28,26 +28,34 @@ const ICONS = [
   // 頂部導覽與主要動作：2px
   // 2026-11-27：‹ 加大（線條拉長），三處同一個圖示
   ['‹ 返回／離開', 'components/BackButton.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
-  ['器材選擇器的 ‹', 'components/EquipmentPicker.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
+  ['選擇頁第二層的 ‹', 'components/SelectSheet.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
+  // 2026-12-20：選擇頁的關閉 ✕（Lucide x），大小與筆畫照 ‹
+  ['選擇頁的 ✕', 'components/SelectSheet.vue', 'M18 6 6 18', 2, 1],
   ['分段子頁的 ‹', 'components/PourStepsSheet.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
-  ['器材選擇器的 ＋', 'components/EquipmentPicker.vue', 'M5 12h14', 2, 1],
+  ['選擇頁動作卡片的 ＋（新增豆子、新增「…」，20px）', 'components/SelectSheetAction.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（總覽）', 'pages/index.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（紀錄）', 'pages/brews/index.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（豆子）', 'pages/beans/index.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（器材）', 'pages/equipment/index.vue', 'M5 12h14', 2, 1],
   ['分享', 'components/ShareIcon.vue', 'm16 6-4-4-4 4', 2, 1],
   // 2026-11-29：列表的列（TwoLineRow：器材、豆子列表）右側的 › 從 16 改成 20、實際 2px；卡片標題列的 › 維持 16、1.5px
-  ['› 列表的列（TwoLineRow，20px）', 'components/TwoLineRow.vue', 'm9 18 6-6-6-6', 2, 1],
+  // 2026-12-20：抽成 ChevronRightIcon，選擇欄位沒選值時提示字右邊的 › 也是它（SheetPill）
+  ['› 列表的列與選擇欄位沒選值時（ChevronRightIcon，20px）', 'components/ChevronRightIcon.vue', 'm9 18 6-6-6-6', 2, 1],
   // 數量加減與完成（2026-10-06 加進《03》§3 的圖示表）
   ['數量加減的 − 與 ＋', 'components/GoalStepper.vue', 'M5 12h14', 2, 2],
   // 2026-11-17：結算頁與分段子頁共用 DoneButton
   ['完成（結算頁與分段子頁的勾勾）', 'components/DoneButton.vue', 'M20 6 9 17l-5-5', 2, 1],
   // 2026-12-10：拍豆袋辨識按鈕的 sparkles-2（Tabler Icons，《03》§3「圖示的來源」）。24px、主要動作那一級
   ['拍豆袋辨識的 sparkles-2', 'components/SparklesIcon.vue', 'M14 6a9.3 9.3 0 0 0 1.516', 2, 1],
+  // 2026-12-14：碼錶的「收起」（Lucide chevron-down，24px），頁首的圓鈕。2026-12-15 起計時中與沖煮完成各一顆（同一個位置）
+  ['碼錶的收起 ⌄', 'components/BrewStopwatch.vue', 'm6 9 6 6 6-6', 2, 2],
+  // 2026-12-21：收合區（濾紙與分享壺）的 ⌄ 從 16px、1.5px 改成 20px、2px：標題列是表單的一列，和選擇欄位的 › 同一級
+  ['⌄ 收合區（20px）', 'components/CollapsibleSection.vue', 'm6 9 6 6 6-6', 2, 1],
   // 內容區的小圖示：1.5px
+  // 2026-12-14：碼錶的「復原上一動作」（Lucide undo-2，20px，stroke-width 1.8）
+  ['碼錶的復原（undo-2）', 'components/BrewStopwatch.vue', 'M9 14 4 9l5-5', 1.5, 1],
   // 2026-11-13：分段的移除從 × 改成垃圾桶（Lucide trash-2，《03》§3）
   ['分段的垃圾桶', 'components/PourStepsSheet.vue', 'M3 6h18', 1.5, 1],
-  ['⌄ 收合區', 'components/CollapsibleSection.vue', 'm6 9 6 6 6-6', 1.5, 1],
   // 2026-11-13：下拉與器材欄位改成膠囊，沒有 ⌄ 與 › 了（照 Figma 的 Sheet Row）；收合區的 ⌄ 還在
   ['› 卡片標題列', 'components/AppCard.vue', 'm9 18 6-6-6-6', 1.5, 1],
   ['暫存中（Lucide refresh-cw）', 'components/DraftStatus.vue', 'M21 3v5h-5', 1.5, 1],
@@ -97,8 +105,10 @@ export default function run() {
 
   r.section('尺寸')
   const size = svg => Number(svg.match(/\swidth="([\d.]+)"/)[1])
-  r.check(['components/BackButton.vue', 'components/EquipmentPicker.vue', 'components/PourStepsSheet.vue'].every(f => svgsWith(read(f), 'M15.5 4 7.5 12l8 8').every(s => size(s) === 22)), '‹ 22×22（三處）')
-  r.check(['components/BackButton.vue', 'components/EquipmentPicker.vue', 'components/PourStepsSheet.vue'].every(f => !read(f).includes('m15 18-6-6 6-6')), '舊的 ‹（m15 18-6-6 6-6）全部換掉了')
+  r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue'].every(f => svgsWith(read(f), 'M15.5 4 7.5 12l8 8').every(s => size(s) === 22)), '‹ 22×22（三處）')
+  r.check(svgsWith(read('components/SelectSheet.vue'), 'M18 6 6 18').every(s => size(s) === 22), '✕ 22×22（和 ‹ 一樣）')
+  r.check(svgsWith(read('components/CollapsibleSection.vue'), 'm6 9 6 6 6-6').every(s => size(s) === 20), '收合區的 ⌄ 20×20（和選擇欄位的 › 一樣）')
+  r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue'].every(f => !read(f).includes('m15 18-6-6 6-6')), '舊的 ‹（m15 18-6-6 6-6）全部換掉了')
   // 齒輪在 2026-11-27 換成人頭佔位（填色，不是線條；檢查在 navigation-wiring）
   r.check(!svgsWith(read('pages/index.vue'), 'r="3"').length, '總覽沒有齒輪了')
   r.check(svgsWith(read('components/DraftStatus.vue'), 'viewBox').every(s => size(s) === 16),
@@ -108,16 +118,17 @@ export default function run() {
   // viewBox 與 stroke-width 要一起改。只改其中一個，線寬會默默差 1.5 倍而且畫面上看不出來
   const LUCIDE = [
     ['components/BackButton.vue', 'M15.5 4 7.5 12l8 8'],
-    ['components/EquipmentPicker.vue', 'M15.5 4 7.5 12l8 8'],
+    ['components/SelectSheet.vue', 'M15.5 4 7.5 12l8 8'],
+    ['components/SelectSheet.vue', 'M18 6 6 18'],
     ['components/PourStepsSheet.vue', 'M15.5 4 7.5 12l8 8'],
-    ['components/EquipmentPicker.vue', 'M5 12h14'],
+    ['components/SelectSheetAction.vue', 'M5 12h14'],
     ['pages/index.vue', 'M5 12h14'],
     ['pages/brews/index.vue', 'M5 12h14'],
     ['pages/beans/index.vue', 'M5 12h14'],
     ['pages/equipment/index.vue', 'M5 12h14'],
     ['components/PourStepsSheet.vue', 'M3 6h18'],
     ['components/AppCard.vue', 'm9 18 6-6-6-6'],
-    ['components/TwoLineRow.vue', 'm9 18 6-6-6-6'],
+    ['components/ChevronRightIcon.vue', 'm9 18 6-6-6-6'],
     ['components/ShareIcon.vue', 'm16 6-4-4-4 4'],
     ['components/BrewCard.vue', HEART],
     ['components/BeanCompareTable.vue', HEART],
@@ -128,6 +139,11 @@ export default function run() {
     ['components/BrewShare.vue', 'M20 6 9 17l-5-5'],
     ['components/SharedBrewView.vue', HEART],
     ['components/CollapsibleSection.vue', 'm6 9 6 6 6-6'],
+    ['components/BrewStopwatch.vue', 'm6 9 6 6 6-6'],
+    ['components/BrewStopwatch.vue', 'M9 14 4 9l5-5'],
+    // 實心的 play、pause（填色加同色 2 的線條，和 PourStepList 的水滴同一種做法，不套線寬兩級）
+    ['components/HeaderPill.vue', 'M5 5a2 2 0 0 1 3.008-1.728'],
+    ['components/BrewStopwatch.vue', 'x="14" y="3" width="5" height="18"'],
   ]
   for (const [file, marker] of LUCIDE) {
     const svgs = svgsWith(read(file), marker)
@@ -231,6 +247,11 @@ export default function run() {
   })
   r.check(offenders.length === 0, `有輸入欄位或浮層的檔案、結算頁、目標設定頁、登入、註冊都沒有小於 14px 的樣式${offenders.length ? `（違反：${offenders.join('、')}）` : ''}`)
   for (const path of KEEP_14) r.check(all.includes(path), `${path} 存在（明列的畫面沒有被改名）`)
+  // 碼錶畫面（全螢幕浮層）：2026-12-14 的例外「滴完再按結束沖煮」（13px）在 2026-12-15 整行拿掉，
+  // 碼錶回到浮層的 14px，和其他檔案同一條（上面的 offenders）。CSS 變數寫法另外擋：上面只看 class
+  const stopwatch = read('components/BrewStopwatch.vue')
+  const smallVars = stopwatch.match(/var\(--text-(body-s|label-l|label-m)\)/g) ?? []
+  r.check(smallVars.length === 0, `碼錶：沒有小於 14px 的字（找到 ${smallVars.length} 處）`)
 
   return r.finish()
 }

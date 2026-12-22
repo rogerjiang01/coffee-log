@@ -11,8 +11,8 @@
 // 寫入由 utils/brewSteps.ts 的 toStepRows 負責，這個元件只管介面。
 //
 // 由上到下：
-//   標題列      ‹ 返回、「分段注水」、右上角「完成」
-//   沖煮手法    下拉。選了會依粉重帶入分段（由表單處理）
+//   標題列      ‹ 返回、「分段注水」、右上角「完成」。標題跟著內容捲，‹ 與「完成」固定浮在原位（2026-12-16）
+//   沖煮手法    下拉。選了會依粉重帶入分段（由表單處理）；粉重還沒填時卡片下方說明「填入粉重後帶入分段」
 //   記錄停水時長  開關，自己一張卡片（膠囊形）。切換的回饋與錯誤在卡片下方
 //   每一段      卡片上方一列：段名、增量水量、垃圾桶（悶蒸不能刪）；卡片裡是累積水量、停水時長、備註
 //   新增一段    下面的小字是總水量與粉水比
@@ -37,6 +37,8 @@ const props = defineProps<{
   dose: number | null
   methodId: string | null
   methods: { id: string, name: string }[]
+  /** 選了有模板的手法、粉重還沒填：手法卡片下方說明「填入粉重後帶入分段」（BrewForm 的 awaitingDose） */
+  awaitingDose?: boolean
   /** 手法帶入時的提示（邊界保護），不擋儲存 */
   methodNotice?: string
   /** 顯示停水時長欄位。來自使用者偏好 profiles.record_step_times */
@@ -99,11 +101,16 @@ function removeStep(index: number) {
     @cancel.prevent="emit('close')"
   >
     <div class="flex flex-col" :style="{ background: 'var(--bg)' }">
+      <!-- 標題列與內容在同一個捲動區：標題跟著捲走，‹ 與「完成」固定浮在原位（2026-12-16，《03》§3「頁首」；HeaderFloat）。
+           離開頂端之後上緣有漸層（HeaderFade） -->
+      <div class="min-h-0 flex-1 overflow-y-auto">
       <header
-        class="flex shrink-0 items-center gap-3 border-b px-5 py-2"
+        class="page-header page-header--overlay flex items-center gap-3 border-b px-5 py-2"
         :style="{ borderColor: 'var(--border)' }"
       >
+        <HeaderFade />
         <!-- ‹ 是頁首的圓形圖示按鈕（2026-11-27，main.css 的 .header-icon-button），外緣對齊左右 20 的內距 -->
+        <HeaderFloat side="start">
         <button
           type="button"
           class="header-icon-button"
@@ -117,14 +124,16 @@ function removeStep(index: number) {
             <path d="M15.5 4 7.5 12l8 8" />
           </svg>
         </button>
+        </HeaderFloat>
 
         <h2 class="flex-1 truncate text-heading-m font-medium">分段注水</h2>
 
         <!-- 完成：和 ‹ 一樣只關掉子頁，不寫資料庫（見檔頭） -->
-        <DoneButton @click="emit('close')" />
+        <HeaderFloat side="end">
+          <DoneButton @click="emit('close')" />
+        </HeaderFloat>
       </header>
 
-      <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto flex flex-col pt-6 pb-16" :style="{ maxWidth: 'var(--content-max)', gap: 'var(--gap-section)', paddingInline: 'var(--form-gutter)' }">
           <!-- 沖煮手法與記錄停水時長是同一組（這一杯怎麼記），卡片之間 --gap-group -->
           <div class="flex flex-col" :style="{ gap: 'var(--gap-group)' }">
@@ -142,12 +151,10 @@ function removeStep(index: number) {
                 </select>
               </SelectField>
             </FormRow>
-            <template v-if="methods.length">
-              <FormNote>選擇沖煮手法會依粉重帶入分段</FormNote>
-              <!-- 內建手法的分段模板數值尚未經實機核實（見 CLAUDE.md 階段備註）。
-                   在核實之前先講清楚它是參考值，避免使用者當成標準答案照做。 -->
-              <FormNote>內建沖煮手法為參考框架，實際水量請依自己的器材與豆子調整</FormNote>
-            </template>
+            <!-- 選了有模板的手法、粉重還沒填：和主表單分段卡片同一個條件、同一句（BrewForm 的 awaitingDose）。
+                 原本這裡有兩行常駐說明（「選擇沖煮手法會依粉重帶入分段」「內建沖煮手法為參考框架…」），
+                 2026-12-14 拿掉，理由見《03》§4.4 -->
+            <FormNote v-if="awaitingDose">填入粉重後帶入分段</FormNote>
             <!-- 不擋儲存，所以是 --notice 不是 --danger（《03》§4.1） -->
             <FormNote v-if="methodNotice" tone="notice">{{ methodNotice }}</FormNote>
           </FormCard>

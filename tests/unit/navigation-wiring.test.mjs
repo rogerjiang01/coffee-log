@@ -3,7 +3,7 @@
 // 三種畫面各有自己的導覽規則。這些規則原本散在各頁，也沒有寫進規格——
 // 分頁列出現在哪裡只存在於元件註解，頂部角落放了四種性質不同的東西。
 // 這裡守住：每一頁宣告自己是哪一種、分頁列只由 app.vue 決定、
-// 頂部角落只放 ‹（總覽多一個人頭佔位）、會丟東西的才叫「取消」、浮層佔 history。
+// 頂部角落左側只放 ‹、右側最多一個主要動作（2026-12-16）、會丟東西的才叫「取消」、浮層佔 history。
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { createReport } from '../helpers/report.mjs'
@@ -102,24 +102,75 @@ export default function run() {
   const backTemplate = stripComments(templateOf(read('components/BackButton.vue')))
   r.check(/class="header-icon-button"/.test(backTemplate) && /:class="\{ 'header-icon-button--on-media': floating \}"/.test(backTemplate) && !/-ml-3/.test(backTemplate),
     'BackButton：所有頁面的 ‹ 都是圓，外緣對齊頁面內距（沒有負邊距）；浮在主圖上才加模糊')
-  for (const path of ['components/EquipmentPicker.vue', 'components/PourStepsSheet.vue']) {
+  // 2026-12-20：器材選擇器換成選擇頁（SelectSheet）。標題列照 Figma 沒有下框線；左上是 ✕（第二層是 ‹），同一種圓
+  {
+    const t = stripComments(templateOf(read('components/SelectSheet.vue')))
+    r.check((t.match(/<header class="page-header page-header--overlay flex items-center gap-3 px-5 py-2">/g) || []).length === 2
+      && /<button type="button" class="header-icon-button" aria-label="關閉"/.test(t) && /<button type="button" class="header-icon-button" aria-label="回到清單"/.test(t),
+      'components/SelectSheet.vue：✕ 與 ‹ 是同一個圓，標題列左右 20 的內距')
+  }
+  for (const path of ['components/PourStepsSheet.vue']) {
     const t = stripComments(templateOf(read(path)))
-    r.check(/<header\s+class="flex shrink-0 items-center gap-3 border-b px-5 py-2"/.test(t)
+    r.check(/<header\s+class="page-header page-header--overlay flex items-center gap-3 border-b px-5 py-2"/.test(t)
       && /<button\s+type="button"\s+class="header-icon-button"\s+:?aria-label="[^"]*返回/.test(t),
       `${path}：‹ 是同一個圓，標題列左右 20 的內距`)
   }
   const shareTemplate = stripComments(templateOf(read('components/BrewShare.vue'))).split('<dialog')[0]
   r.check((shareTemplate.match(/<button/g) || []).length === 1 && /class="header-icon-button"/.test(shareTemplate)
-    && /:class="floating \? 'header-icon-button--on-media' : '-my-0\.5 ml-auto self-center'"/.test(shareTemplate) && !/-mr-3/.test(shareTemplate),
+    && /:class="\{ 'header-icon-button--on-media': floating \}"/.test(shareTemplate) && !/-mr-3|ml-auto/.test(shareTemplate),
     '分享：紀錄詳情與結算頁同一個圓，結算頁加模糊；外緣對齊頁面內距')
-  r.check(/<header class="flex items-center gap-3"/.test(read('components/PageHeader.vue')), 'PageHeader：‹ 和標題之間 12px')
-  r.check(/boxShadow: floating \? 'var\(--header-button-shadow\)' : undefined/.test(read('components/DoneButton.vue')) && /background: 'var\(--accent\)'/.test(read('components/DoneButton.vue')),
-    '完成鈕不在這一套裡：維持 --accent 實心（浮動時陰影和分享一樣是 --header-button-shadow）')
-  // 2026-11-27 第二版：器材選擇器標題列的 ＋ 也是圓鈕，不再用負邊距
-  const pickerTemplate = read('components/EquipmentPicker.vue')
-  r.check(/<button\s+v-if="mode === 'list'"\s+type="button"\s+class="header-icon-button"\s+:aria-label="`新增\$\{equipmentLabels\[type\]\}`"/.test(pickerTemplate) && !/-mr-3/.test(pickerTemplate),
-    '器材選擇器的 ＋：.header-icon-button，沒有負邊距')
+  r.check(/<header class="page-header flex items-center gap-3"/.test(read('components/PageHeader.vue')), 'PageHeader：‹ 和標題之間 12px')
 
+  // 2026-12-16（《03》§3「頁首」）：‹ 與右側的動作固定浮在上方、標題跟著頁面捲；有浮動按鈕的頁面頂端有上緣漸層
+  r.section('頁首的按鈕固定浮在上方，標題跟著捲（2026-12-16）')
+  const pageHeader = stripComments(templateOf(read('components/PageHeader.vue')))
+  r.check(/<HeaderFade v-if="back \|\| slots\.end" \/>/.test(pageHeader)
+    && /<HeaderFloat v-if="back" side="start">\s*<BackButton/.test(pageHeader)
+    && /<HeaderFloat v-if="slots\.end" side="end">\s*<slot name="end" \/>\s*<\/HeaderFloat>/.test(pageHeader)
+    && /<h1 v-if="title"/.test(pageHeader) && !/<HeaderFloat[^>]*>\s*<h1/.test(pageHeader),
+    'PageHeader：‹ 與右側包在 HeaderFloat 裡（固定），標題不在裡面（跟著捲）；有按鈕才放漸層')
+  const floatSrc = read('components/HeaderFloat.vue')
+  r.check(/class="header-float"/.test(floatSrc) && /class="header-float__layer"/.test(floatSrc)
+    && /\.header-float \{\s*flex-shrink: 0;\s*width: var\(--touch-min\);\s*height: var\(--touch-min\);\s*\}\s*\.header-float--end \{\s*display: contents;\s*\}/.test(mainCss),
+    'HeaderFloat：‹ 在排版裡留 44px 的空位（標題不往左跑），右側不留；按鈕畫在固定的層上')
+  r.check(/\.header-float__layer \{[^}]*position: fixed;[^}]*z-index: 20;[^}]*top: calc\(env\(safe-area-inset-top\) \+ var\(--header-top\)\);/.test(mainCss)
+    && /\.page-header \{\s*--header-top: 40px;\s*--header-left: var\(--fixed-left\);\s*--header-right: var\(--fixed-right\);/.test(mainCss)
+    && /\.page-header--overlay \{\s*--header-top: 8px;/.test(mainCss),
+    '固定的位置：一般頁面安全區 + 40px、左右對齊內容欄；全螢幕浮層安全區 + 8px')
+  r.check(/\.header-fade \{[^}]*position: fixed;[^}]*z-index: 10;[^}]*height: calc\(env\(safe-area-inset-top\) \+ var\(--header-top\) \+ var\(--touch-min\) \+ 28px\);[^}]*background-image: linear-gradient\(to bottom, var\(--bg\) calc\(env\(safe-area-inset-top\) \+ var\(--header-top\) - 2px\), transparent\);[^}]*pointer-events: none;[^}]*opacity: 0;/.test(mainCss)
+    && !/\.header-fade \{[^}]*background(-color)?: var/.test(mainCss),
+    '上緣漸層：在內容之上、按鈕之下，不擋點擊；安全區 + 38px 實色、整層安全區 + 112px；只有背景圖、沒有底色（iOS 26 的狀態列取色）')
+  r.check(/shown\.value = scrollTop\(\) > 0/.test(read('components/HeaderFade.vue')), '上緣漸層只在離開頂端之後出現（捲到頂端的版面不變）')
+  // 位置假設頁首在 main 的最上面、main 是 pt-10／py-10（安全區 + 40px）：位置對不上的話按鈕會在捲到頂端時偏離原本的位置
+  for (const path of pageFiles()) {
+    const src = read(path)
+    if (!/<PageHeader[^>]*(:?back=)/.test(src) && !/<PageHeader[\s\S]*?<template #end>/.test(src)) continue
+    r.check(/<main class="mx-auto (px-5 pt-10|pt-10 pb-16|py-10)"/.test(src), `${path}：有浮動按鈕的頁首在 main 最上面，main 是 pt-10／py-10`)
+  }
+  // 頁面不自己寫 position: fixed 的頁首按鈕（原本新增紀錄有 .stopwatch-pill--fixed）
+  for (const path of pageFiles()) {
+    r.check(!/stopwatch-pill--fixed/.test(stripComments(read(path))), `${path}：頁首按鈕的固定由 PageHeader 決定，頁面不自己寫`)
+  }
+  {
+    const t = stripComments(templateOf(read('components/SelectSheet.vue')))
+    r.check((t.match(/<div[^>]*class="select-sheet__scroll"[^>]*>\s*<header/g) || []).length === 2
+      && (t.match(/<HeaderFade \/>/g) || []).length === 2 && (t.match(/<HeaderFloat side="(start|end)">/g) || []).length === 4,
+      'components/SelectSheet.vue：兩層的標題列都在捲動區裡（標題跟著捲），左右的按鈕固定浮著，離開頂端有漸層')
+  }
+  for (const path of ['components/PourStepsSheet.vue']) {
+    const t = stripComments(templateOf(read(path)))
+    r.check(/<div[^>]*class="min-h-0 flex-1 overflow-y-auto">\s*<header/.test(t) && /<HeaderFade \/>/.test(t)
+      && (t.match(/<HeaderFloat side="(start|end)">/g) || []).length === 2,
+      `${path}：標題列在捲動區裡（標題跟著捲），‹ 與右側固定浮著，離開頂端有漸層`)
+  }
+  // 紀錄詳情的分享在頁首右側（2026-12-16，《03》§4.13.1），不在豆名旁邊
+  const detail = stripComments(templateOf(read('pages/brews/[id]/index.vue')))
+  r.check(/<PageHeader :back="BREW_BACK_FALLBACK">\s*<template #end>\s*<BrewShare\s+v-if="brew"/.test(detail)
+    && (detail.match(/<BrewShare/g) || []).length === 1 && !/detail-side-col|maxWidth: 'calc\(100% -/.test(detail),
+    '紀錄詳情：分享在頁首右側、和 ‹ 同一排；豆名用整個寬度')
+  // 2026-12-15：底色從 style 搬到 scoped 的 CSS（減少動態效果時按下的 --press-bg 要蓋得過 style）
+  r.check(/boxShadow: floating \? 'var\(--header-button-shadow\)' : undefined/.test(read('components/DoneButton.vue')) && /background: var\(--accent\);/.test(read('components/DoneButton.vue')),
+    '完成鈕不在這一套裡：維持 --accent 實心（浮動時陰影和分享一樣是 --header-button-shadow）')
   r.section('分頁列：四格，亮哪一格由 utils/navigation.ts 決定')
   const nav = read('components/BottomNav.vue')
   r.check(/v-for="item in TABS"/.test(nav) && /props\.preview \? previewTab\.value : tabSection\(route\.path\)/.test(nav), '四格與亮格都來自 utils/navigation.ts')
@@ -172,8 +223,14 @@ export default function run() {
   r.section('浮動新增按鈕在分頁列上方（2026-11-25）')
   for (const path of ['pages/index.vue', 'pages/brews/index.vue', 'pages/beans/index.vue', 'pages/equipment/index.vue']) {
     const src = read(path)
-    r.check(/class="fab-position flex size-14 items-center justify-center rounded-full"/.test(src) && !/bottom-20|right-5 bottom/.test(src), `${path}：位置用 .fab-position`)
+    r.check(/class="fab-position press-grow flex size-14 items-center justify-center rounded-full"/.test(src) && !/bottom-20|right-5 bottom/.test(src), `${path}：位置用 .fab-position`)
+    // 按下時放大（2026-12-16，《03》§4.29）：底色寫在 main.css 的 .fab-position，不寫 inline——inline 會蓋過減少動態效果時的變深
+    r.check(/fab-position[^>]*:style="\{ color: 'var\(--on-accent\)', boxShadow: 'var\(--float-shadow\)' \}"/.test(src) && !/fab-position[^>]*background:/.test(src),
+      `${path}：浮動新增按鈕的底色不寫在 inline style（main.css 的 .fab-position）`)
   }
+  r.check(/\.fab-position \{\s*background: var\(--accent\);\s*--press-bg: var\(--accent-active\);\s*\}/.test(read('assets/css/main.css'))
+    && /\.press-grow:active:not\(:disabled\) \{\s*transform: scale\(1\.06\);/.test(read('assets/css/main.css')),
+    '浮動新增按鈕：--accent 底、按下放大 1.06 倍，減少動態效果時 --accent-active（《03》§4.29）')
   r.check(/\.fab-position \{\s*position: fixed;\s*z-index: 30;\s*right: var\(--fixed-right\);\s*bottom: var\(--fab-bottom\);/.test(read('assets/css/main.css')),
     '.fab-position：右緣對齊分頁列、下緣在分頁列之上')
   r.check(tokens.includes('--fab-bottom: calc(var(--tab-bar-top) + 12px);'), '按鈕離分頁列 12px')
@@ -273,12 +330,15 @@ export default function run() {
   r.check(activeQueries.length === 0 && /\.eq\('is_finished', false\)/.test(read('composables/useActiveBeans.ts')),
     `未喝完豆子的查詢只寫在 useActiveBeans${activeQueries.length ? `：${activeQueries.join('、')}` : ''}`)
 
-  r.section('檢視型：左上 ‹，右側空著，編輯與刪除在內容區')
+  r.section('檢視型：左上 ‹，右側最多一個主要動作，編輯與刪除在內容區')
   for (const path of ['pages/beans/[id]/index.vue', 'pages/brews/[id]/index.vue', 'pages/settings.vue']) {
     const template = stripComments(templateOf(read(path)))
     // 豆子詳情（2026-11-27）：‹ 是浮在主圖上的圓鈕（BackButton 的 floating），右上角不放按鈕
     const back = /<PageHeader[^>]*back/.test(template) || /<BackButton floating /.test(template)
-    r.check(back && !/<template #end>/.test(template) && !/<template #actions>/.test(template), `${path}：左上 ‹，右側空著`)
+    // 2026-12-16：右側放這一頁的主要動作（《03》§3）——檢視型只有紀錄詳情的分享
+    const end = template.match(/<template #end>([\s\S]*?)<\/template>/)?.[1]
+    const endOk = path === 'pages/brews/[id]/index.vue' ? /^\s*<BrewShare\b[^>]*\/>\s*$/.test(end ?? '') : end === undefined
+    r.check(back && endOk && !/<template #actions>/.test(template), `${path}：左上 ‹，右側${path === 'pages/brews/[id]/index.vue' ? '只有分享' : '空著'}`)
     r.check(!/回首頁|回豆子列表/.test(template), `${path}：找不到的狀態也只用 ‹，不另放文字連結`)
   }
   for (const path of ['pages/beans/[id]/index.vue', 'pages/brews/[id]/index.vue']) {
@@ -289,7 +349,7 @@ export default function run() {
   }
   const brewDetail = read('pages/brews/[id]/index.vue')
   const beanDetail = read('pages/beans/[id]/index.vue')
-  r.check(/<PageHeader :back="BREW_BACK_FALLBACK" \/>/.test(brewDetail), '紀錄詳情：沒有上一頁時回紀錄分頁')
+  r.check(/<PageHeader :back="BREW_BACK_FALLBACK">/.test(brewDetail), '紀錄詳情：沒有上一頁時回紀錄分頁')
   r.check(/<BackButton floating :to="BEAN_BACK_FALLBACK" label="返回" \/>/.test(beanDetail), '豆子詳情：沒有上一頁時回豆子列表')
   r.check(/\.bean-back \{[^}]*position: fixed;[^}]*top: calc\(env\(safe-area-inset-top\) \+ 40px\);[^}]*left: var\(--fixed-left\);/.test(beanDetail)
     && /'header-icon-button--on-media': floating/.test(read('components/BackButton.vue')),
@@ -302,10 +362,10 @@ export default function run() {
 
   r.section('紀錄詳情：豆名是通往豆子詳情的連結')
   const brewDetailTemplate = stripComments(templateOf(brewDetail))
-  const title = brewDetailTemplate.match(/<h1 class="min-w-0 text-display-m font-medium" :style="\{ maxWidth: 'calc\(100% - var\(--detail-side-col\)\)' \}">([\s\S]*?)<\/h1>/)?.[1] ?? ''
-  // 2026-11-29：豆名的右緣固定停在照片那一欄的左緣（照片 64 ＋ 間距 16），不論有沒有照片
-  r.check(/'--detail-side-col': 'calc\(4rem \+ 1rem\)'/.test(brewDetail) && /<div class="mt-1 flex items-center gap-4">/.test(brewDetailTemplate) && /class="block size-16 shrink-0/.test(read('components/PhotoZoom.vue')),
-    '豆名的右緣：內容右緣往左 80（照片 size-16 ＋ gap-4），有沒有照片都一樣')
+  const title = brewDetailTemplate.match(/<h1 class="min-w-0 text-display-m font-medium" :class="roaster \? 'mt-1\.5' : 'mt-4'">([\s\S]*?)<\/h1>/)?.[1] ?? ''
+  // 2026-12-16：分享移到頁首右側，店名與豆名用整個內容寬（原本 2026-11-29 起停在照片那一欄的左緣，右側 80 留給分享）
+  r.check(!/detail-side-col/.test(brewDetailTemplate) && /<div class="mt-1 flex items-center gap-4">/.test(brewDetailTemplate) && /class="block size-16 shrink-0/.test(read('components/PhotoZoom.vue')),
+    '店名與豆名用整個內容寬；日期與照片那一列照舊（照片 size-16 ＋ gap-4）')
   r.check(/<NuxtLink\s+v-if="brew\.beans"\s+:to="`\/beans\/\$\{brew\.beans\.id\}`"/.test(title), '標題列的豆名連到 /beans/[id]')
   r.check(/>\{\{ brew\.beans\.name \}\}<\/NuxtLink>/.test(title), '連結的文字就是豆名')
   r.check(/class="[^"]*\bunderline\b[^"]*"/.test(title) && /color: 'var\(--accent\)'/.test(title), '連結樣式：--accent、底線（《03》）')
@@ -358,7 +418,7 @@ export default function run() {
   // 2026-11-17：按鈕抽成 DoneButton，分段子頁也用同一個
   const doneButton = read('components/DoneButton.vue')
   r.check(/<DoneButton[^>]*@click="done"/.test(summaryTemplate)
-    && /aria-label="完成"[\s\S]{0,600}<path d="M20 6 9 17l-5-5" \/>/.test(doneButton) && /rounded-full/.test(doneButton), '右上角是圓形按鈕，中間放勾勾（完成）')
+    && /label: '完成'/.test(doneButton) && /:aria-label="label"[\s\S]{0,600}<path d="M20 6 9 17l-5-5" \/>/.test(doneButton) && /rounded-full/.test(doneButton), '右上角是圓形按鈕，中間放勾勾（完成）')
   // 2026-11-26：結算頁改版（Figma 結算頁 v2）。主圖、小數據列、比較區、沖煮參數；第一杯是沖煮參數與這支豆子
   r.check(/<template #actions>\s*<BrewShare\s+floating[\s\S]*?\/>\s*<DoneButton floating @click="done" \/>\s*<\/template>/.test(summaryTemplate),
     '右上角：分享（和紀錄詳情同一個元件）在左、完成在右；DOM 順序就是鍵盤順序')
@@ -495,19 +555,57 @@ export default function run() {
   r.check(/from\('weekly_goals'\)\s*\.insert\(/.test(goalDialog) && !/\.update\(|\.delete\(/.test(goalDialog) && /invalidateAfter\(\{ kind: 'goal' \}\)/.test(goalDialog),
     '儲存是新增一列（不改舊的），清掉目標的快取')
 
-  r.section('頂部角落只放 ‹ 與總覽的人頭佔位')
+  r.section('頂部角落：左 ‹，右側最多一個主要動作（2026-12-16）')
   const header = read('components/PageHeader.vue')
   r.check(/<BackButton/.test(header) && /<slot name="end"/.test(header), 'PageHeader：左 ‹、右側只有一個 slot')
-  const endSlots = pages.filter(path => /<template #end>/.test(read(path)))
-  r.check(endSlots.join() === 'pages/index.vue', `右側 slot 只有總覽在用${endSlots.length ? `：${endSlots.join('、')}` : ''}`)
+  const endSlots = pages.filter(path => /<template[^>]*#end>/.test(read(path)))
+  // 2026-12-16：右側放這一頁的主要動作，一頁最多一個（《03》§3）：總覽的人頭、新增紀錄的碼錶膠囊、紀錄詳情的分享
+  // 2026-12-21：器材的新增、編輯頁的 ✓（儲存）
+  r.check(endSlots.join() === 'pages/brews/[id]/index.vue,pages/brews/new.vue,pages/equipment/[id]/edit.vue,pages/equipment/new.vue,pages/index.vue',
+    `右側 slot 只有總覽、新增紀錄（碼錶）、紀錄詳情（分享）、器材的新增與編輯（✓ 儲存）在用${endSlots.length ? `：${endSlots.join('、')}` : ''}`)
+
+  r.section('器材的新增、編輯頁：儲存是頁首右上的 ✓（2026-12-21）')
+  for (const path of ['pages/equipment/new.vue', 'pages/equipment/[id]/edit.vue']) {
+    const text = stripComments(read(path))
+    const done = text.match(/<DoneButton[\s\S]*?\/>/)?.[0] ?? ''
+    r.check(/<template[^>]*#end>\s*<DoneButton/.test(text), `${path}：✓ 在 PageHeader 的 end`)
+    r.check(/\bfloating\b/.test(done), `${path}：✓ 有 floating 的陰影（和 ‹ 一致）`)
+    r.check(/:label="saving \? '儲存中' : '儲存'"/.test(done), `${path}：無障礙名稱「儲存」，儲存中是「儲存中」（這兩頁的 ✓ 寫資料庫）`)
+    r.check(/:busy="saving"/.test(done), `${path}：儲存中不能連按`)
+    r.check(/:disabled="!form\?\.canSubmit"/.test(done), `${path}：型號還沒有時停用`)
+    r.check(/@click="form\?\.submit\(\)"/.test(done), `${path}：按了走表單的 submit()（同一套檢查）`)
+    r.check(/async function onSubmit\([^)]*\) \{\s*if \(saving\.value\) return/.test(text), `${path}：儲存中再送一次不做事`)
+    r.check(!/submit-label|:busy="saving"\s*:error/.test(text), `${path}：表單不再收儲存按鈕的文字與 busy`)
+  }
+  r.check(/<template v-if="view === 'ready'" #end>/.test(read('pages/equipment/[id]/edit.vue')), '編輯頁：只有表單畫出來（ready）時才有 ✓')
+  const equipmentForm = read('components/EquipmentForm.vue')
+  const equipmentTemplate = stripComments(templateOf(equipmentForm))
+  r.check(!/type="submit"/.test(equipmentTemplate) && !/<AppButton/.test(equipmentTemplate), '器材表單裡沒有儲存按鈕')
+  r.check(/<form novalidate @submit\.prevent>/.test(equipmentTemplate), '表單的送出一律擋下、不做事：任何欄位按 Return 都不存檔')
+  r.check(/defineExpose\(\{[^}]*\bsubmit\b[^}]*\bcanSubmit\b/.test(equipmentForm), '表單把 submit 與 canSubmit 交給頁面')
+  r.check(/if \(!canSubmit\.value\) \{\s*summaryError\.value = '型號尚未選擇'/.test(equipmentForm), 'submit() 的檢查留著，和 ✓ 的停用用同一個條件')
+  r.check(equipmentTemplate.search(/role="alert"/) < equipmentTemplate.search(/<DraftBanner/) && equipmentTemplate.search(/<DraftBanner/) < equipmentTemplate.search(/<FormCard/),
+    '錯誤訊息在表單最上面（第一張卡片之前）')
+  r.check(/scrollIntoView\(/.test(equipmentForm), '出錯時把錯誤訊息捲進畫面')
+  const others = ['components/SelectSheet.vue', 'components/PourStepsSheet.vue', 'pages/brews/[id]/summary.vue']
+  r.check(others.every(path => !/<DoneButton[^>]*:?label=/.test(read(path))), '其他用到 DoneButton 的地方不傳 label（維持「完成」）')
+  const newEnd = read('pages/brews/new.vue').match(/<template #end>([\s\S]*?)<\/template>\s*<\/PageHeader>/)?.[1] ?? ''
+  r.check(/<HeaderPill[^>]*icon="play"[^>]*>開始沖煮<\/HeaderPill>/.test(newEnd) && /variant="timer"/.test(newEnd) && !/<(BackButton|NuxtLink|a)\b/.test(newEnd),
+    '新增紀錄的右側只有碼錶的膠囊（開始沖煮／計時），沒有導覽')
+  r.check(!/<template #end>/.test(read('pages/brews/[id]/edit.vue')) && !/stopwatch/i.test(read('pages/brews/[id]/edit.vue')), '編輯頁沒有碼錶')
 
   r.section('浮層佔一筆 history，返回鍵關浮層')
   for (const path of [
-    'components/ConfirmDialog.vue', 'components/EquipmentPicker.vue', 'components/PhotoCropper.client.vue',
-    'components/BeanSelect.vue', 'components/CatalogSelect.vue', 'components/CountrySelect.vue', 'components/LookupSelect.vue',
+    'components/ConfirmDialog.vue', 'components/PhotoCropper.client.vue', 'components/SelectSheet.vue',
   ]) {
     r.check(/useOverlayHistory\(/.test(read(path)), `${path}`)
   }
+  // 2026-12-20：六種選擇都經過選擇頁（SelectSheet 佔 history）；第二層（新增畫面）自己再佔一筆，返回鍵一次只關最上面一層
+  for (const path of ['components/BeanSelect.vue', 'components/CatalogSelect.vue', 'components/CountrySelect.vue', 'components/LookupSelect.vue', 'components/EquipmentSelect.vue'])
+    r.check(/<SelectSheet\b/.test(read(path)), `${path}：用選擇頁`)
+  r.check(/useOverlayHistory\(\(\) => props\.open, \(\) => emit\('close'\)\)/.test(read('components/SelectSheet.vue'))
+    && /useOverlayHistory\(\(\) => props\.open && !!props\.creating, \(\) => emit\('back'\)\)/.test(read('components/SelectSheet.vue')),
+    '選擇頁：第一層返回是關掉（close），第二層返回是回到清單（back）')
   r.check(!/useOverlayHistory\(/.test(read('components/DraftOverlay.vue')),
     '暫存詢問不佔 history：它一定要回答，返回鍵照原本離開這一頁')
   const plugin = read('plugins/overlay-history.client.ts')
@@ -533,15 +631,16 @@ export default function run() {
   r.check(/exitMethod\(previousPage\(\), target\) === 'back'/.test(flowExit), '儲存與刪除仍走 exitTo（落點不變）')
   r.check(/window\.history\.state\?\.back/.test(flowExit), '「上一頁」是路由器記在 history.state.back 的站內上一頁')
   r.check(/const leaveTo = newBrewLeaveTarget\(entry\)/.test(read('pages/brews/new.vue'))
-    && /<PageHeader :title="copiedFrom \? '再沖一次' : '新增紀錄'" :back="leaveTo" back-label="離開" \/>/.test(read('pages/brews/new.vue')),
+    && /<PageHeader :title="copiedFrom \? '再沖一次' : '新增紀錄'" :back="leaveTo" back-label="離開">/.test(read('pages/brews/new.vue')),
     '新增紀錄：沒有上一頁時的目的地照原有規則依網址決定')
   r.check(/beforeNavigate\(\)[\s\S]*?router\.back\(\)/.test(read('composables/useFlowExit.ts')),
     '回上一頁之前先等浮層退完（router.back 不經過導覽守衛）')
 
-  r.section('器材選擇器')
-  const picker = stripComments(templateOf(read('components/EquipmentPicker.vue')))
-  r.check(/v-if="mode === 'create'"[\s\S]{0,300}取消/.test(picker), '「取消」只在新增畫面（會清掉填到一半的內容）')
-  r.check(!/emit\('close'\)"\s*>\s*取消/.test(picker), '清單畫面沒有與 ‹ 重複的「取消」')
+  r.section('選擇頁：沒有「取消」「確定」按鈕（2026-12-20）')
+  const sheetTpl = stripComments(templateOf(read('components/SelectSheet.vue')))
+  r.check(!/取消|確定|清除/.test(sheetTpl), '外框裡沒有「取消」「確定」「清除」：✕ 是捨棄、‹ 是回上一層、✓ 是確定')
+  for (const path of ['components/BeanSelect.vue', 'components/CatalogSelect.vue', 'components/CountrySelect.vue', 'components/LookupSelect.vue', 'components/EquipmentSelect.vue'])
+    r.check(!/>\s*(清除|清除選擇|確定|取消)\s*</.test(stripComments(templateOf(read(path)))), `${path}：沒有「清除」那一列、沒有「確定」「取消」按鈕`)
 
   r.section('器材是獨立路由')
   r.check(!existsSync(new URL('pages/equipment.vue', root)), '沒有 pages/equipment.vue（會變成子路由的外框）')
