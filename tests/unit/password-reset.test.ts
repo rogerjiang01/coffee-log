@@ -2,7 +2,7 @@
 // 頁面的接線在 password-reset-wiring.test.mjs。
 
 import {
-  cleanResetCode, clearResetProgress, isVerifiedFor, readResetProgress, resendSeconds, saveResetProgress,
+  cleanResetCode, clearResetProgress, isRecentlySent, isVerifiedFor, readResetProgress, resendSeconds, saveResetProgress, shouldResume,
   RESET_PROGRESS_KEY, RESET_TTL_MS,
 } from '../../utils/passwordReset.ts'
 import { createReport } from '../helpers/report.mjs'
@@ -79,6 +79,20 @@ export default function run() {
   r.check(!isVerifiedFor(done, 'other@b.test'), '換了帳號登入：不算，否則會改到別人的密碼')
   r.check(!isVerifiedFor(done, null) && !isVerifiedFor(done, ''), '沒有登入：不算，要重新驗證')
   r.check(!isVerifiedFor({ ...done, verified: false }, 'me@b.test'), '還沒驗證')
+
+  r.section('從登入頁帶過來的電子郵件和存下來的進度')
+  r.check(shouldResume(progress, ''), '沒有帶過來：接著上次的走')
+  r.check(shouldResume(progress, ' A@B.test '), '帶過來的是同一個（空白、大小寫不算）：接著走')
+  r.check(!shouldResume(progress, 'other@b.test'), '帶過來的是另一個：從步驟一開始，不進舊信箱的驗證碼那一步')
+  r.check(!shouldResume({ ...progress, verified: true }, 'other@b.test'), '已驗證的進度也一樣')
+  r.check(!shouldResume(null, '') && !shouldResume(null, 'a@b.test'), '沒有進度：步驟一')
+
+  r.section('60 秒內不重寄')
+  r.check(isRecentlySent(progress, 'a@b.test', NOW + MINUTE - 1), '同一個電子郵件、59 秒：不重寄')
+  r.check(isRecentlySent(progress, 'A@b.test ', NOW), '大小寫與空白不同：算同一個')
+  r.check(!isRecentlySent(progress, 'a@b.test', NOW + MINUTE), '滿 60 秒：重寄')
+  r.check(!isRecentlySent(progress, 'other@b.test', NOW), '換了電子郵件：馬上寄')
+  r.check(!isRecentlySent({ email: '', sentAt: 0 }, '', NOW) && !isRecentlySent({ email: '', sentAt: 0 }, 'a@b.test', NOW), '還沒寄過：寄')
 
   r.section('重新寄送：60 秒')
   r.check(resendSeconds(NOW, NOW) === 60, '剛寄出：60')

@@ -32,6 +32,7 @@ const ICONS = [
   // 2026-12-20：選擇頁的關閉 ✕（Lucide x），大小與筆畫照 ‹
   ['選擇頁的 ✕', 'components/SelectSheet.vue', 'M18 6 6 18', 2, 1],
   ['分段子頁的 ‹', 'components/PourStepsSheet.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
+  ['忘記密碼步驟二的 ‹', 'pages/forgot-password.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
   ['選擇頁動作卡片的 ＋（新增豆子、新增「…」，20px）', 'components/SelectSheetAction.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（總覽）', 'pages/index.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（紀錄）', 'pages/brews/index.vue', 'M5 12h14', 2, 1],
@@ -105,7 +106,7 @@ export default function run() {
 
   r.section('尺寸')
   const size = svg => Number(svg.match(/\swidth="([\d.]+)"/)[1])
-  r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue'].every(f => svgsWith(read(f), 'M15.5 4 7.5 12l8 8').every(s => size(s) === 22)), '‹ 22×22（三處）')
+  r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue', 'pages/forgot-password.vue'].every(f => svgsWith(read(f), 'M15.5 4 7.5 12l8 8').every(s => size(s) === 22)), '‹ 22×22（四處）')
   r.check(svgsWith(read('components/SelectSheet.vue'), 'M18 6 6 18').every(s => size(s) === 22), '✕ 22×22（和 ‹ 一樣）')
   r.check(svgsWith(read('components/CollapsibleSection.vue'), 'm6 9 6 6 6-6').every(s => size(s) === 20), '收合區的 ⌄ 20×20（和選擇欄位的 › 一樣）')
   r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue'].every(f => !read(f).includes('m15 18-6-6 6-6')), '舊的 ‹（m15 18-6-6 6-6）全部換掉了')
@@ -121,6 +122,7 @@ export default function run() {
     ['components/SelectSheet.vue', 'M15.5 4 7.5 12l8 8'],
     ['components/SelectSheet.vue', 'M18 6 6 18'],
     ['components/PourStepsSheet.vue', 'M15.5 4 7.5 12l8 8'],
+    ['pages/forgot-password.vue', 'M15.5 4 7.5 12l8 8'],
     ['components/SelectSheetAction.vue', 'M5 12h14'],
     ['pages/index.vue', 'M5 12h14'],
     ['pages/brews/index.vue', 'M5 12h14'],

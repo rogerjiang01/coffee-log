@@ -24,9 +24,7 @@ interface ErrorLike {
  */
 export const SESSION_EXPIRED = '登入已過期，請重新登入'
 
-// 忘記密碼（/forgot-password）送出前自己檢查的四句，也是檢查出來的、不是 Supabase 回的
-export const RESET_CODE_EMPTY = '驗證碼尚未填寫'
-export const RESET_CODE_INCOMPLETE = '驗證碼為 6 位數字'
+// 忘記密碼（/forgot-password）送出前自己檢查的兩句，也是檢查出來的、不是 Supabase 回的
 export const NEW_PASSWORD_EMPTY = '新密碼尚未填寫'
 export const PASSWORD_TOO_SHORT = '密碼至少 6 個字元'
 
@@ -41,7 +39,7 @@ const BY_CODE: Record<string, string> = {
   email_provider_disabled: '這個站台目前關閉以電子郵件註冊',
   weak_password: PASSWORD_TOO_SHORT,
   // 忘記密碼：輸入錯誤和過期是同一個錯誤碼，分不出來，所以一句話講兩種
-  otp_expired: '驗證碼錯誤或已失效，請重新輸入或重新寄送',
+  otp_expired: '驗證碼錯誤或已失效，請重新輸入，或重新寄送。',
   same_password: '新密碼不能與原密碼相同',
   validation_failed: '電子郵件格式錯誤',
   over_request_rate_limit: '嘗試次數過多，請稍後再試',

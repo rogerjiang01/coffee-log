@@ -1,4 +1,4 @@
-// 忘記密碼（/forgot-password，《02》§3、《03》§6.1，2026-12-22）的純邏輯：驗證碼的整理、進度的保存、重新寄送的倒數。
+// 忘記密碼（/forgot-password，《02》§3、《03》§6.1，2026-12-22）的純邏輯：驗證碼的整理、進度的保存、重新寄送的倒數。流程是三個步驟：電子郵件 → 驗證碼 → 新密碼。
 //
 // **進度為什麼要留著**：使用者會切到信箱看驗證碼，主畫面的 App 回來時可能重新載入。沒有留的話會回到步驟一，
 // 剛收到的驗證碼沒有地方填，再寄一次又讓手上那一組失效。
@@ -80,13 +80,31 @@ export function readResetProgress(storage: () => StorageLike, now: number): Rese
   return null
 }
 
-/** 存下來的「已驗證」還算不算數：目前登入的帳號就是驗過的那個電子郵件（Supabase 把電子郵件一律轉小寫） */
+/** 同一個電子郵件：前後空白與大小寫不算（Supabase 把電子郵件一律轉小寫） */
+function sameEmail(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
+/** 存下來的「已驗證」還算不算數：目前登入的帳號就是驗過的那個電子郵件 */
 export function isVerifiedFor(progress: ResetProgress, signedInEmail: string | null | undefined): boolean {
-  return progress.verified && !!signedInEmail && progress.email.trim().toLowerCase() === signedInEmail.trim().toLowerCase()
+  return progress.verified && !!signedInEmail && sameEmail(progress.email, signedInEmail)
+}
+
+/** 要不要接著存下來的進度走：登入頁帶了另一個電子郵件過來時不要，從步驟一開始、用新帶過來的那個 */
+export function shouldResume(progress: ResetProgress | null, carriedEmail: string): progress is ResetProgress {
+  return progress !== null && (!carriedEmail.trim() || sameEmail(progress.email, carriedEmail))
 }
 
 /** 還要幾秒才能重新寄送，0 是可以按了 */
 export function resendSeconds(sentAt: number, now: number): number {
   const left = Math.ceil((sentAt + RESEND_WAIT_MS - now) / 1000)
   return Math.min(Math.max(left, 0), RESEND_WAIT_MS / 1000)
+}
+
+/**
+ * 剛寄過、不用再寄：同一個電子郵件，距離上次寄出不到 60 秒。
+ * 按 ‹ 回步驟一再按「寄送驗證碼」時用。重寄會讓手上那一組失效，Supabase 也會因為太頻繁而拒絕
+ */
+export function isRecentlySent(last: Pick<ResetProgress, 'email' | 'sentAt'>, email: string, now: number): boolean {
+  return !!last.email && sameEmail(last.email, email) && resendSeconds(last.sentAt, now) > 0
 }

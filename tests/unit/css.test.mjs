@@ -203,8 +203,8 @@ export default function run() {
     r.check(/<p v-if="error" role="alert"[^>]*>\s*<AlertIcon class="mt-0\.5" :style="\{ color: 'var\(--danger-icon\)' \}" \/>/.test(src), `${page}：不屬於欄位的錯誤，圖示在訊息前面`)
   }
   const forgot = readFileSync(new URL('../../pages/forgot-password.vue', import.meta.url), 'utf8')
-  r.check((forgot.match(/tone="error" :icon="false"/g) || []).length === 3 && (forgot.match(/<p v-if="error" role="alert"[^>]*>\s*<AlertIcon class="mt-0\.5" :style="\{ color: 'var\(--danger-icon\)' \}" \/>/g) || []).length === 2,
-    'pages/forgot-password.vue：錯誤的呈現和登入、註冊頁相同（三個欄位、兩個步驟的整頁錯誤）')
+  r.check((forgot.match(/tone="error" :icon="false"/g) || []).length === 2 && (forgot.match(/<p v-if="error" role="alert"[^>]*>\s*<AlertIcon class="mt-0\.5" :style="\{ color: 'var\(--danger-icon\)' \}" \/>/g) || []).length === 2,
+    'pages/forgot-password.vue：錯誤的呈現和登入、註冊頁相同（電子郵件與新密碼兩個欄位、步驟一與三的整頁錯誤）；驗證碼的在訊息區')
   r.check(/icon\?: boolean/.test(readFileSync(new URL('../../components/FormNote.vue', import.meta.url), 'utf8')) && /icon: true \}/.test(readFileSync(new URL('../../components/FormNote.vue', import.meta.url), 'utf8')), 'FormNote 預設照樣畫圖示（淺色表單不變）')
 
   return r.finish()

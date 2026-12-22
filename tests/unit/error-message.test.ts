@@ -5,7 +5,7 @@
 
 import {
   errorText, errorCause, toError, errorReportCode, SUPPORT_EMAIL, supportMailto,
-  NEW_PASSWORD_EMPTY, PASSWORD_TOO_SHORT, RESET_CODE_EMPTY, RESET_CODE_INCOMPLETE,
+  NEW_PASSWORD_EMPTY, PASSWORD_TOO_SHORT,
 } from '../../utils/errorMessage.ts'
 import { createReport } from '../helpers/report.mjs'
 
@@ -24,10 +24,10 @@ export default function run() {
     '重複的 email，訊息版本')
 
   r.section('忘記密碼')
-  r.check(errorText({ code: 'otp_expired', message: 'Token has expired or is invalid' }) === '驗證碼錯誤或已失效，請重新輸入或重新寄送', '驗證碼錯誤與過期是同一個錯誤碼')
+  r.check(errorText({ code: 'otp_expired', message: 'Token has expired or is invalid' }) === '驗證碼錯誤或已失效，請重新輸入，或重新寄送。', '驗證碼錯誤與過期是同一個錯誤碼')
   r.check(errorText({ code: 'same_password' }) === '新密碼不能與原密碼相同', '新舊密碼相同')
   r.check(errorText({ code: 'weak_password' }) === PASSWORD_TOO_SHORT && PASSWORD_TOO_SHORT === '密碼至少 6 個字元', '密碼太短：伺服器回的和自己檢查的是同一句')
-  r.check(RESET_CODE_EMPTY === '驗證碼尚未填寫' && RESET_CODE_INCOMPLETE === '驗證碼為 6 位數字' && NEW_PASSWORD_EMPTY === '新密碼尚未填寫', '送出前自己檢查的三句')
+  r.check(NEW_PASSWORD_EMPTY === '新密碼尚未填寫', '送出前自己檢查的')
 
   r.section('資料庫')
   r.check(errorText({ code: '23503' }).includes('已不存在'), '外鍵違反')
