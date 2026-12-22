@@ -13,11 +13,23 @@
 // --only 比對的是「page state」。
 
 import { APP, ROOT, openSummary } from './env.mjs'
-import { HERO_CASES, LONG_WATER_TYPE } from './fake-supabase.mjs'
+import { HERO_CASES, LONG_WATER_TYPE, SAME_PASSWORD, WRONG_CODE } from './fake-supabase.mjs'
 
 const click = (p, sel) => p.locator(sel).first().click()
 const openShare = async (p) => { await click(p, 'button[aria-label="分享"]'); await p.waitForTimeout(400) }
 const summary = id => p => openSummary(p, id, null).then(() => p.waitForTimeout(1500))
+
+/** 忘記密碼：寄出驗證碼、進步驟二；給了 token 就填驗證碼與新密碼並送出 */
+const resetPassword = async (p, token, password) => {
+  await p.locator('#email').fill('fake@example.test')
+  await click(p, 'button[type=submit]')
+  await p.locator('#reset-code').waitFor()
+  if (!token) return
+  await p.locator('#reset-code').fill(token)
+  await p.locator('#new-password').fill(password)
+  await click(p, 'button[type=submit]')
+  await p.waitForTimeout(800)
+}
 
 const PAGE_OF = {
   '/': '總覽', '/brews': '紀錄列表', '/beans': '豆子列表', '/equipment': '器材列表', '/settings': '設定', '/brews/r2': '紀錄詳情', '/beans/b1': '豆子詳情',
@@ -504,6 +516,11 @@ export const STATES = [
   { page: '註冊', state: '一般', url: '/signup', user: false },
   { page: '註冊', state: '欄位錯誤', url: '/signup', user: false, act: p => click(p, 'button[type=submit]') },
   { page: '註冊', state: '確認信寄出了', url: '/signup', user: false, act: async (p) => { await p.locator('input[type=email]').fill('a@b.test'); await p.locator('input[type=password]').fill('goodpass1'); await click(p, 'button[type=submit]'); await p.waitForTimeout(800) } },
+  // 忘記密碼（2026-12-22）
+  { page: '重設密碼', state: '一般', url: '/forgot-password', user: false },
+  { page: '重設密碼', state: '輸入驗證碼', url: '/forgot-password', user: false, act: p => resetPassword(p) },
+  { page: '重設密碼', state: '驗證碼錯誤', url: '/forgot-password', user: false, act: p => resetPassword(p, WRONG_CODE, 'goodpass1') },
+  { page: '重設密碼', state: '新舊密碼相同', url: '/forgot-password', user: false, act: p => resetPassword(p, '123456', SAME_PASSWORD) },
   // 載入中的骨架：瀏覽器對資料表的請求永遠不回
   ...['/', '/brews', '/beans', '/equipment', '/brews/r2', '/beans/b1', '/brews/r2/summary', '/s/abc123', '/beans/b1/edit', '/brews/r2/edit', '/equipment/e1/edit', '/brews/new']
     .map(url => ({ page: PAGE_OF[url], state: '載入中', url, hang: true })),

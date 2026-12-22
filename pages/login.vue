@@ -16,6 +16,9 @@ watch(email, (v) => { if (v.trim()) fieldError.value = { ...fieldError.value, em
 watch(password, (v) => { if (v) fieldError.value = { ...fieldError.value, password: undefined } })
 const sending = ref(false)
 
+// 忘記密碼：已經填的電子郵件帶到下一頁。放在記憶體裡，不放在網址裡（網址會留在瀏覽紀錄與伺服器的紀錄裡）
+const forgotEmail = useForgotPasswordEmail()
+
 // 已登入者不該停在登入頁
 watchEffect(() => {
   if (user.value) navigateTo('/')
@@ -41,8 +44,7 @@ async function submit() {
 </script>
 
 <template>
-  <!-- 版面照 Figma 的 login：首圖、綠色漸層、logo、300px 寬的表單（AuthShell）。
-       「忘記密碼」先隱藏，等接上自己的 SMTP 再打開（CLAUDE.md「暫緩」） -->
+  <!-- 版面照 Figma 的 login：首圖、綠色漸層、logo、表單（AuthShell） -->
   <AuthShell>
     <h1 class="sr-only">登入</h1>
 
@@ -103,9 +105,14 @@ async function submit() {
       </AppButton>
     </form>
 
-    <p class="mt-3 flex items-center gap-1">
-      還沒有帳號嗎？
-      <AppButton variant="text" to="/signup">註冊</AppButton>
-    </p>
+    <!-- 左右各靠一邊；放不下時「忘記密碼」換到下一行，照樣靠右（ml-auto）。
+         -mr-5 抵銷文字按鈕的左右內距（20px），字的右緣才會和卡片對齊 -->
+    <div class="mt-3 flex flex-wrap items-center justify-between">
+      <p class="flex items-center gap-1">
+        還沒有帳號嗎？
+        <AppButton variant="text" to="/signup">註冊</AppButton>
+      </p>
+      <AppButton variant="text" to="/forgot-password" class="-mr-5 ml-auto" @click="forgotEmail = email.trim()">忘記密碼</AppButton>
+    </div>
   </AuthShell>
 </template>

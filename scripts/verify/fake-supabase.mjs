@@ -2,7 +2,8 @@
 // 只在本機回固定的假資料，**請求不會到正式庫**。寫入一律回空的成功。
 //
 // 只做頁面畫得出來需要的那幾件事：Auth 的 user、各資料表的 GET（eq／is／in 與 limit；其他條件與排序不做）、
-// Storage 的簽名網址與圖片、分享的兩支 RPC、登入失敗與註冊後等收信。
+// Storage 的簽名網址與圖片、分享的兩支 RPC、登入失敗與註冊後等收信、
+// 忘記密碼（寄送、驗證、更新密碼：驗證碼 WRONG_CODE 是錯的，密碼 SAME_PASSWORD 和原本的相同，其他都成功）。
 // 關聯（beans ( … )、grinder:grinder_id ( … )）不會自己 join：要畫出來的就直接寫在那一列裡。
 //
 // **四組資料，用登入的使用者切換**（access token 的 sub）：
@@ -36,6 +37,10 @@ export const USERS = {
   longlast: '00000000-0000-4000-8000-000000000006',
 }
 const userOf = id => ({ id, aud: 'authenticated', role: 'authenticated', email: 'fake@example.test', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' })
+
+/** 忘記密碼：填這組驗證碼回「錯誤或已失效」、填這個新密碼回「和原密碼相同」 */
+export const WRONG_CODE = '000000'
+export const SAME_PASSWORD = 'samepass1'
 
 /** 咖啡店名：hero 的每一支豆子都一樣，量測時用它認出「咖啡店名」那一行 */
 export const ROASTER = '山鳥咖啡'
@@ -268,7 +273,7 @@ function handler(data) {
   return (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*')
     res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || '*')
-    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS,HEAD')
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS,HEAD')
     res.setHeader('Access-Control-Expose-Headers', 'content-range')
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end() }
     const url = new URL(req.url, 'http://x')
@@ -279,7 +284,32 @@ function handler(data) {
     }
     res.setHeader('content-type', 'application/json')
     const uid = userIdOf(req)
+    if (url.pathname === '/auth/v1/user' && req.method === 'PUT') {
+      let body = ''
+      req.on('data', c => body += c)
+      req.on('end', () => {
+        if (JSON.parse(body || '{}').password === SAME_PASSWORD) {
+          res.writeHead(422)
+          return res.end(JSON.stringify({ code: 422, error_code: 'same_password', msg: 'New password should be different from the old password.' }))
+        }
+        res.end(JSON.stringify(userOf(uid)))
+      })
+      return
+    }
     if (url.pathname === '/auth/v1/user') return res.end(JSON.stringify(userOf(uid)))
+    if (url.pathname === '/auth/v1/recover') return res.end('{}')
+    if (url.pathname === '/auth/v1/verify') {
+      let body = ''
+      req.on('data', c => body += c)
+      req.on('end', () => {
+        if (JSON.parse(body || '{}').token === WRONG_CODE) {
+          res.writeHead(403)
+          return res.end(JSON.stringify({ code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }))
+        }
+        res.end(JSON.stringify(sessionOf(USERS.main)))
+      })
+      return
+    }
     if (url.pathname.startsWith('/storage/v1/object/sign/') && req.method === 'POST') {
       let body = ''
       req.on('data', c => body += c)
@@ -339,9 +369,17 @@ function handler(data) {
   }
 }
 
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
+/** 偽造的 session（簽章是假的，只有這裡會收到它，不驗） */
+function sessionOf(uid) {
+  const iat = Math.floor(Date.now() / 1000), exp = iat + 3600 * 24 * 365
+  const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: uid, aud: 'authenticated', role: 'authenticated', exp, iat, email: 'fake@example.test' })}.sig`
+  return { access_token: token, token_type: 'bearer', expires_in: 3600 * 24 * 365, expires_at: exp, refresh_token: 'fake', user: userOf(uid) }
+}
+
 /**
  * 啟動假 Supabase。now：hero、sample、empty 的資料從這個時間起算（shots 傳固定的時間，畫面每天都一樣）。
- * 回傳 server（用完 close）、data（四組資料）、cookieFor(使用者)：偽造的登入 cookie（簽章是假的，只有這裡會收到它，不驗）
+ * 回傳 server（用完 close）、data（四組資料）、cookieFor(使用者)：偽造的登入 cookie
  */
 export async function startFakeSupabase(port, { now = Date.now() } = {}) {
   const data = {
@@ -352,13 +390,6 @@ export async function startFakeSupabase(port, { now = Date.now() } = {}) {
   }
   const server = http.createServer(handler(data))
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve) })
-  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
-  const cookieFor = (name = 'main') => {
-    const uid = USERS[name]
-    const iat = Math.floor(Date.now() / 1000), exp = iat + 3600 * 24 * 365
-    const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: uid, aud: 'authenticated', role: 'authenticated', exp, iat, email: 'fake@example.test' })}.sig`
-    const session = { access_token: token, token_type: 'bearer', expires_in: 3600 * 24 * 365, expires_at: exp, refresh_token: 'fake', user: userOf(uid) }
-    return `base64-${b64(session)}`
-  }
+  const cookieFor = (name = 'main') => `base64-${b64(sessionOf(USERS[name]))}`
   return { server, data: { main: data[USERS.main], hero: data[USERS.hero], sample: data[USERS.sample], empty: data[USERS.empty], long: data[USERS.long], longlast: data[USERS.longlast] }, cookieFor }
 }
