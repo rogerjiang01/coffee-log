@@ -142,7 +142,7 @@ export default function run() {
   const green = tokens.slice(tokens.search(/\n\.theme-green\s*\{/))
   r.check(/--bg:\s*var\(--green-500\)/.test(green) && /--accent:\s*var\(--sand-50\)/.test(green) && /--on-accent:\s*var\(--green-800\)/.test(green),
     '.theme-green 重新定義底色、強調色與強調色上的文字')
-  for (const page of ['pages/login.vue', 'pages/signup.vue']) {
+  for (const page of ['pages/login.vue', 'pages/signup.vue', 'pages/forgot-password.vue']) {
     r.check(/useHead\(\{ htmlAttrs: \{ class: 'theme-green' \} \}\)/.test(readFileSync(new URL(`../../${page}`, import.meta.url), 'utf8')),
       `${page} 把 theme-green 掛在 <html> 上`)
   }
@@ -202,6 +202,9 @@ export default function run() {
     r.check((src.match(/tone="error" :icon="false"/g) || []).length === 2, `${page}：欄位錯誤的圖示只在標籤旁，卡片下方的訊息不畫`)
     r.check(/<p v-if="error" role="alert"[^>]*>\s*<AlertIcon class="mt-0\.5" :style="\{ color: 'var\(--danger-icon\)' \}" \/>/.test(src), `${page}：不屬於欄位的錯誤，圖示在訊息前面`)
   }
+  const forgot = readFileSync(new URL('../../pages/forgot-password.vue', import.meta.url), 'utf8')
+  r.check((forgot.match(/tone="error" :icon="false"/g) || []).length === 2 && (forgot.match(/<p v-if="error" role="alert"[^>]*>\s*<AlertIcon class="mt-0\.5" :style="\{ color: 'var\(--danger-icon\)' \}" \/>/g) || []).length === 2,
+    'pages/forgot-password.vue：錯誤的呈現和登入、註冊頁相同（電子郵件與新密碼兩個欄位、步驟一與三的整頁錯誤）；驗證碼的在訊息區')
   r.check(/icon\?: boolean/.test(readFileSync(new URL('../../components/FormNote.vue', import.meta.url), 'utf8')) && /icon: true \}/.test(readFileSync(new URL('../../components/FormNote.vue', import.meta.url), 'utf8')), 'FormNote 預設照樣畫圖示（淺色表單不變）')
 
   return r.finish()

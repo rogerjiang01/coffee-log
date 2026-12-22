@@ -3,7 +3,10 @@
 // 這裡的關鍵不是「有沒有翻譯」，而是**對不上的時候要保留原文**。
 // 把未知錯誤換成「發生錯誤」這種萬用句，使用者回報時就什麼線索都沒有了。
 
-import { errorText, errorCause, toError, errorReportCode, SUPPORT_EMAIL, supportMailto } from '../../utils/errorMessage.ts'
+import {
+  errorText, errorCause, toError, errorReportCode, SUPPORT_EMAIL, supportMailto,
+  NEW_PASSWORD_EMPTY, PASSWORD_TOO_SHORT,
+} from '../../utils/errorMessage.ts'
 import { createReport } from '../helpers/report.mjs'
 
 export default function run() {
@@ -19,6 +22,12 @@ export default function run() {
   r.check(errorText({ code: 'email_exists' }) === '這個信箱已經註冊，請直接登入', '重複的 email')
   r.check(errorText({ message: 'User already registered' }) === '這個信箱已經註冊，請直接登入',
     '重複的 email，訊息版本')
+
+  r.section('忘記密碼')
+  r.check(errorText({ code: 'otp_expired', message: 'Token has expired or is invalid' }) === '驗證碼錯誤或已失效，請重新輸入，或重新寄送。', '驗證碼錯誤與過期是同一個錯誤碼')
+  r.check(errorText({ code: 'same_password' }) === '新密碼不能與原密碼相同', '新舊密碼相同')
+  r.check(errorText({ code: 'weak_password' }) === PASSWORD_TOO_SHORT && PASSWORD_TOO_SHORT === '密碼至少 6 個字元', '密碼太短：伺服器回的和自己檢查的是同一句')
+  r.check(NEW_PASSWORD_EMPTY === '新密碼尚未填寫', '送出前自己檢查的')
 
   r.section('資料庫')
   r.check(errorText({ code: '23503' }).includes('已不存在'), '外鍵違反')

@@ -32,6 +32,7 @@ const ICONS = [
   // 2026-12-20：選擇頁的關閉 ✕（Lucide x），大小與筆畫照 ‹
   ['選擇頁的 ✕', 'components/SelectSheet.vue', 'M18 6 6 18', 2, 1],
   ['分段子頁的 ‹', 'components/PourStepsSheet.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
+  ['忘記密碼步驟二的 ‹', 'pages/forgot-password.vue', 'M15.5 4 7.5 12l8 8', 2, 1],
   ['選擇頁動作卡片的 ＋（新增豆子、新增「…」，20px）', 'components/SelectSheetAction.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（總覽）', 'pages/index.vue', 'M5 12h14', 2, 1],
   ['浮動按鈕的 ＋（紀錄）', 'pages/brews/index.vue', 'M5 12h14', 2, 1],
@@ -105,7 +106,7 @@ export default function run() {
 
   r.section('尺寸')
   const size = svg => Number(svg.match(/\swidth="([\d.]+)"/)[1])
-  r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue'].every(f => svgsWith(read(f), 'M15.5 4 7.5 12l8 8').every(s => size(s) === 22)), '‹ 22×22（三處）')
+  r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue', 'pages/forgot-password.vue'].every(f => svgsWith(read(f), 'M15.5 4 7.5 12l8 8').every(s => size(s) === 22)), '‹ 22×22（四處）')
   r.check(svgsWith(read('components/SelectSheet.vue'), 'M18 6 6 18').every(s => size(s) === 22), '✕ 22×22（和 ‹ 一樣）')
   r.check(svgsWith(read('components/CollapsibleSection.vue'), 'm6 9 6 6 6-6').every(s => size(s) === 20), '收合區的 ⌄ 20×20（和選擇欄位的 › 一樣）')
   r.check(['components/BackButton.vue', 'components/SelectSheet.vue', 'components/PourStepsSheet.vue'].every(f => !read(f).includes('m15 18-6-6 6-6')), '舊的 ‹（m15 18-6-6 6-6）全部換掉了')
@@ -121,6 +122,7 @@ export default function run() {
     ['components/SelectSheet.vue', 'M15.5 4 7.5 12l8 8'],
     ['components/SelectSheet.vue', 'M18 6 6 18'],
     ['components/PourStepsSheet.vue', 'M15.5 4 7.5 12l8 8'],
+    ['pages/forgot-password.vue', 'M15.5 4 7.5 12l8 8'],
     ['components/SelectSheetAction.vue', 'M5 12h14'],
     ['pages/index.vue', 'M5 12h14'],
     ['pages/brews/index.vue', 'M5 12h14'],
@@ -232,11 +234,11 @@ export default function run() {
   r.check(sizes.every(([, rem]) => rem >= 0.75), '沒有任何字級小於 0.75rem（12px）')
 
   // 「有輸入欄位就維持 14px」的機械版：檔案裡有輸入欄位或浮層的，不得使用那三個小於 14px 的樣式。
-  // 另外明列四個沒有原生輸入欄位、但規格指定維持 14px 的畫面。
+  // 另外明列五個沒有原生輸入欄位、但規格指定維持 14px 的畫面。
   // 這是下限的防線，不是完整的判斷——共用元件被放進表單時，仍要靠人看。
   const SMALL = /\btext-(body-s|label-l|label-m)\b/
   const HAS_INPUT = /<(input|textarea|select|dialog)\b/
-  const KEEP_14 = ['pages/brews/[id]/summary.vue', 'pages/goal.vue', 'pages/login.vue', 'pages/signup.vue']
+  const KEEP_14 = ['pages/brews/[id]/summary.vue', 'pages/goal.vue', 'pages/login.vue', 'pages/signup.vue', 'pages/forgot-password.vue']
   const vue = dir => readdirSync(new URL(`../../${dir}`, import.meta.url), { recursive: true })
     .filter(name => String(name).endsWith('.vue')).map(name => `${dir}/${name}`)
   const all = [...vue('components'), ...vue('pages'), 'app.vue', 'error.vue']
@@ -245,7 +247,7 @@ export default function run() {
     const src = read(path).replace(/<!--[\s\S]*?-->/g, '')
     return SMALL.test(src) && (HAS_INPUT.test(src) || KEEP_14.includes(path))
   })
-  r.check(offenders.length === 0, `有輸入欄位或浮層的檔案、結算頁、目標設定頁、登入、註冊都沒有小於 14px 的樣式${offenders.length ? `（違反：${offenders.join('、')}）` : ''}`)
+  r.check(offenders.length === 0, `有輸入欄位或浮層的檔案、結算頁、目標設定頁、登入、註冊、忘記密碼都沒有小於 14px 的樣式${offenders.length ? `（違反：${offenders.join('、')}）` : ''}`)
   for (const path of KEEP_14) r.check(all.includes(path), `${path} 存在（明列的畫面沒有被改名）`)
   // 碼錶畫面（全螢幕浮層）：2026-12-14 的例外「滴完再按結束沖煮」（13px）在 2026-12-15 整行拿掉，
   // 碼錶回到浮層的 14px，和其他檔案同一條（上面的 offenders）。CSS 變數寫法另外擋：上面只看 class
