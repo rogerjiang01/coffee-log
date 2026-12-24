@@ -40,6 +40,7 @@ const screens = {
   'pages/equipment/new.vue': 'flow',
   'pages/equipment/[id]/edit.vue': 'flow',
   'pages/s/[code].vue': 'share',
+  'pages/privacy.vue': 'public',
 }
 // 還沒進到產品裡，不屬於三種畫面
 const outside = ['pages/login.vue', 'pages/signup.vue', 'pages/forgot-password.vue']
@@ -217,6 +218,7 @@ export default function run() {
     r.check(main && !/\b(pb|py)-\S+/.test(main), `${path}：main 不自己留底部空白`)
   }
   r.check(/<main v-else class="mx-auto px-5 pt-6" :class="\{ 'pb-16': userId === null \}"/.test(read('pages/s/[code].vue')), '分享頁：沒登入（沒有分頁列）時才自己留')
+  r.check(/<main class="mx-auto px-5 pt-10" :class="\{ 'pb-12': userId === null \}"/.test(read('pages/privacy.vue')), '隱私說明：沒登入（沒有分頁列）時才自己留')
   const all = [...pages, 'app.vue', ...readdirSync(new URL('../../components', import.meta.url)).filter(n => n.endsWith('.vue')).map(n => `components/${n}`)]
   r.check(all.every(path => !/52px \+ env|calc\(52px/.test(read(path))), '沒有寫死的舊分頁列高度（52px）')
 
@@ -355,6 +357,7 @@ export default function run() {
     && /'header-icon-button--on-media': floating/.test(read('components/BackButton.vue')),
     '豆子詳情的 ‹：固定在畫面頂端（距頂 40，和結算頁右上角的按鈕同高），外觀和結算頁的分享鈕相同')
   r.check(/<PageHeader title="設定" :back="SETTINGS_BACK_FALLBACK" \/>/.test(read('pages/settings.vue')), '設定：沒有上一頁時回總覽')
+  r.check(/<PageHeader title="隱私說明" :back="privacyBackFallback\(userId !== null\)" \/>/.test(read('pages/privacy.vue')), '隱私說明：沒有上一頁時，已登入回設定、未登入回註冊頁')
   const backButton = read('components/BackButton.vue')
   r.check(/historyBack\(window\.history\.state\?\.back\) === 'back'\) void goBack\(\)\s*else void navigateTo\(props\.to\)/.test(backButton),
     '檢視型的 ‹ 一律是歷史式：有上一頁回上一頁，沒有才回父層')

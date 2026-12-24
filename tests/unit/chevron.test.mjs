@@ -7,7 +7,7 @@
 // 兩層：
 //   1. 畫 › 的檔案：看圖示路徑的**幾何形狀**（三個點、中間那個在最右邊），不比對路徑字串——
 //      同一個 › 有很多種寫法（m9 18 6-6-6-6、M9 6l6 6-6 6、polyline），比對字串換一種寫法就漏掉
-//   2. 放 ChevronRightIcon 的地方：只有 TwoLineRow 與 SheetPill
+//   2. 放 ChevronRightIcon 的地方：只有 TwoLineRow、SheetPill 與設定頁的「隱私說明」（2026-12-24，《03》§4.25）
 //   3. 用 arrow 這個 prop 的地方：看 prop，不看元件名稱。FormCard、BrewCard 這類根元素就是 AppCard 的元件，
 //      傳 arrow 會一路落到 AppCard 上，只找 <AppCard arrow> 會漏掉
 // ‹（BackButton）中間那個點在最左邊，不會被算進來。
@@ -20,8 +20,8 @@ import { mustCatch, mustPass, where } from '../helpers/rule.mjs'
 /** 畫 › 的檔案。要新增先對照《03》§1 */
 const DRAWN_IN = ['components/AppCard.vue', 'components/ChevronRightIcon.vue']
 
-/** 放 ChevronRightIcon 的檔案（列表的列；選擇欄位沒選值時，2026-12-20）。要新增先對照《03》§1、§4.1 */
-const ICON_USED_IN = ['components/TwoLineRow.vue', 'components/SheetPill.vue']
+/** 放 ChevronRightIcon 的檔案（列表的列；選擇欄位沒選值時，2026-12-20；設定頁的「隱私說明」，2026-12-24）。要新增先對照《03》§1、§4.1、§4.25 */
+const ICON_USED_IN = ['components/TwoLineRow.vue', 'components/SheetPill.vue', 'pages/settings.vue']
 
 /** 放了 ChevronRightIcon 的元素 */
 export function iconUses(parsed) {

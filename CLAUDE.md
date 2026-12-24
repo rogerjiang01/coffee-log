@@ -51,10 +51,10 @@ Supabase（Auth / Postgres / Storage）
   報告要有三項，寫在請我執行的那則訊息裡，不要只寫在 migration 註解：
   1. **哪幾行是不可逆的**，逐條列出（例如「第 62 行 `alter table brew_steps drop column time_offset`」）
   2. **影響範圍**：動到哪張表、哪些列、資料會怎麼變，以及搬移後對不上時 migration 會不會自己中止
-  3. **備份指令**，可以直接複製貼上執行。**這台機器沒有 Docker，`supabase db dump` 跑不起來**
-     （它靠 Docker 裡的 pg_dump），所以預設給一段在 Supabase SQL editor 執行的 `select`，
+  3. **備份指令**，可以直接複製貼上執行。預設給一段在 Supabase SQL editor 執行的 `select`，
      讓它直接產生還原用的 `update`／`insert` 語句，存成檔案。只列會被動到的列，比整份 dump 好還原。
      Supabase CLI 是專案的 devDependency，沒有全域安裝：指令一律寫成 `pnpm exec supabase …`
+     整個資料庫與照片的備份用 `pnpm backup`（2026-12-24，`scripts/backup/run.mjs`）：**只有使用者自己執行**，要先打開 OrbStack（Docker）。成功後會列出超過 90 天的備份、提醒手動刪除（隱私說明寫了最多保留 90 天）
   推上去之後才發現搬錯，能救回來的只有備份——遠端沒有復原點，
   而這個專案的資料是一筆一筆手動記的，重建不回來。
 - **每次 `db push` 前後，在 SQL Editor 各跑一次 `supabase/queries/函式權限盤點.sql` 與 `supabase/queries/資料表權限盤點.sql`。**
@@ -250,7 +250,7 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 **目前進行到：階段 10（視覺與文案收尾）**
 
 **main 是正式站。**
-**最近一次上線：忘記密碼，2026-12-24**（merge `f43b58d`，帶上 PR #22。沒有 migration；`supabase/templates/` 是信件樣板的副本，改了要手動貼到後台。之前三支手動執行的 migration（`20261211100000`、`20261214100000`、`20261221100000`）**下一次 `db push` 之前仍要先檢查並補登 migration 紀錄**（使用者自己做），做法在 `上線準備.md` 2026-12-22 那一次的紀錄。主畫面的 App 不用重加；iPhone 在 redesign 的預覽網址走完忘記密碼，正常。回退是 Instant Rollback 到 `936b1c3`，或倒著還原：`git revert <上線紀錄的 commit>`（merge 之後 main 上的下一個 commit，用 `git log --first-parent --reverse --format=%h f43b58d..origin/main | head -1` 查）再 `git revert -m 1 f43b58d`，資料庫不用動）。
+**最近一次上線：忘記密碼，2026-12-24**（merge `f43b58d`，帶上 PR #22。沒有 migration；`supabase/templates/` 是信件樣板的副本，改了要手動貼到後台。之前三支手動執行的 migration（`20261211100000`、`20261214100000`、`20261221100000`）已經在 2026-12-22 補登 migration 紀錄（使用者做的），之後可以照常 `db push`。主畫面的 App 不用重加；iPhone 在 redesign 的預覽網址走完忘記密碼，正常。回退是 Instant Rollback 到 `936b1c3`，或倒著還原：`git revert <上線紀錄的 commit>`（merge 之後 main 上的下一個 commit，用 `git log --first-parent --reverse --format=%h f43b58d..origin/main | head -1` 查）再 `git revert -m 1 f43b58d`，資料庫不用動）。
 這一段只留最近一次，完整紀錄在 `docs/改版紀錄/上線準備.md`（每一次的內容、檢查與回退方式）。步驟見上面「上線流程」。
 首頁改版第一批：第一階段（導覽結構，2026-10-01）與第二階段（總覽的卡片、每週記錄目標、結算頁、比較規則統一，2026-10-06），細節見下面「V2 待辦」的第一項。
 Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 token 與規範（2026-11-12）、第二批元件（2026-11-13）、第三批頁面（2026-11-16）。
@@ -305,7 +305,6 @@ Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 tok
 - **粉重 10% 的比較對象規則**
 - **分享時兩則提示同時出現**：「分享建立失敗」和「已複製連結」會一起出現，現象與原因在 `第三批.md` 第十七節，還沒決定怎麼改
 - **分享對話框的日期格式**
-- **LINE 預覽卡上的產品名稱**（還是舊名，《04》「Laeta」那一列）
 
 以下是**已經定案、已經上線的決定**，是規則：不要改回去，也不要重新問一次。
 
@@ -476,6 +475,7 @@ Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 tok
   的框、框外壓暗，讓使用者在按下快門前就知道會留下什麼。目前的問題是他要拍過
   一次、看到被裁切之後才知道要怎麼拍。**iOS Safari 的相機權限與全螢幕行為
   需要先驗證**，那是這條的主要風險。
+  做之前先把 `vercel.json` 的 `Permissions-Policy` 裡的 `camera=()` 打開（2026-12-24 關掉的，`tests/unit/security-headers.test.mjs` 會擋）。
 - **自訂沖煮法的輸入方式** — 輸入用固定值（20g 時是這樣沖），儲存用比例
   （`basis` ＋ `factor`），跟分段注水的單位轉換同一個模式。使用者腦中記的是
   固定值，要他填比例是強迫心算；但只存固定值的話換粉重就失效，等同於複製功能。

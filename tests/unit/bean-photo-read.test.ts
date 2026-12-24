@@ -6,7 +6,7 @@
 
 import { createReport } from '../helpers/report.mjs'
 import {
-  HISTORY_LIMIT, MAX_PHOTOS, MAX_TOTAL_BYTES, READ_ERRORS, buildHistory, buildPrompt, buildSchema, checkPhotos, fallbackName, isEmpty, parseModelOutput, pickLookup,
+  HISTORY_LIMIT, MAX_PHOTOS, MAX_TOTAL_BYTES, READ_ERRORS, buildHistory, buildPrompt, buildSchema, checkPhotos, fallbackName, isEmpty, parseModelOutput, pickLookup, quotaReason, readError,
   beanTypeOf, readBeanPhotos, sniffPhotoType, toFields, toRoastDate, validDate,
   type ModelCall, type ModelOrigin, type ModelOutput, type Photo, type ReadOptions, type ReadOrigin,
 } from '../../server/utils/beanPhotoRead.ts'
@@ -114,9 +114,22 @@ export default async function run() {
   r.check(['unsupported_photo', 'photo_too_large', 'too_many_photos', 'no_photo'].every(k => actionOf(k as never) === 'retake'),
     '照片的防護（格式、大小、張數、沒收到）：重新拍攝')
   r.check(actionOf('not_signed_in') === null, '登入逾時：不配按鈕（app 的登入檢查會帶到登入頁）')
+  r.check(actionOf('daily_limit') === null, '達到每日上限：不配按鈕')
   r.check(BEAN_PHOTO_ACTION_LABELS.retry === '重試' && BEAN_PHOTO_ACTION_LABELS.retake === '重新拍攝', '按鈕文字')
   r.check(!('offline' in READ_ERRORS), '離線只有前端用，伺服器不回')
   r.check(BEAN_PHOTO_ERRORS.offline.message === '無法連線，請確認網路後重試。', '離線的訊息定義在共用的檔案裡')
+
+  r.section('每日上限：只有資料庫明確說可以才放行')
+  r.check(quotaReason({ data: true, error: null }) === null, 'true：放行')
+  r.check(quotaReason({ data: false, error: null }) === 'daily_limit', 'false：daily_limit')
+  r.check(quotaReason({ data: null, error: { code: 'PGRST202' } }) === 'service_unavailable', '函式出錯（例如 migration 還沒推）：service_unavailable')
+  r.check(quotaReason({ data: true, error: { code: 'x' } }) === 'service_unavailable', '有錯誤就不放行，不管 data 是什麼')
+  r.check(quotaReason({ data: null, error: null }) === 'service_unavailable', '沒有錯誤也沒有結果：不放行')
+  {
+    const { status, body } = readError('daily_limit')
+    r.check(status === 429 && body.error.action === null, '狀態碼 429、沒有按鈕')
+    r.check(body.error.message === '今日的影像辨識次數已達 15 次上限，請手動填寫欄位，或於明日再試。', '訊息')
+  }
 
   r.section('給模型的指示')
   const prompt1 = buildPrompt(OPTIONS, 1)

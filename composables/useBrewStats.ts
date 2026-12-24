@@ -18,6 +18,12 @@ export function useBrewStats() {
     return (data ?? []) as unknown as StatBrew[]
   }
 
+  /** 自己的紀錄有沒有：有是 1、沒有是 0，查不到是 null（第一次新增紀錄的提示，utils/firstBrew.ts） */
+  async function countOwnBrews(): Promise<number | null> {
+    const { data, error } = await supabase.from('brews').select('id').eq('is_sample', false).limit(1)
+    return error ? null : data.length
+  }
+
   async function fetchGoals(): Promise<GoalRow[]> {
     const { data, error } = await supabase
       .from('weekly_goals')
@@ -27,5 +33,5 @@ export function useBrewStats() {
     return (data ?? []) as unknown as GoalRow[]
   }
 
-  return { fetchStats, fetchGoals }
+  return { fetchStats, countOwnBrews, fetchGoals }
 }

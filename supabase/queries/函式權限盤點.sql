@@ -40,12 +40,15 @@ with known(name, source) as (values
   ('rls_auto_enable',    '後台：Authentication → Auto-enable RLS for new tables（event trigger ensure_rls）'),
   ('get_shared_brew',    'migration：20260930100000_shared_brew_has_photo.sql'),
   ('create_brew_share',  'migration：20260923120000_brew_shares_send_model.sql'),
-  ('get_shared_bean_photo_path', 'migration：20260929100000_shared_bean_photo.sql')
+  ('get_shared_bean_photo_path', 'migration：20260929100000_shared_bean_photo.sql'),
+  ('record_bean_photo_read', 'migration：20261224100000_bean_photo_reads.sql')
 ),
 
 -- 分享的兩支函式（《01》§14）。get_shared_brew 是匿名的人唯一的入口；
 -- create_brew_share 只給登入者。set_brew_share_notes 已在傳送模型裡移除，
 -- 正式庫上還看得到它就代表 20260923120000 沒推上去（它會被標成「不在任何 migration 裡」）。
+--
+-- record_bean_photo_read 只給登入者：數自己今天辨識幾次、沒到上限就記一筆（《01》§16）。
 --
 -- get_shared_bean_photo_path 不在這份清單上：它只給 service_role（分享頁的照片由伺服器端讀，
 -- 《01》§14.5），anon 與 authenticated 都不該叫得動。它要是出現在結果裡，
@@ -53,7 +56,8 @@ with known(name, source) as (values
 allowed(name, role) as (values
   ('get_shared_brew',   'anon'),
   ('get_shared_brew',   'authenticated'),
-  ('create_brew_share', 'authenticated')
+  ('create_brew_share', 'authenticated'),
+  ('record_bean_photo_read', 'authenticated')
 ),
 
 fns as (

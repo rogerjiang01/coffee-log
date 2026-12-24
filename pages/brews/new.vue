@@ -27,6 +27,9 @@ const ready = ref(false)
 const initial = ref<Partial<BrewFormValues> | undefined>(undefined)
 const initialSteps = ref<StepInput[] | undefined>(undefined)
 const copiedFrom = ref<string | null>(null)
+/** 帳號的第一筆紀錄：標題下方多一句說明。表單出現之前就要知道，不然表單會被往下推（utils/firstBrew.ts） */
+const firstBrew = ref(false)
+const { countOwnBrews } = useBrewStats()
 
 // 暫存依進入方式分開：複製 A 的暫存不能還原進複製 B（《02》§6、utils/draft.ts）
 const entry = {
@@ -65,6 +68,7 @@ onMounted(async () => {
   if (!copyId) {
     // 只帶豆子。常用器材由表單帶入（下面的 default-equipment），不靠「沒有初始值」
     if (beanId) initial.value = { bean_id: beanId }
+    firstBrew.value = await isFirstBrew(cache.peek<StatBrew[]>(cacheKeys.brewStats())?.data ?? null, countOwnBrews)
     ready.value = true
     return
   }
@@ -278,7 +282,10 @@ async function onSubmit(payload: {
       </div>
     </div>
 
-    <div v-else class="mt-8">
+    <!-- 第一次新增紀錄的提示：左側和卡片裡的字對齊，樣式是卡片下方的說明（FormNote） -->
+    <FormNote v-if="ready && firstBrew" class="card-pad-x mt-3">{{ FIRST_BREW_HINT }}</FormNote>
+
+    <div v-if="ready" class="mt-8">
       <BrewForm
         ref="form"
         :draft-key="draftKey"

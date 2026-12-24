@@ -1,5 +1,8 @@
 import tailwindcss from '@tailwindcss/vite'
 
+// 連結預覽（2026-12-24，《02》§3「連結預覽」）：把網址貼到聊天室時出現的說明與圖。
+const DESCRIPTION = '用自己的文字，重現每一杯手沖咖啡'
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-08-31',
   devtools: { enabled: true },
@@ -43,12 +46,13 @@ export default defineNuxtConfig({
     // 階段 2 起恢復模組預設的自動導向：未登入者一律導向 /login。
     // exclude 需自行加上 /signup，否則還沒有帳號的人會被導走、無法註冊。
     // /forgot-password 同理：忘記密碼的人還沒登入（《02》§3）。
+    // /privacy 是隱私說明：註冊之前就要看得到（《02》§3）。
     // /s/* 是分享頁（《02》§7.2）：朋友不論有沒有登入都能看。
     // 模組把 * 換成 .*，所以 '/s/*' 只放行 /s/ 底下，不會放行其他路徑。
     redirectOptions: {
       login: '/login',
       callback: '/confirm',
-      exclude: ['/signup', '/forgot-password', '/s/*'],
+      exclude: ['/signup', '/forgot-password', '/privacy', '/s/*'],
     },
 
     cookieOptions: {
@@ -90,6 +94,20 @@ export default defineNuxtConfig({
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
         { name: 'apple-mobile-web-app-title', content: 'Laeta' },
+        // 連結預覽：寫在這裡，每一頁（含分享頁 /s/）伺服器送出的 HTML 都有——聊天軟體不執行 JavaScript。
+        // 分享頁沿用同一組，不放個別紀錄的內容。**不要加 og:url**：每一頁都一樣的話，分享頁會被當成首頁。
+        // 圖要寫完整網址，由 scripts/og-image.mjs 產生；換圖要換版本目錄，聊天軟體會記住抓過的圖
+        { name: 'description', content: DESCRIPTION },
+        { property: 'og:title', content: 'Laeta 手沖咖啡紀錄' },
+        { property: 'og:description', content: DESCRIPTION },
+        { property: 'og:site_name', content: 'Laeta' },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:locale', content: 'zh_TW' },
+        { property: 'og:image', content: 'https://laeta.tw/brand/v2/og.jpg' },
+        { property: 'og:image:width', content: '1200' },
+        { property: 'og:image:height', content: '630' },
+        { property: 'og:image:alt', content: 'Laeta' },
+        { name: 'twitter:card', content: 'summary_large_image' },
       ],
       link: [
         // 加到主畫面後以獨立視窗開啟，不帶瀏覽器 UI（display: standalone）。

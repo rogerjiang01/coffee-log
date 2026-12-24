@@ -256,6 +256,8 @@ export const STATES = [
 
   // ── 六張表單與錯誤狀態
   ...['/beans/new', '/beans/b1/edit', '/brews/new', '/brews/r2/edit', '/equipment/new', '/equipment/e1/edit'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
+  // 第一次新增紀錄（2026-12-24）：只有範例紀錄的人，標題下方多一句說明
+  { page: '新增紀錄', state: '第一次', url: '/brews/new', user: 'sample' },
   // 器材的新增、編輯：儲存是頁首右上的 ✓（2026-12-21），型號沒選時停用，按不出「欄位錯誤」——「新增器材 一般」就是停用的樣子
   ...['/beans/new', '/brews/new'].map(url => ({ page: PAGE_OF[url], state: '欄位錯誤', url, act: p => click(p, 'button[type=submit]') })),
   // 2026-12-15：必填提示一填好就消失（按鈕旁的總提示照舊）。紀錄：填了粉重；豆子：填了豆名；器材：選了型號
@@ -393,6 +395,11 @@ export const STATES = [
     readError('service_unavailable', 503, '辨識服務暫時無法使用，請稍後再試。', 'retry'), { crop: 'confirm' }) },
   { page: '編輯豆子', state: '辨識錯誤 無法辨識文字', url: '/beans/b1/edit', act: p => readFlow(p,
     readError('nothing_read', 422, '無法辨識照片中的文字，請在光線充足處靠近重新拍攝。', 'retake')) },
+  // 新增頁：封面照片與先填好的豆名都要留著（2026-12-24）
+  { page: '新增豆子', state: '辨識錯誤 已達每日上限', url: '/beans/new', act: async (p) => {
+    await p.locator('#bean-name').fill('先填好的豆名')
+    await readFlow(p, readError('daily_limit', 429, '今日的影像辨識次數已達 15 次上限，請手動填寫欄位，或於明日再試。', null), { crop: 'confirm' })
+  } },
   { page: '編輯豆子', state: '辨識錯誤 無法連線', url: '/beans/b1/edit', act: async (p) => {
     await p.evaluate(() => Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }))
     await readFlow(p, ok())
@@ -519,6 +526,9 @@ export const STATES = [
   { page: '登入', state: '欄位錯誤', url: '/login', user: false, act: p => click(p, 'button[type=submit]') },
   { page: '登入', state: '帳密錯誤', url: '/login', user: false, act: async (p) => { await p.locator('input[type=email]').fill('a@b.test'); await p.locator('input[type=password]').fill('wrongpass'); await click(p, 'button[type=submit]'); await p.waitForTimeout(800) } },
   { page: '註冊', state: '一般', url: '/signup', user: false },
+  // 隱私說明（2026-12-24）：登入前後都看得到，差在分頁列
+  { page: '隱私說明', state: '未登入', url: '/privacy', user: false },
+  { page: '隱私說明', state: '已登入', url: '/privacy' },
   { page: '註冊', state: '欄位錯誤', url: '/signup', user: false, act: p => click(p, 'button[type=submit]') },
   { page: '註冊', state: '確認信寄出了', url: '/signup', user: false, act: async (p) => { await p.locator('input[type=email]').fill('a@b.test'); await p.locator('input[type=password]').fill('goodpass1'); await click(p, 'button[type=submit]'); await p.waitForTimeout(800) } },
   // 忘記密碼（2026-12-22）
