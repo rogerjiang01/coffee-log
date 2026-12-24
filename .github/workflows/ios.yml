@@ -20,7 +20,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       DEVICE: iPhone 17
       NUXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54332
@@ -58,6 +58,12 @@ jobs:
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
+          # 剛開機時還在背景整理，這時跑測試會逾時（Timed out waiting for AX loaded）：先打開設定，等機器閒下來，最多 10 分鐘
+          xcrun simctl launch "$DEVICE" com.apple.Preferences
+          for _ in $(seq 40); do
+            LOAD=$(sysctl -n vm.loadavg | awk '{ print int($2) }'); echo "負載 $LOAD"
+            [ "$LOAD" -lt "$(sysctl -n hw.ncpu)" ] && break; sleep 15
+          done
           xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100
 
       - name: 走一遍
@@ -66,13 +72,22 @@ jobs:
           run_tests() { # 結果的名稱、-only-testing 或 -skip-testing
             xcodebuild test-without-building -project ios/App/App.xcodeproj -scheme App \
               -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build \
-              -parallel-testing-enabled NO -resultBundlePath "out/$1.xcresult" "$2" >> out/test.log 2>&1
+              -parallel-testing-enabled NO -resultBundlePath "out/$1.xcresult" "$2" > "out/$1.log" 2>&1
+            local code=$?
+            cat "out/$1.log" >> out/test.log
+            return $code
+          }
+          run_twice_if_not_ready() { # 測試一步都還沒開始就失敗（模擬器沒準備好）才重來一次；測試沒過不重來
+            run_tests "$@" && return 0
+            local code=$?
+            grep -q "failed to initialize for UI testing" "out/$1.log" || return $code
+            rm -rf "out/$1.xcresult"
+            run_tests "$@"
           }
           set +e
-          touch out/test.log
-          run_tests result -skip-testing:AppUITests/AppUITests/testAfterReinstall & TESTS=$!
+          run_twice_if_not_ready result -skip-testing:AppUITests/AppUITests/testAfterReinstall & TESTS=$!
           # 第一次裝測試要好幾分鐘，畫面上什麼都沒有：測試開始了才錄
-          until grep -q "^Test Case.*started" out/test.log || ! kill -0 $TESTS 2> /dev/null; do sleep 0.5; done
+          until grep -qs "^Test Case.*started" out/result.log || ! kill -0 $TESTS 2> /dev/null; do sleep 0.5; done
           xcrun simctl io "$DEVICE" recordVideo --codec=h264 --force out/錄影.mp4 2> out/record.log & VIDEO=$!
           until grep -q "Recording started" out/record.log; do sleep 0.2; done
           START=$(node -p 'Date.now() / 1000')
@@ -80,9 +95,10 @@ jobs:
           # 刪掉 App 再重裝（前面的測試結束時是登入的）。Keychain 裡還剩幾筆：不是 0 就證明 iOS 沒有跟著刪
           xcrun simctl uninstall "$DEVICE" tw.laeta.app
           UDID=$(xcrun simctl list devices booted -j | node -p 'Object.values(JSON.parse(require("fs").readFileSync(0, "utf8")).devices).flat()[0].udid')
-          LEFT=$(sqlite3 "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Keychains/keychain-2-debug.db" "select count(*) from genp where agrp like '%tw.laeta.app'")
+          KEYCHAIN="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Keychains/keychain-2-debug.db"
+          LEFT=$(sqlite3 "$KEYCHAIN" "select count(*) from genp where agrp like '%tw.laeta.app'")
           echo "NOTE 刪掉 App 之後，Keychain 裡還留著 ${LEFT:-讀不到} 筆" >> out/test.log
-          run_tests reinstall -only-testing:AppUITests/AppUITests/testAfterReinstall || RESULT=1
+          run_twice_if_not_ready reinstall -only-testing:AppUITests/AppUITests/testAfterReinstall || RESULT=1
           kill -INT $VIDEO; wait $VIDEO; kill $SERVER
           # 每一步在錄影裡的第幾秒
           grep -E "^(MARK|NOTE)|Test Case.*(started|passed|failed)|error:" out/test.log | node -e '
@@ -112,7 +128,7 @@ jobs:
                   const name = a.suggestedHumanReadableName.replace(/_\d+_[0-9A-F-]{36}/, "")
                   fs.copyFileSync(dir + a.exportedFileName, `out/截圖/${String(++n).padStart(2, "0")}_${name}`)
                 }'
-          rm -rf out/*.xcresult out/record.log
+          rm -rf out/*.xcresult out/record.log out/result.log out/reinstall.log
           ls out/截圖
           # 當機的是哪一個程式、為什麼（沒有就什麼都不印）
           for f in out/截圖/*.ips; do [ -f "$f" ] && head -c 6000 "$f" | grep -E '"(app_name|bundleID|procName|type|signal|indicator)"|"exception"|"termination"'; done; true

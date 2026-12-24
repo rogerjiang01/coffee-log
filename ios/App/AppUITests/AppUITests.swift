@@ -35,8 +35,7 @@ final class AppUITests: XCTestCase {
         openNewBrew()
         pickBean()
         let dose = field("粉重")
-        dose.tap()
-        dose.typeText("17.3")
+        type("17.3", into: dose)
         shot("新增紀錄")
         dismissKeyboard()
         let save = app.buttons["儲存"]
@@ -208,11 +207,9 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(email.waitForExistence(timeout: 30), "沒登入：到登入頁")
         settle(2)
         shot("登入")
-        email.tap()
-        email.typeText("fake@example.test")
+        type("fake@example.test", into: email)
         let secret = app.secureTextFields.firstMatch
-        secret.tap()
-        secret.typeText(password)
+        type(password, into: secret)
         shot("登入_鍵盤")
         mark("按登入")
         secret.typeText("\n")
@@ -272,6 +269,16 @@ final class AppUITests: XCTestCase {
 
     private func scrollTo(_ element: XCUIElement) {
         for _ in 0..<8 where !(element.exists && element.isHittable && element.frame.maxY < app.frame.height - 40) { app.swipeUp() }
+    }
+
+    /// 點了之後等鍵盤出來才打字；雲端的機器慢，點一下不一定馬上有反應
+    private func type(_ text: String, into element: XCUIElement) {
+        for _ in 0..<4 {
+            element.tap()
+            if app.keyboards.firstMatch.waitForExistence(timeout: 10) { break }
+        }
+        settle()
+        element.typeText(text)
     }
 
     private func dismissKeyboard() {
