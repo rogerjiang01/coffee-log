@@ -212,6 +212,8 @@ export default function run() {
     r.check(beanReadFailureFromResponse(415, { error: { reason: 'unsupported_photo' } }).message === '不支援此照片格式，請上傳 JPEG 或 PNG 檔案。', '格式')
     const signedOut = beanReadFailureFromResponse(401, { error: { reason: 'not_signed_in' } })
     r.check(signedOut.actionLabel === null, '登入逾時：不配按鈕')
+    const limit = beanReadFailureFromResponse(429, { error: { reason: 'daily_limit' } })
+    r.check(limit.message === '今日的影像辨識次數已達 15 次上限，請手動填寫欄位，或於明日再試。' && limit.actionLabel === null, '達到每日上限：不配按鈕')
     r.check(beanReadFailureFromResponse(413, '<html>').reason === 'photo_too_large', 'Vercel 自己回的 413（不是這支 API 的 JSON）：照片過大')
     r.check(beanReadFailureFromResponse(500, null).reason === 'service_unavailable', '認不得的錯誤：服務暫時無法使用')
     r.check(beanReadFailureFromResponse(500, { error: { reason: 'offline' } }).reason === 'service_unavailable', '伺服器不會回 offline：當成服務的問題')

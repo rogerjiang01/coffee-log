@@ -98,6 +98,8 @@ const suites = [
   ['unit/color-literal.test.mjs', '色碼只能出現在 tokens.css'],
   ['unit/date-format.test.mjs', '畫面上的日期一律經過 utils/formDate.ts'],
   ['unit/vue-template-dev.test.mjs', '開發模式下的 Vue 範本編譯'],
+  ['unit/security-headers.test.mjs', 'vercel.json 的標頭'],
+  ['unit/backup.test.mjs', 'pnpm backup'],
   ['unit/before-release.test.mjs', '上線前要拿掉的標記'],
   ['unit/ios-scroll-verdict.test.mjs', 'iOS 捲動測試的判讀'],
   ['unit/verify-lock.test.mjs', '驗證工具的鎖（shots 跑到一半被重新建置）'],
@@ -113,6 +115,7 @@ const suites = [
   ['db/brew-save.test.mjs', '新增紀錄：分段失敗後再按儲存'],
   ['db/weekly-goals.test.mjs', '每週記錄目標（資料庫）'],
   ['db/bean-blend.test.mjs', '配方豆（資料庫）'],
+  ['db/bean-photo-reads.test.mjs', '拍豆袋辨識的每日上限（資料庫）'],
 ]
 
 let totalPass = 0

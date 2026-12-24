@@ -8,14 +8,16 @@
 //   失敗：{ error: { reason, message, action } }。message 直接顯示；action 是要配的按鈕：retry「重試」、retake「重新拍攝」
 //
 // **只有登入的人能呼叫**：每呼叫一次都要付模型的錢。
-// 這支 API 不寫資料庫：照片的上傳與儲存、新增自訂的處理法與品種，都由前端在使用者按儲存時做。
+// **每人每天最多 15 次**（2026-12-24，《01》§16）：前面的檢查都通過、呼叫模型之前記一次；
+// 有呼叫模型就算一次，不管有沒有讀出結果。達到上限回 429 daily_limit。
+// 除了這個次數，這支 API 不寫資料庫：照片的上傳與儲存、新增自訂的處理法與品種，都由前端在使用者按儲存時做。
 // 讀選項（產國、處理法、品種、風味標籤）用使用者自己的身分，RLS 只給系統內建＋他自己建的。
 // 產區與咖啡店名先比對這位使用者填過的（2026-12-11 Roger）：伺服器讀他最近 HISTORY_LIMIT 支豆子
 // （範例資料不算），去掉重複後放進指示，前端不用另外傳。用了幾筆寫在記錄裡（只記數量，不記內容）。
 
 import { serverSupabaseClient, serverSupabaseUser } from '#supabase/server'
 import {
-  buildHistory, checkPhotos, readBeanPhotos, readError, HISTORY_LIMIT, MAX_TOTAL_BYTES, type Country, type ReadOptions,
+  buildHistory, checkPhotos, quotaReason, readBeanPhotos, readError, HISTORY_LIMIT, MAX_TOTAL_BYTES, type Country, type ReadOptions,
 } from '../../utils/beanPhotoRead'
 import { claudeModelCall, KEY_ENV, readApiKey } from '../../utils/beanPhotoReadClaude'
 
@@ -71,7 +73,13 @@ export default defineEventHandler(async (event) => {
   } as unknown as ReadOptions
   console.info(`[bean-photo-read] 豆子 ${beans.data?.length ?? 0} 支 → 產區 ${history.regions.length}、店名 ${history.roasters.length}；風味標籤 ${options.flavorTags.length}`)
 
-  // 5. 讀
+  // 5. 每日上限：數今天幾次、沒到就記一筆，由資料庫的函式一次做完。用使用者自己的身分呼叫
+  const quota = await client.rpc('record_bean_photo_read' as never, { p_photo_count: checked.photos.length } as never)
+  if (quota.error) console.error(`[bean-photo-read] 記錄辨識次數失敗：${quota.error.code ?? ''}`)
+  const blocked = quotaReason(quota)
+  if (blocked) return fail(blocked)
+
+  // 6. 讀
   const result = await readBeanPhotos(checked.photos, options, claudeModelCall(apiKey))
   setResponseStatus(event, result.status)
   return result.body

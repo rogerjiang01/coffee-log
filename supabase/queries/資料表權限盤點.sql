@@ -56,7 +56,8 @@ with known(name, source) as (values
   ('brew_shares',        'migration：20260923110000_brew_shares.sql'),
   ('brew_share_events',  'migration：20260923110000_brew_shares.sql'),
   ('weekly_goals',       'migration：20261006100000_weekly_goals.sql'),
-  ('bean_components',    'migration：20261211100000_bean_blend.sql')
+  ('bean_components',    'migration：20261211100000_bean_blend.sql'),
+  ('bean_photo_reads',   'migration：20261224100000_bean_photo_reads.sql')
 ),
 
 -- anon 一列都沒有：匿名的人只透過 get_shared_brew 讀資料，不碰表
@@ -91,7 +92,8 @@ allowed(tbl, role, privs) as (values
   ('brew_shares',        'service_role',  'all'),
   ('brew_share_events',  'service_role',  'all'),
   ('weekly_goals',       'authenticated', 'select,insert'),
-  ('bean_components',    'authenticated', 'select,insert,delete')
+  ('bean_components',    'authenticated', 'select,insert,delete'),
+  ('bean_photo_reads',   'authenticated', 'select')
 ),
 
 privs(p, o) as (
