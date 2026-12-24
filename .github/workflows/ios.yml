@@ -1,6 +1,7 @@
 # iOS App（2026-12-24）：建置、在模擬器上走一遍，截圖與錄影放在這一次執行的 artifacts。
 #
-# - 只在 app-shell 分支觸發。機器是標準的 macos-26（公開的版本庫免費），不要換成 large、xlarge：那些要付費
+# - 只在 app-shell 分支觸發。機器是標準的 macos-26-intel（公開的版本庫免費），不要換成 large、xlarge：那些要付費。
+#   原本用 macos-26（Apple 晶片，比較快）：2026-12-24 兩次都排 15 分鐘排不到、被 GitHub 取消，才換成 Intel
 # - 一律用假後端（scripts/flow/fake-server.mjs），不連正式的 Supabase；沒有任何金鑰，也不需要 Apple 的憑證（模擬器用 ad hoc 簽署）
 # - 產出的 App 連的是假後端，不能拿去上架
 name: iOS
@@ -18,8 +19,8 @@ concurrency:
 
 jobs:
   simulator:
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     env:
       DEVICE: iPhone 17
       NUXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54332
