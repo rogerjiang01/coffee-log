@@ -37,6 +37,8 @@ const entry = {
   bean: typeof route.query.bean === 'string' ? route.query.bean : null,
 }
 const draftKey = newBrewDraftKey(entry)
+// 打開、第一次改動、存成功各記一筆（《01》§9.3）
+const formEvents = useBrewFormEvents(brewSaveEntry(draftKey))
 // ‹ 離開：有上一頁就退回上一頁；沒有上一頁時才看網址（utils/navigation.ts）——
 // 複製回來源紀錄、指定豆子回那支豆子、都沒有回總覽
 const leaveTo = newBrewLeaveTarget(entry)
@@ -143,12 +145,13 @@ async function onSubmit(payload: {
   formDurationSeconds: number
   paramsDurationSeconds: number
   tastingDurationSeconds: number
+  resumed: boolean | null
 }) {
   if (!userId.value) {
     error.value = SESSION_EXPIRED
     return
   }
-  const { values, steps, flavorTagIds, formDurationSeconds, paramsDurationSeconds, tastingDurationSeconds } = payload
+  const { values, steps, flavorTagIds, formDurationSeconds, paramsDurationSeconds, tastingDurationSeconds, resumed } = payload
 
   saving.value = true
   error.value = ''
@@ -226,13 +229,16 @@ async function onSubmit(payload: {
   }
 
   // 耗時：每次儲存記一列（§9.2）。寫在 clearDraft 之前——清暫存會把計時器歸零。
-  // 失敗不影響已經存好的紀錄，也不顯示錯誤
-  await saveEvent.record({
-    brewId,
-    userId: userId.value,
-    entry: brewSaveEntry(draftKey),
-    duration: { total: formDurationSeconds, params: paramsDurationSeconds, tasting: tastingDurationSeconds },
-  })
+  // 失敗不影響已經存好的紀錄，也不顯示錯誤。表單事件的 save 一起送，換頁前送完
+  await Promise.all([
+    saveEvent.record({
+      brewId,
+      userId: userId.value,
+      entry: brewSaveEntry(draftKey),
+      duration: { total: formDurationSeconds, params: paramsDurationSeconds, tasting: tastingDurationSeconds },
+    }),
+    formEvents.record('save', resumed),
+  ])
 
   // 存成功了，這份暫存沒有用了（碼錶的狀態一起清，BrewForm 的 clearDraft）
   form.value?.clearDraft()
@@ -296,6 +302,8 @@ async function onSubmit(payload: {
         submit-label="儲存"
         :busy="saving"
         :error="error"
+        @opened="formEvents.record('open', $event)"
+        @edited="formEvents.record('input', $event)"
         @submit="onSubmit"
       />
     </div>

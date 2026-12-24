@@ -16,6 +16,9 @@ const notFound = computed(() => props.error?.statusCode === 404)
 // 這一頁本身是登入牆後面的，我沒辦法自動走到它。
 const code = computed(() => errorReportCode(props.error))
 
+// 記下來（《01》§17）。404 不記，由 utils/clientError.ts 判斷
+onMounted(() => reportClientError(props.error))
+
 // clearError 會把錯誤狀態清掉再導頁，直接用 NuxtLink 的話錯誤會留著
 function goHome() {
   clearError({ redirect: '/' })

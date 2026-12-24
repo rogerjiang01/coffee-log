@@ -1,5 +1,10 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(pnpm backup)",
+      "Bash(pnpm backup --if-older *)",
+      "Bash(pnpm db:check)"
+    ],
     "ask": [
       "Bash(git push *main*)",
       "Bash(git -C * push *main*)",
@@ -9,7 +14,19 @@
       "Bash(git push deploy)",
       "Bash(git push *HEAD)",
       "Bash(git push *--all*)",
-      "Bash(git push *--mirror*)"
+      "Bash(git push *--mirror*)",
+      "Bash(pnpm db:push*)",
+      "Bash(pnpm * db:push*)",
+      "Bash(npm run db:push*)",
+      "Bash(node *scripts/db/push*)",
+      "Bash(supabase *)",
+      "Bash(pnpm supabase*)",
+      "Bash(pnpm * supabase*)",
+      "Bash(pnpx supabase*)",
+      "Bash(npx supabase*)",
+      "Bash(npx * supabase*)",
+      "Bash(*.bin/supabase *)",
+      "Bash(node *supabase/dist/supabase.js*)"
     ]
   }
 }

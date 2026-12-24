@@ -3,6 +3,9 @@ import tailwindcss from '@tailwindcss/vite'
 // 連結預覽（2026-12-24，《02》§3「連結預覽」）：把網址貼到聊天室時出現的說明與圖。
 const DESCRIPTION = '用自己的文字，重現每一杯手沖咖啡'
 
+// 專案沒有裝 @types/node，process.env 沒有型別
+const commitSha = (process as unknown as { env: Record<string, string | undefined> }).env.VERCEL_GIT_COMMIT_SHA
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-08-31',
   devtools: { enabled: true },
@@ -27,6 +30,13 @@ export default defineNuxtConfig({
     // （沒有 routeRules、沒有 prerender、資料一律在 onMounted 現查），
     // 關掉沒有損失。
     appManifest: false,
+  },
+
+  runtimeConfig: {
+    public: {
+      // commit 短碼，記錯誤時一起存（utils/clientError.ts）。Vercel 建置時才有這個變數，本機是空字串
+      appVersion: commitSha?.slice(0, 7) ?? '',
+    },
   },
 
   css: ['~/assets/css/main.css'],
