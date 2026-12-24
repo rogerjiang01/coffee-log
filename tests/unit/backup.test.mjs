@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createReport } from '../helpers/report.mjs'
-import { BUCKETS, UNFINISHED, backup, gitRepoOf } from '../../scripts/backup/backup.mjs'
+import { BUCKETS, KEEP_DAYS, UNFINISHED, backup, gitRepoOf } from '../../scripts/backup/backup.mjs'
 
 const SQL = { 'roles.sql': 'CREATE ROLE "x";\n', 'schema.sql': 'SET a = 1;\nCREATE TABLE IF NOT EXISTS "public"."beans" ();\n', 'data.sql': 'SET a = 1;\nCOPY "public"."beans" ("id") FROM stdin;\n1\n\\.\n' }
 const PHOTOS = { 'bean-photos': ['u1/a.webp', 'u1/a.thumb', 'u2/b.jpg'], 'brew-photos': [] }
@@ -132,6 +132,23 @@ export default function run() {
     r.check(/不是完整的備份/.test(partial.text) && /data\.sql\s+沒有這個檔案/.test(partial.text) && /bean-photos\s*沒有下載/.test(partial.text), '列出留下了什麼、少了什麼')
     const retry = go({}, { root: partial.root })
     r.check(retry.ok && retry.dir.endsWith('2026-12-24-090507') && fs.existsSync(partial.dir), '失敗之後再跑一次：另外存，未完成的留著')
+
+    r.section('超過 90 天的備份：只列出，不刪')
+    {
+      const root = path.join(temp, 'old')
+      // 2026-12-24 往回：9/25 是 90 天前（還在期限內）、9/24 是 91 天前
+      const names = ['2026-09-25', '2026-09-24', '2026-09-24-101500', '2026-06-01-未完成', '照片', '2026-01-01 複本']
+      for (const name of names) fs.mkdirSync(path.join(root, name), { recursive: true })
+      fs.writeFileSync(path.join(root, '2026-01-02'), '檔案，不是資料夾')
+      const listed = text => text.split('\n').flatMap(line => line.match(/^  (\S+)（(\d+) 天前）$/)?.slice(1, 3).join(':') ?? [])
+      const run = go({}, { root })
+      r.check(listed(run.text).join() === '2026-06-01-未完成:206,2026-09-24:91,2026-09-24-101500:91', '列出超過 90 天的，由舊到新；未完成的也算')
+      r.check(/請手動刪除/.test(run.text) && !/2026-09-25（/.test(run.text), '剛好 90 天的不列；名稱不是日期的、不是資料夾的也不列')
+      r.check(names.every(name => fs.existsSync(path.join(root, name))), '一個都沒有刪')
+      r.check(!/請手動刪除/.test(go({ codes: { cp: 1 } }, { root }).text), '備份失敗時不提醒（舊的可能是唯一完整的一份）')
+      r.check(!/請手動刪除/.test(ok.text), '沒有過期的就不寫')
+      r.check(KEEP_DAYS === 90 && fs.readFileSync(new URL('../../pages/privacy.vue', import.meta.url), 'utf8').includes(`備份中的資料最多保留 ${KEEP_DAYS} 天`), '天數和隱私說明一致')
+    }
 
     r.section('接線')
     const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
