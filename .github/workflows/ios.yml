@@ -1,7 +1,8 @@
 # iOS App（2026-12-24）：建置、在模擬器上走一遍，截圖與錄影放在這一次執行的 artifacts。
 #
-# - 只在 app-shell 分支觸發。機器是標準的 macos-26-intel（公開的版本庫免費），不要換成 large、xlarge：那些要付費。
-#   原本用 macos-26（Apple 晶片，比較快）：2026-12-24 兩次都排 15 分鐘排不到、被 GitHub 取消，才換成 Intel
+# - 只在 app-shell 分支觸發。機器都是標準的（公開的版本庫免費），不要換成 large、xlarge：那些要付費
+# - 兩種機器各跑一次，一種過了就算數：macos-26（Apple 晶片）比較快但常常排不到，15 分鐘後被 GitHub 取消；
+#   macos-26-intel 排得到，但模擬器很慢、偶爾開不起來（2026-12-24 都遇過）
 # - 一律用假後端（scripts/flow/fake-server.mjs），不連正式的 Supabase；沒有任何金鑰，也不需要 Apple 的憑證（模擬器用 ad hoc 簽署）
 # - 產出的 App 連的是假後端，不能拿去上架
 name: iOS
@@ -19,8 +20,12 @@ concurrency:
 
 jobs:
   simulator:
-    runs-on: macos-26-intel
-    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
     env:
       DEVICE: iPhone 17
       NUXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54332
@@ -56,8 +61,14 @@ jobs:
         run: |
           # 不接實體鍵盤，畫面上才會出現軟體鍵盤
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          xcrun simctl boot "$DEVICE"
-          xcrun simctl bootstatus "$DEVICE" -b
+          # 正常 4 分鐘內開好，偶爾會卡在 Waiting on System App 一直不結束：10 分鐘沒開好就清掉重來，最多三次
+          for attempt in 1 2 3; do
+            xcrun simctl boot "$DEVICE"
+            perl -e 'alarm shift; exec @ARGV' 600 xcrun simctl bootstatus "$DEVICE" -b > boot.log && break
+            tail -3 boot.log; echo "第 $attempt 次沒開好"
+            xcrun simctl shutdown "$DEVICE"; xcrun simctl erase "$DEVICE"
+            [ "$attempt" -lt 3 ] || exit 1
+          done
           # 剛開機時還在背景整理，這時跑測試會逾時（Timed out waiting for AX loaded）：先打開設定，等機器閒下來，最多 10 分鐘
           xcrun simctl launch "$DEVICE" com.apple.Preferences
           for _ in $(seq 40); do
@@ -136,7 +147,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: iOS模擬器-截圖與錄影
+          name: iOS模擬器-截圖與錄影-${{ matrix.runner }}
           path: out
           retention-days: 90
 
