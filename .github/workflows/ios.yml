@@ -1,8 +1,8 @@
 # iOS App（2026-12-24）：建置、在模擬器上走一遍，截圖與錄影放在這一次執行的 artifacts。
 #
 # - 只在 app-shell 分支觸發。機器都是標準的（公開的版本庫免費），不要換成 large、xlarge：那些要付費
-# - 兩種機器各跑一次，一種過了就算數：macos-26（Apple 晶片）比較快但常常排不到，15 分鐘後被 GitHub 取消；
-#   macos-26-intel 排得到，但模擬器很慢、偶爾開不起來（2026-12-24 都遇過）
+# - 只用 macos-26（Apple 晶片）。排隊 15 分鐘排不到時會被 GitHub 取消（not acquired by Runner），重跑就好；
+#   不要換成 macos-26-intel：排得到，但模擬器太慢，登入到一半就逾時（2026-12-24 跑過）
 # - 一律用假後端（scripts/flow/fake-server.mjs），不連正式的 Supabase；沒有任何金鑰，也不需要 Apple 的憑證（模擬器用 ad hoc 簽署）
 # - 產出的 App 連的是假後端，不能拿去上架
 name: iOS
@@ -20,11 +20,7 @@ concurrency:
 
 jobs:
   simulator:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-26, macos-26-intel]
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-26
     timeout-minutes: 75
     env:
       DEVICE: iPhone 17
@@ -147,15 +143,6 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: iOS模擬器-截圖與錄影-${{ matrix.runner }}
+          name: iOS模擬器-截圖與錄影
           path: out
           retention-days: 90
-
-      # 暫時：開發期間在紀錄裡印縮小的截圖（只有假資料），調好之後拿掉
-      - name: 縮小的截圖
-        if: always()
-        run: |
-          mkdir small
-          for f in out/截圖/*.png; do sips -s format jpeg -s formatOptions 35 -Z 700 "$f" --out "small/$(basename "$f" .png).jpg" > /dev/null; done
-          tar cf - small | base64 -b 4000 | sed 's/^/IMG:/'
-          tail -600 out/test.log

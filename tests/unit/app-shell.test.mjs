@@ -62,7 +62,7 @@ export default async function run() {
   r.section('建置流程（.github/workflows/ios.yml）')
   const workflow = read('.github/workflows/ios.yml')
   r.check(/^ {2}push:\n {4}branches: \[app-shell\]$/m.test(workflow) && !/pull_request|schedule|workflow_dispatch/.test(workflow), '只在 app-shell 分支觸發')
-  r.check(/^ {8}runner: \[macos-26, macos-26-intel\]$/m.test(workflow) && /runs-on: \$\{\{ matrix\.runner \}\}\n/.test(workflow), '標準的 macOS 機器，不是 large、xlarge')
+  r.check(/^ {4}runs-on: macos-26$/m.test(workflow), '標準的 macOS 機器，不是 large、xlarge')
   r.check(!/secrets\./.test(workflow) && /NUXT_PUBLIC_SUPABASE_URL: http:\/\/127\.0\.0\.1:/.test(workflow), '沒有金鑰，連的是本機的假後端')
 
   return r.finish()
