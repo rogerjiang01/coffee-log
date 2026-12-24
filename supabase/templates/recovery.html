@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>重設密碼</title>
+</head>
+<body style="margin:0;padding:0;background-color:#fffcf5;">
+<div style="display:none;max-height:0;overflow:hidden;">驗證碼 {{ .Token }}，1 小時內有效</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#fffcf5;">
+<tr><td align="center" bgcolor="#516e41" style="background-color:#516e41;padding:40px 20px;">
+<img src="https://laeta.tw/brand/v1/laeta-logo-email.png" width="140" height="45" alt="Laeta" style="display:block;border:0;color:#fffaef;font-family:-apple-system,'PingFang TC','Microsoft JhengHei',Arial,sans-serif;font-size:24px;">
+</td></tr>
+<tr><td align="center" style="padding:40px 20px 48px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:416px;">
+<tr><td style="font-family:-apple-system,'PingFang TC','Microsoft JhengHei',Arial,sans-serif;font-size:24px;line-height:32px;font-weight:500;color:#443d2d;">重設密碼</td></tr>
+<tr><td style="padding-top:12px;font-family:-apple-system,'PingFang TC','Microsoft JhengHei',Arial,sans-serif;font-size:16px;line-height:26px;color:#443d2d;">請在 Laeta 輸入以下驗證碼，設定新的密碼。</td></tr>
+<tr><td style="padding-top:28px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#d7ded4" style="background-color:#d7ded4;border-radius:24px;padding:24px 8px 24px 16px;font-family:-apple-system,'PingFang TC','Microsoft JhengHei',Arial,sans-serif;font-size:36px;line-height:44px;font-weight:500;letter-spacing:8px;color:#334727;">{{ .Token }}</td></tr></table></td></tr>
+<tr><td align="center" style="padding-top:12px;font-family:-apple-system,'PingFang TC','Microsoft JhengHei',Arial,sans-serif;font-size:14px;line-height:22px;color:#796d54;">1 小時內有效，只能使用一次</td></tr>
+<tr><td style="padding-top:32px;"><div style="border-top:1px solid #dad4c5;font-size:0;line-height:0;">&nbsp;</div></td></tr>
+<tr><td style="padding-top:20px;font-family:-apple-system,'PingFang TC','Microsoft JhengHei',Arial,sans-serif;font-size:14px;line-height:22px;color:#796d54;word-break:break-word;overflow-wrap:anywhere;">
+如果你有要求重設 {{ .Email }} 的密碼，請使用上方的驗證碼來完成此流程。如果你未提出此要求，請忽略這封電子郵件。
+</td></tr>
+<tr><td style="padding-top:20px;font-family:-apple-system,'PingFang TC','Microsoft JhengHei',Arial,sans-serif;font-size:14px;line-height:22px;color:#796d54;">
+<a href="https://laeta.tw" style="color:#516e41;text-decoration:none;">laeta.tw</a>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

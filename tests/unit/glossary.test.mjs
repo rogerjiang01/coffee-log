@@ -127,6 +127,17 @@ const banned = {
   查看照片: '放大豆袋照片',
   檢視照片: '放大豆袋照片',
   豆子照片: '豆袋照片',
+  // 十三、帳號（2026-12-22）
+  認證碼: '驗證碼',
+  確認碼: '驗證碼',
+  安全碼: '驗證碼',
+  重置密碼: '重設密碼',
+  找回密碼: '忘記密碼（登入頁的入口）／重設密碼（頁面與信件的標題）',
+  忘了密碼: '忘記密碼',
+  舊密碼: '原密碼',
+  修改電子郵件: '（忘記密碼頁的 ‹ 回步驟一重填，不另外給按鈕）',
+  更換電子郵件: '（忘記密碼頁的 ‹ 回步驟一重填，不另外給按鈕）',
+  查看密碼: '顯示密碼',
   // 九、前往紀錄
   查看紀錄: '前往紀錄',
   我的紀錄: '前往紀錄',
@@ -197,8 +208,14 @@ export default function run() {
   r.section('刻意不用的同義詞沒有出現在介面上')
   const sources = [...sourceFiles('components'), ...sourceFiles('pages'), ...sourceFiles('utils'), ...sourceFiles('composables'), 'app.vue', 'error.vue']
   const texts = sources.map(path => [path, stripComments(read(path))])
+  // 信件樣板（2026-12-22）：使用者也看得到，用詞和介面同一套。下面其他檢查只看 texts（介面）
+  const mails = readdirSync(new URL('supabase/templates', root)).filter(name => name.endsWith('.html')).map(name => `supabase/templates/${name}`)
+  const scanned = [...texts, ...mails.map(path => [path, stripComments(read(path))])]
+  const filesWith = (word, list) => list.filter(([, text]) => text.includes(word)).map(([path]) => path)
+  r.check(mails.includes('supabase/templates/recovery.html'), `信件樣板也掃（${mails.length} 封）`)
+  r.check(filesWith('重置密碼', [['supabase/templates/x.html', stripComments('<title>重置密碼</title>')]]).length === 1, '反例：信件寫「重置密碼」會被抓到')
   for (const [word, instead] of Object.entries(banned)) {
-    const hits = texts.filter(([, text]) => text.includes(word)).map(([path]) => path)
+    const hits = filesWith(word, scanned)
     r.check(hits.length === 0, `不用「${word}」，用「${instead}」${hits.length ? `：${hits.join('、')}` : ''}`)
   }
 

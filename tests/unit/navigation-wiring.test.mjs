@@ -42,7 +42,7 @@ const screens = {
   'pages/s/[code].vue': 'share',
 }
 // 還沒進到產品裡，不屬於三種畫面
-const outside = ['pages/login.vue', 'pages/signup.vue']
+const outside = ['pages/login.vue', 'pages/signup.vue', 'pages/forgot-password.vue']
 // 全螢幕的流程型：沒有分頁列、沒有 ‹（目標設定頁、結算頁，《03》§3）
 const fullscreen = ['pages/goal.vue', 'pages/brews/[id]/summary.vue']
 

@@ -67,6 +67,8 @@ const suites = [
   ['unit/photo-preload.test.mjs', '背景先載圖'],
   ['unit/photo-load-failure.test.mjs', '照片載入失敗時丟掉網址'],
   ['unit/error-message.test.ts', '錯誤訊息中文化'],
+  ['unit/password-reset.test.ts', '忘記密碼：驗證碼的整理與進度的保存'],
+  ['unit/password-reset-wiring.test.mjs', '忘記密碼的接線'],
   ['unit/css.test.mjs', '全域 CSS 的關鍵規則'],
   ['unit/portal.test.mjs', '浮層的 teleport 目標'],
   ['unit/photo-cropper.test.mjs', '照片裁切'],
