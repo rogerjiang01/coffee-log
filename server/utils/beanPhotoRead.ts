@@ -93,6 +93,18 @@ export function checkPhotos(parts: { bytes: Uint8Array }[]): { photos: Photo[] }
   return { photos }
 }
 
+// ── 每日上限（《01》§16） ─────────────────────────────
+
+/**
+ * record_bean_photo_read() 的結果 → 能不能呼叫模型。null 是可以。
+ * **函式出錯時不放行**：放行的話，資料庫一出問題就等於沒有上限。只有明確的 true 才放行
+ */
+export function quotaReason(result: { data: unknown, error: unknown }): ReadErrorReason | null {
+  if (result.error) return 'service_unavailable'
+  if (result.data === true) return null
+  return result.data === false ? 'daily_limit' : 'service_unavailable'
+}
+
 // ── 選項 ───────────────────────────────────────────────
 
 /** 《04》烘焙度 → beans.roast_level（《01》§3.4） */

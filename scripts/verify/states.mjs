@@ -393,6 +393,11 @@ export const STATES = [
     readError('service_unavailable', 503, '辨識服務暫時無法使用，請稍後再試。', 'retry'), { crop: 'confirm' }) },
   { page: '編輯豆子', state: '辨識錯誤 無法辨識文字', url: '/beans/b1/edit', act: p => readFlow(p,
     readError('nothing_read', 422, '無法辨識照片中的文字，請在光線充足處靠近重新拍攝。', 'retake')) },
+  // 新增頁：封面照片與先填好的豆名都要留著（2026-12-24）
+  { page: '新增豆子', state: '辨識錯誤 已達每日上限', url: '/beans/new', act: async (p) => {
+    await p.locator('#bean-name').fill('先填好的豆名')
+    await readFlow(p, readError('daily_limit', 429, '今日的影像辨識次數已達 15 次上限，請手動填寫欄位，或於明日再試。', null), { crop: 'confirm' })
+  } },
   { page: '編輯豆子', state: '辨識錯誤 無法連線', url: '/beans/b1/edit', act: async (p) => {
     await p.evaluate(() => Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }))
     await readFlow(p, ok())

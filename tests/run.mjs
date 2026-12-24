@@ -114,6 +114,7 @@ const suites = [
   ['db/brew-save.test.mjs', '新增紀錄：分段失敗後再按儲存'],
   ['db/weekly-goals.test.mjs', '每週記錄目標（資料庫）'],
   ['db/bean-blend.test.mjs', '配方豆（資料庫）'],
+  ['db/bean-photo-reads.test.mjs', '拍豆袋辨識的每日上限（資料庫）'],
 ]
 
 let totalPass = 0

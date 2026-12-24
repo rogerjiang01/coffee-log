@@ -17,8 +17,8 @@ export const KNOWN = [
     date: '2026-12-22', spec: '《03》§6.1 忘記密碼', reason: '這兩個狀態讓驗證回 403、更新密碼回 422，截的就是那一則錯誤',
   },
   {
-    check: 'console 錯誤', match: /^(?:新增|編輯)豆子 辨識錯誤 (?:未偵測到豆袋|服務暫時無法使用|無法辨識文字) (390|320)：Failed to load resource: the server responded with a status of (422|503)/, count: 6,
-    date: '2026-12-10', spec: '《03》§4.26 拍豆袋辨識的錯誤', reason: '這三個狀態讓假的辨識 API 回 422／503，截的就是那一則錯誤與按鈕',
+    check: 'console 錯誤', match: /^(?:新增|編輯)豆子 辨識錯誤 (?:未偵測到豆袋|服務暫時無法使用|無法辨識文字|已達每日上限) (390|320)：Failed to load resource: the server responded with a status of (422|429|503)/, count: 8,
+    date: '2026-12-10', spec: '《03》§4.26 拍豆袋辨識的錯誤', reason: '這四個狀態讓假的辨識 API 回 422／503／429，截的就是那一則錯誤與按鈕',
   },
   {
     check: 'console 錯誤', match: /^編輯器材 儲存失敗 (390|320)：Failed to load resource: the server responded with a status of 500/, count: 2,

@@ -46,4 +46,6 @@ export const TABLE_GRANTS = {
   weekly_goals:       { authenticated: ['select', 'insert'] },
   // 配方豆的組成：編輯是整份刪掉再新增，不用 update（《01》§3.4.1）
   bean_components:    { authenticated: ['select', 'insert', 'delete'] },
+  // 拍豆袋辨識的次數：寫入只走 record_bean_photo_read，本人只讀自己的列（《01》§16）
+  bean_photo_reads:   { authenticated: ['select'] },
 }
