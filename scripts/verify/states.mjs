@@ -256,6 +256,8 @@ export const STATES = [
 
   // ── 六張表單與錯誤狀態
   ...['/beans/new', '/beans/b1/edit', '/brews/new', '/brews/r2/edit', '/equipment/new', '/equipment/e1/edit'].map(url => ({ page: PAGE_OF[url], state: '一般', url })),
+  // 第一次新增紀錄（2026-12-24）：只有範例紀錄的人，標題下方多一句說明
+  { page: '新增紀錄', state: '第一次', url: '/brews/new', user: 'sample' },
   // 器材的新增、編輯：儲存是頁首右上的 ✓（2026-12-21），型號沒選時停用，按不出「欄位錯誤」——「新增器材 一般」就是停用的樣子
   ...['/beans/new', '/brews/new'].map(url => ({ page: PAGE_OF[url], state: '欄位錯誤', url, act: p => click(p, 'button[type=submit]') })),
   // 2026-12-15：必填提示一填好就消失（按鈕旁的總提示照舊）。紀錄：填了粉重；豆子：填了豆名；器材：選了型號
@@ -524,6 +526,9 @@ export const STATES = [
   { page: '登入', state: '欄位錯誤', url: '/login', user: false, act: p => click(p, 'button[type=submit]') },
   { page: '登入', state: '帳密錯誤', url: '/login', user: false, act: async (p) => { await p.locator('input[type=email]').fill('a@b.test'); await p.locator('input[type=password]').fill('wrongpass'); await click(p, 'button[type=submit]'); await p.waitForTimeout(800) } },
   { page: '註冊', state: '一般', url: '/signup', user: false },
+  // 隱私說明（2026-12-24）：登入前後都看得到，差在分頁列
+  { page: '隱私說明', state: '未登入', url: '/privacy', user: false },
+  { page: '隱私說明', state: '已登入', url: '/privacy' },
   { page: '註冊', state: '欄位錯誤', url: '/signup', user: false, act: p => click(p, 'button[type=submit]') },
   { page: '註冊', state: '確認信寄出了', url: '/signup', user: false, act: async (p) => { await p.locator('input[type=email]').fill('a@b.test'); await p.locator('input[type=password]').fill('goodpass1'); await click(p, 'button[type=submit]'); await p.waitForTimeout(800) } },
   // 忘記密碼（2026-12-22）

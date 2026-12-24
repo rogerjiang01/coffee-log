@@ -2,7 +2,7 @@
 
 import {
   BEAN_BACK_FALLBACK, BREW_BACK_FALLBACK, SETTINGS_BACK_FALLBACK, TABS,
-  exitMethod, historyBack, leaveMethod, newBrewEntry, newBrewLeaveTarget, showsTabBar, summaryAccess, summaryLeave, summaryPath, tabSection,
+  exitMethod, historyBack, leaveMethod, newBrewEntry, newBrewLeaveTarget, privacyBackFallback, showsTabBar, summaryAccess, summaryLeave, summaryPath, tabSection,
 } from '../../utils/navigation.ts'
 import { createReport } from '../helpers/report.mjs'
 
@@ -45,6 +45,7 @@ export default function run() {
   r.check(!showsTabBar(undefined), '沒宣告（登入、註冊）：沒有')
   r.check(!showsTabBar('share', false), '分享頁、未登入：沒有（分頁列只會把他帶到登入頁）')
   r.check(showsTabBar('share', true), '分享頁、已登入：有')
+  r.check(!showsTabBar('public', false) && showsTabBar('public', true), '隱私說明：和分享頁一樣，已登入才有')
   r.check(showsTabBar('view', false) && !showsTabBar('flow', true), '其他畫面不看登入狀態')
 
   r.section('分頁列四格，依序：總覽、紀錄、豆子、器材')
@@ -54,6 +55,7 @@ export default function run() {
   r.section('分頁列亮哪一格')
   r.check(tabSection('/') === '/', '/：總覽')
   r.check(tabSection('/settings') === '/', '/settings：總覽（設定從總覽的齒輪進去）')
+  r.check(tabSection('/privacy') === '/', '/privacy：總覽（隱私說明從設定進去）')
   r.check(tabSection('/brews') === '/brews', '/brews：紀錄')
   r.check(tabSection('/brews/r1') === '/brews', '紀錄詳情：紀錄——紀錄有了自己的列表頁，不再屬於總覽')
   r.check(tabSection('/brews/r1/edit') === '/brews' && tabSection('/brews/new') === '/brews', '編輯紀錄、新增紀錄：紀錄')
@@ -85,6 +87,12 @@ export default function run() {
   r.check(top(back(['/beans', '/beans/b1'], BEAN_BACK_FALLBACK)) === '/beans', '從豆子列表進來：回豆子列表')
   r.check(top(back(['/brews', '/brews/r1', '/beans/b1'], BEAN_BACK_FALLBACK)) === '/brews/r1', '從紀錄詳情的豆名進來：回那筆紀錄')
   r.check(top(back(['/beans/b1'], BEAN_BACK_FALLBACK)) === '/beans', '外部連結直接打開、沒有上一頁：豆子列表')
+
+  r.section('隱私說明的 ‹：歷史式，沒有上一頁時看登入狀態')
+  r.check(top(back(['/login', '/signup', '/privacy'], privacyBackFallback(false))) === '/signup', '從註冊頁進來：回註冊頁')
+  r.check(top(back(['/', '/settings', '/privacy'], privacyBackFallback(true))) === '/settings', '從設定進來：回設定')
+  r.check(top(back(['/privacy'], privacyBackFallback(true))) === '/settings', '直接打開、已登入：設定')
+  r.check(top(back(['/privacy'], privacyBackFallback(false))) === '/signup', '直接打開、未登入：註冊頁')
 
   r.section('刪除之後的落點')
   r.check(top(exit(['/brews', '/brews/r1'], BREW_BACK_FALLBACK)) === '/brews', '刪除紀錄：紀錄分頁（原本是 /）')

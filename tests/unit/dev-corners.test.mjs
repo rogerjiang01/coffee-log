@@ -30,7 +30,7 @@ export default function run() {
   r.check(/\(_options, nuxt\) => \{\s*if \(!nuxt\.options\.dev\) return\s*nuxt\.hook\('pages:extend'/.test(config), '模組：不是 nuxt dev 就直接返回，不碰路由')
   r.check(/path: '\/dev\/corners', file: `\$\{nuxt\.options\.rootDir\}\/dev\/corners\.vue`/.test(config), '路由 /dev/corners 指到 dev/corners.vue')
   r.check(/\$development: \{[\s\S]*?redirectOptions: \{ login: '\/login', callback: '\/confirm', exclude: \['\/dev\/\*'\] \}/.test(config), '不需要登入：只在開發環境放行 /dev/*')
-  r.check(/exclude: \['\/signup', '\/forgot-password', '\/s\/\*'\]/.test(config), '正式環境的 exclude 沒有 /dev/*')
+  r.check(/exclude: \['\/signup', '\/forgot-password', '\/privacy', '\/s\/\*'\]/.test(config), '正式環境的 exclude 沒有 /dev/*')
 
   r.section('不讀資料庫')
   const page = read('dev/corners.vue')

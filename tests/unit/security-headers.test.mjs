@@ -48,7 +48,7 @@ export default function run() {
   }
 
   r.section('字型、開場與品牌圖的快取還在')
-  for (const path of ['/fonts/v1/a.woff2', '/splash/v1/cover-1.webp', '/brand/v1/laeta-logo-email.png']) {
+  for (const path of ['/fonts/v1/a.woff2', '/splash/v1/cover-1.webp', '/brand/v1/laeta-logo-email.png', '/brand/v2/og.jpg']) {
     r.check(headersFor(config, path)['Cache-Control'] === IMMUTABLE, path)
   }
   r.check(!('Cache-Control' in headersFor(config, '/login')), '其他路徑沒有加上快取')

@@ -6,7 +6,12 @@ const user = useSupabaseUser()
 // 離開這一頁時 useHead 會自己把 class 拿掉。
 useHead({ htmlAttrs: { class: 'theme-green' } })
 
-const email = ref('')
+// 去看隱私說明再回來時，已經填的電子郵件要留著（密碼不留）。只用一次，去別的頁面就清掉
+const signupEmail = useSignupEmail()
+const email = ref(signupEmail.value)
+signupEmail.value = ''
+onBeforeRouteLeave((to) => { signupEmail.value = to.path === '/privacy' ? email.value : '' })
+
 const password = ref('')
 const error = ref('')
 // 哪一格沒填好：訊息顯示在那一格的卡片下方，標籤右邊加 circle-alert（表單的列的做法）。其他錯誤（帳密不對、連線）顯示在按鈕上方
@@ -130,10 +135,33 @@ async function submit() {
         </AppButton>
       </form>
 
-      <p class="mt-3 flex items-center gap-1">
+      <!-- 2026-12-24（Figma 3897:5466）：按鈕、這一行、「已經有帳號？」之間各 8px -->
+      <p class="mt-2 text-body-m text-muted">註冊即表示已閱讀<NuxtLink to="/privacy" class="privacy-link">隱私說明</NuxtLink>。</p>
+
+      <p class="mt-2 flex items-center gap-1">
         已經有帳號？
         <AppButton variant="text" to="/login">去登入</AppButton>
       </p>
     </template>
   </AuthShell>
 </template>
+
+<style scoped>
+/* 句子裡的連結。可以點的範圍上下各撐 8px（共 38px）：剛好到按鈕與下一列的邊緣，不蓋到它們。
+   inline-block：行內元素的框只有字高，比行高矮，撐出去會不到邊緣 */
+.privacy-link {
+  position: relative;
+  display: inline-block;
+  color: var(--accent-text);
+  text-decoration: underline;
+  -webkit-tap-highlight-color: transparent;
+}
+.privacy-link::before {
+  position: absolute;
+  inset: -8px -4px;
+  content: "";
+}
+.privacy-link:active {
+  color: var(--accent-text-active);
+}
+</style>

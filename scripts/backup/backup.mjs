@@ -21,6 +21,9 @@ export const DUMPS = [
 /** 還沒完成的備份的資料夾名稱結尾。全部成功才改成正式的名稱，中途失敗或被中斷時一眼看得出來 */
 export const UNFINISHED = '-未完成'
 
+/** 備份最多留幾天：和隱私說明的「備份中的資料最多保留 90 天」同一個數字（pages/privacy.vue） */
+export const KEEP_DAYS = 90
+
 class BackupError extends Error {}
 
 const pad = n => String(n).padStart(2, '0')
@@ -35,6 +38,23 @@ export function targetDir(root, now) {
   const timed = `${dir}-${timeOf(now)}`
   if (taken(timed)) throw new BackupError(`${timed} 已經存在，沒有覆蓋。請再執行一次`)
   return timed
+}
+
+/**
+ * 超過 KEEP_DAYS 天的備份，由舊到新。日期看資料夾名稱，不看檔案時間（複製、搬移會變）；
+ * 「-未完成」的也算，裡面一樣有個人資料。名稱不是日期的不管
+ */
+export function expiredBackups(root, now) {
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  return fs.readdirSync(root, { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .flatMap(({ name }) => {
+      const match = name.match(/^(\d{4})-(\d{2})-(\d{2})(?:-\d{6})?(?:-未完成)?$/)
+      if (!match) return []
+      const days = Math.round((today - Date.UTC(+match[1], match[2] - 1, +match[3])) / 86_400_000)
+      return days > KEEP_DAYS ? [{ name, days }] : []
+    })
+    .sort((a, b) => b.days - a.days || a.name.localeCompare(b.name))
 }
 
 /** 這個位置在哪一個 git repo 裡，不在就回 null。資料夾還不存在時從最近的上層開始找；符號連結看實際的位置 */
@@ -148,6 +168,11 @@ export function backup({ root, now, run, log }) {
     fs.renameSync(work, dir)
     log(`\n備份完成：${dir}`)
     summary(dir)
+    const expired = expiredBackups(root, now)
+    if (expired.length) {
+      log(`\n以下 ${expired.length} 個備份超過 ${KEEP_DAYS} 天，請手動刪除（在 ${root}）：`)
+      for (const { name, days } of expired) log(`  ${name}（${days} 天前）`)
+    }
     return { ok: true, dir }
   }
   catch (error) {

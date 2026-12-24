@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 只有 LAETA 的字標，沒有「The Brewing Handbook」（2026-12-22，忘記密碼頁的頁首）。做法同 BrandLogo：圖檔當遮罩、顏色由 token 填。
+// 只有 LAETA 的字標，沒有副標（2026-12-22，忘記密碼頁的頁首）。做法同 BrandLogo：圖檔當遮罩、顏色由 token 填。
 // 圖檔：public/brand/v1/laeta-wordmark.svg，從 laeta-logo.svg 取 id="LAETA" 那一組，外框貼齊字（195.06×41.62）。
 </script>
 
