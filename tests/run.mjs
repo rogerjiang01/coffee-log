@@ -102,6 +102,8 @@ const suites = [
   ['unit/vue-template-dev.test.mjs', '開發模式下的 Vue 範本編譯'],
   ['unit/security-headers.test.mjs', 'vercel.json 的標頭'],
   ['unit/backup.test.mjs', 'pnpm backup'],
+  ['unit/db-irreversible.test.mjs', '找 migration 裡不可逆的操作'],
+  ['unit/db-push.test.mjs', 'pnpm db:check 與 db:push'],
   ['unit/privacy.test.mjs', '連結預覽、隱私說明的入口與第一次新增紀錄的提示'],
   ['unit/before-release.test.mjs', '上線前要拿掉的標記'],
   ['unit/ios-scroll-verdict.test.mjs', 'iOS 捲動測試的判讀'],

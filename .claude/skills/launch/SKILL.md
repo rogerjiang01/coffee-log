@@ -17,6 +17,10 @@ disable-model-invocation: true
 
 少了任何一個，或看起來不是 commit 雜湊，就停下來問，不要自己去查來補。
 
+0. **備份**（2026-12-24）：`pnpm backup --if-older 7`（逾時設 10 分鐘）。上次完成的備份超過 7 天才會備份，沒超過就什麼都不做
+   - 說「跳過備份：這台電腦沒有登入 Supabase」（例如雲端）：照常往下做，**回報裡寫這次沒有備份與原因**
+   - 說「Docker 沒有在執行」：`open -a OrbStack`，等 `docker info` 成功再執行一次
+   - 其他的備份失敗：停下來回報，不要上線
 1. **前提確認**：`origin/main` 與 `redesign` 的雜湊是我給的那兩個（$0、$1），工作區乾淨。任何一項不對就停
 2. **合併**：合併訊息寫在檔案裡，放 `tmp-screenshots/`，不 commit。用 `git merge --no-ff redesign -F <檔案>`，**不要用 `-F -`**
    - **合併訊息由你整理**，來源是兩樣：
@@ -84,6 +88,6 @@ disable-model-invocation: true
    - push 之後部署要一點時間（2026-12-09 約 30 秒）。還是舊版時等一下再查，不要當成失敗
 7. **把 main 合回 redesign，push redesign**
 
-有 migration 時，`db push` 之前的報告、備份與前後的權限盤點照 CLAUDE.md「工作方式」。
+有 migration 時，正常情況在合併 PR 之前就用 `/db-push` 套用過了（報告、備份與前後的權限盤點照 CLAUDE.md「工作方式」）。確認不了有沒有套用就停下來問我，不要在上線途中套用。
 
 做完照 CLAUDE.md「工作方式」回報，回報全文另外寫成 `tmp-screenshots/reports/` 底下的檔案。回報要有 merge commit、上線紀錄的 commit、正式站確認的結果，然後停下來。

@@ -46,20 +46,28 @@ Supabase（Auth / Postgres / Storage）
   - `tmp-screenshots/` 已經在 .gitignore 裡，這些檔案**不 commit、不 push**
   - 理由：負責審查的聊天室會透過裝置連線直接讀這個檔案，我就不必把很長的回報複製貼上過去；這些檔案也會累積成每一輪的紀錄
 - Supabase schema 一律透過 `supabase/migrations/` 的檔案管理，不得假設我會在 dashboard 手動設定
-- **含不可逆操作的 migration，在要我跑 `supabase db push` 之前必須先報告。** 不可逆指
+- **把 migration 套用到正式庫用 `/db-push <PR 號碼>`**（2026-12-24，`.claude/skills/db-push/SKILL.md`），在合併那個 PR 之前做，只能由我叫用。
+  它跑兩個指令（`scripts/db/`）：`pnpm db:check` 只讀（列出還沒套用的、找不可逆的操作、備份、權限盤點），
+  `pnpm db:push <PR 號碼>` 會改正式庫，**一定先跳出來問我**（`.claude/settings.json` 的 ask 規則），通過檢查後 1 小時內、migration 檔案沒有變動才能執行。
+  - **雲端的 thread 不能碰資料庫**：只寫 migration 檔，不連資料庫、不執行 Supabase CLI、不執行 `pnpm backup`、`db:check`、`db:push`（`/launch` 開頭的 `pnpm backup --if-older 7` 例外：沒有登入 Supabase 會自己跳過）
+  - 其他情況要直接執行 Supabase CLI 之前先問我（同一組 ask 規則會擋）；開發與測試不連正式庫
+- **含不可逆操作的 migration，在套用之前必須先報告。** 不可逆指
   `drop column`、`drop table`、以及任何覆寫既有使用者資料的 `update`／`delete`。
+  `db:check` 抓得比較寬（所有的 `drop`、`truncate`、`update`、`delete`、改欄位型別），抓到就停、不能用 `db:push` 套用：
+  先照下面報告，我看過之後自己執行 `pnpm backup`、`pnpm exec supabase db push`，前後在 SQL Editor 各跑一次兩支權限盤點。
   報告要有三項，寫在請我執行的那則訊息裡，不要只寫在 migration 註解：
   1. **哪幾行是不可逆的**，逐條列出（例如「第 62 行 `alter table brew_steps drop column time_offset`」）
   2. **影響範圍**：動到哪張表、哪些列、資料會怎麼變，以及搬移後對不上時 migration 會不會自己中止
   3. **備份指令**，可以直接複製貼上執行。預設給一段在 Supabase SQL editor 執行的 `select`，
      讓它直接產生還原用的 `update`／`insert` 語句，存成檔案。只列會被動到的列，比整份 dump 好還原。
      Supabase CLI 是專案的 devDependency，沒有全域安裝：指令一律寫成 `pnpm exec supabase …`
-     整個資料庫與照片的備份用 `pnpm backup`（2026-12-24，`scripts/backup/run.mjs`）：**只有使用者自己執行**，要先打開 OrbStack（Docker）。成功後會列出超過 90 天的備份、提醒手動刪除（隱私說明寫了最多保留 90 天）
+     整個資料庫與照片的備份用 `pnpm backup`（2026-12-24，`scripts/backup/run.mjs`）：我的 Mac 上的 Code 可以自己執行、不用問，雲端不行。要先打開 OrbStack（Docker）；`db:check` 會自己打開並備份，`/launch` 在上次備份超過 7 天時會先備份。成功後會列出超過 90 天的備份、提醒手動刪除（隱私說明寫了最多保留 90 天）
   推上去之後才發現搬錯，能救回來的只有備份——遠端沒有復原點，
   而這個專案的資料是一筆一筆手動記的，重建不回來。
-- **每次 `db push` 前後，在 SQL Editor 各跑一次 `supabase/queries/函式權限盤點.sql` 與 `supabase/queries/資料表權限盤點.sql`。**
+- **每次套用 migration 前後，各跑一次 `supabase/queries/函式權限盤點.sql` 與 `supabase/queries/資料表權限盤點.sql`。**
+  `db:check` 與 `db:push` 會自己跑，不用再到 SQL Editor 手動跑。
   推之前有列是正常的（那正是這次要修的），用來確認 migration 有涵蓋到；
-  **推之後必須是 0 列**，有列就停下來查，先不要推程式。
+  **推之後必須是 0 列**，有列時 `db:push` 會說「不要合併」：停下來回報，不要自己修正或回退，先不要推程式。
   理由：`tests/db/function-grants.test.mjs` 跑在 migration 建出來的本機資料庫上，
   看不到後台建的東西——`rls_auto_enable()` 就是後台設定建的，只存在於正式庫，
   本機的測試全綠也抓不到它。新增函式時要同步改那支查詢裡的 `known`／`allowed`
@@ -240,6 +248,8 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 ---
 
 ## 上線流程
+
+套用 migration 在上線之前、合併 PR 之前做，步驟在 skill `/db-push`（見「工作方式」）。
 
 步驟在 skill `/launch`（`.claude/skills/launch/SKILL.md`，叫用時帶 `origin/main` 與 `redesign` 的雜湊；2026-12-09 從這裡搬過去）——CLAUDE.md 每一輪都會載入，上線步驟只有上線時才用得到。
 
