@@ -40,21 +40,51 @@ export function targetDir(root, now) {
   return timed
 }
 
-/**
- * 超過 KEEP_DAYS 天的備份，由舊到新。日期看資料夾名稱，不看檔案時間（複製、搬移會變）；
- * 「-未完成」的也算，裡面一樣有個人資料。名稱不是日期的不管
- */
-export function expiredBackups(root, now) {
+/** 備份資料夾與各是幾天前的。日期看資料夾名稱，不看檔案時間（複製、搬移會變）；名稱不是日期的不管 */
+function datedBackups(root, now) {
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
   return fs.readdirSync(root, { withFileTypes: true })
     .filter(entry => entry.isDirectory())
     .flatMap(({ name }) => {
-      const match = name.match(/^(\d{4})-(\d{2})-(\d{2})(?:-\d{6})?(?:-未完成)?$/)
+      const match = name.match(/^(\d{4})-(\d{2})-(\d{2})(?:-\d{6})?(-未完成)?$/)
       if (!match) return []
       const days = Math.round((today - Date.UTC(+match[1], match[2] - 1, +match[3])) / 86_400_000)
-      return days > KEEP_DAYS ? [{ name, days }] : []
+      return [{ name, days, finished: !match[4] }]
     })
+}
+
+/** 超過 KEEP_DAYS 天的備份，由舊到新。「-未完成」的也算，裡面一樣有個人資料 */
+export function expiredBackups(root, now) {
+  return datedBackups(root, now)
+    .filter(({ days }) => days > KEEP_DAYS)
+    .map(({ name, days }) => ({ name, days }))
     .sort((a, b) => b.days - a.days || a.name.localeCompare(b.name))
+}
+
+/** 最近一次**完成**的備份，沒有就是 null */
+export function lastBackup(root, now) {
+  if (!fs.existsSync(root)) return null
+  return datedBackups(root, now).filter(({ finished }) => finished)
+    .sort((a, b) => a.days - b.days || b.name.localeCompare(a.name))[0] ?? null
+}
+
+/** 上次完成的備份超過 days 天（或從來沒有）才備份。沒有登入 Supabase 時跳過，不算失敗 */
+export function backupIfOlder({ days, ...options }) {
+  const { root, now, run, log } = options
+  const last = lastBackup(root, now)
+  const when = last ? `上次備份是 ${last.name}（${last.days} 天前）` : '這台電腦沒有備份過'
+  if (last && last.days <= days) {
+    log(`${when}，沒有超過 ${days} 天，這次不備份`)
+    return { ok: true, dir: null }
+  }
+  // 只問帳號底下有哪些專案，不連資料庫。沒登入以外的失敗（例如斷線）照樣往下備份，讓備份自己說哪裡失敗
+  const { code, stdout } = run('pnpm', ['exec', 'supabase', 'projects', 'list', '--output-format', 'json'], { capture: true })
+  if (code !== 0 && /Access token not provided|AuthRequired/.test(stdout)) {
+    log(`跳過備份：這台電腦沒有登入 Supabase。${when}`)
+    return { ok: true, dir: null }
+  }
+  log(`${when}，開始備份`)
+  return backup(options)
 }
 
 /** 這個位置在哪一個 git repo 裡，不在就回 null。資料夾還不存在時從最近的上層開始找；符號連結看實際的位置 */
