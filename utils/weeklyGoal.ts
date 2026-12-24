@@ -86,7 +86,7 @@ export function ringFraction(count: number, goal: number): number {
 
 /**
  * 要不要先去目標設定頁（《02》§4.4）：已登入、而且還沒有任何目標時。
- * 分享頁、登入註冊、忘記密碼與目標設定頁本身不導向。
+ * 分享頁、登入註冊、忘記密碼、隱私說明與目標設定頁本身不導向。
  * 忘記密碼：驗證碼驗過的當下就是登入狀態，這時重新載入要留在原頁把新密碼設完（2026-12-22）。
  */
 export const GOAL_SETUP_PATH = '/goal'
@@ -94,7 +94,7 @@ export const GOAL_SETUP_PATH = '/goal'
 export function needsGoalSetup(path: string, signedIn: boolean, hasGoal: boolean | null): boolean {
   if (!signedIn || hasGoal !== false) return false
   if (path === GOAL_SETUP_PATH) return false
-  if (path.startsWith('/s/') || path === '/login' || path === '/signup' || path === '/forgot-password' || path === '/confirm') return false
+  if (path.startsWith('/s/') || path === '/login' || path === '/signup' || path === '/forgot-password' || path === '/privacy' || path === '/confirm') return false
   // 開發用的頁面（只在 nuxt dev 存在，例如 /dev/corners）：不讀資料庫、不導向
   if (path.startsWith('/dev/')) return false
   return true

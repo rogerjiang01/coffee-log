@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 設定：帳號與登出。
+// 設定：帳號、隱私說明與登出。
 //
 // 「記錄停水時長」的入口只有一個，在沖煮表單的分段注水區（《02》§5 區塊三）。
 // 這裡不再放第二個控制點：同一個偏好兩個入口要同步、文案要一致、
@@ -72,6 +72,13 @@ async function signOut() {
             </ReadonlyRow>
           </dl>
         </FormCard>
+        <!-- 2026-12-24（Figma 3905:5551）：整列是連結，按下時整張變深（data-press="row"） -->
+        <FormCard pill>
+          <NuxtLink to="/privacy" data-press="row" class="sheet-row card-pad-x privacy-row">
+            <span class="sheet-label">隱私說明</span>
+            <ChevronRightIcon />
+          </NuxtLink>
+        </FormCard>
       </FormSection>
 
       <!-- 滿寬的外框按鈕：56px、膠囊形（AppButton 的 block，《03》§4.18） -->
@@ -84,3 +91,11 @@ async function signOut() {
     </div>
   </main>
 </template>
+
+<style scoped>
+/* 卡片是 overflow: hidden、有圓角：焦點框畫在內側才不會被裁掉 */
+.privacy-row:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--radius-card-pill);
+}
+</style>

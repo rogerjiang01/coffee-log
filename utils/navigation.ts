@@ -8,16 +8,18 @@
 //
 // 第四種是分享頁（《03》§3、《02》§7.2）：它的觀眾不一定是使用者。
 //   分享頁  /s/[code]                     沒有 ‹，分頁列由登入狀態決定
+//
+// 隱私說明（/privacy，2026-12-24）登入前後都看得到：有 ‹，分頁列由登入狀態決定（public）。
 
-export type ScreenKind = 'browse' | 'view' | 'flow' | 'share'
+export type ScreenKind = 'browse' | 'view' | 'flow' | 'share' | 'public'
 
 /**
  * 分頁列只在瀏覽型與檢視型出現。流程型的底部是儲存按鈕（器材的新增、編輯在頁首右上，2026-12-21）。
- * 分享頁是全站唯一由**登入狀態**決定的：未登入的人看到分頁列只會被帶到登入頁，
+ * 分享頁與隱私說明由**登入狀態**決定：未登入的人看到分頁列只會被帶到登入頁，
  * 已登入的人則確實可以從這裡回到自己的東西。
  */
 export function showsTabBar(screen: unknown, signedIn = false): boolean {
-  if (screen === 'share') return signedIn
+  if (screen === 'share' || screen === 'public') return signedIn
   return screen === 'browse' || screen === 'view'
 }
 
@@ -33,14 +35,14 @@ export type TabPath = typeof TABS[number]['to']
 
 /**
  * 分頁列要亮哪一格。
- *   總覽      /、/settings（設定從總覽的齒輪進去）
+ *   總覽      /、/settings（設定從總覽的齒輪進去）、/privacy（隱私說明從設定進去）
  *   紀錄      /brews/…（紀錄有自己的列表頁，詳情與編輯都屬於它）
  *   豆子      /beans/…
  *   器材      /equipment/…
  *   分享頁    不亮任何一格：那筆紀錄不屬於看的人，亮哪一格都會暗示它在他的東西裡
  */
 export function tabSection(path: string): TabPath | null {
-  if (path === '/' || path.startsWith('/settings')) return '/'
+  if (path === '/' || path.startsWith('/settings') || path === '/privacy') return '/'
   if (path.startsWith('/brews')) return '/brews'
   if (path.startsWith('/beans')) return '/beans'
   if (path.startsWith('/equipment')) return '/equipment'
@@ -79,6 +81,10 @@ export function newBrewLeaveTarget(query: { copy?: string | null, bean?: string 
 export const BREW_BACK_FALLBACK = '/brews'
 export const BEAN_BACK_FALLBACK = '/beans'
 export const SETTINGS_BACK_FALLBACK = '/'
+/** 隱私說明有兩個入口：已登入從設定進來，未登入從註冊頁進來 */
+export function privacyBackFallback(signedIn: boolean): string {
+  return signedIn ? '/settings' : '/signup'
+}
 
 /**
  * 歷史式的 ‹：有上一頁就回上一頁，沒有（從外部連結直接打開）就去 fallback。

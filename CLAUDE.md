@@ -54,7 +54,7 @@ Supabase（Auth / Postgres / Storage）
   3. **備份指令**，可以直接複製貼上執行。預設給一段在 Supabase SQL editor 執行的 `select`，
      讓它直接產生還原用的 `update`／`insert` 語句，存成檔案。只列會被動到的列，比整份 dump 好還原。
      Supabase CLI 是專案的 devDependency，沒有全域安裝：指令一律寫成 `pnpm exec supabase …`
-     整個資料庫與照片的備份用 `pnpm backup`（2026-12-24，`scripts/backup/run.mjs`）：**只有使用者自己執行**，要先打開 OrbStack（Docker）
+     整個資料庫與照片的備份用 `pnpm backup`（2026-12-24，`scripts/backup/run.mjs`）：**只有使用者自己執行**，要先打開 OrbStack（Docker）。成功後會列出超過 90 天的備份、提醒手動刪除（隱私說明寫了最多保留 90 天）
   推上去之後才發現搬錯，能救回來的只有備份——遠端沒有復原點，
   而這個專案的資料是一筆一筆手動記的，重建不回來。
 - **每次 `db push` 前後，在 SQL Editor 各跑一次 `supabase/queries/函式權限盤點.sql` 與 `supabase/queries/資料表權限盤點.sql`。**
@@ -305,7 +305,6 @@ Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 tok
 - **粉重 10% 的比較對象規則**
 - **分享時兩則提示同時出現**：「分享建立失敗」和「已複製連結」會一起出現，現象與原因在 `第三批.md` 第十七節，還沒決定怎麼改
 - **分享對話框的日期格式**
-- **LINE 預覽卡上的產品名稱**（還是舊名，《04》「Laeta」那一列）
 
 以下是**已經定案、已經上線的決定**，是規則：不要改回去，也不要重新問一次。
 

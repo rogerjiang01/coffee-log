@@ -78,6 +78,7 @@ export default function run() {
   r.check(!needsGoalSetup('/goal', true, false), '目標設定頁本身不導向')
   r.check(!needsGoalSetup('/login', true, false) && !needsGoalSetup('/signup', true, false), '登入、註冊頁不導向')
   r.check(!needsGoalSetup('/forgot-password', true, false), '忘記密碼不導向：驗證碼驗過就是登入狀態，重新載入要留在原頁設完新密碼')
+  r.check(!needsGoalSetup('/privacy', true, false), '隱私說明不導向：設定目標之前也要看得到')
   r.check(needsGoalSetup('/brews/new', true, false) && needsGoalSetup('/settings', true, false), '其他頁面都導向')
 
   r.section('目標環卡片')
