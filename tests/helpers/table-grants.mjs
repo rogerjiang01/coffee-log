@@ -48,4 +48,7 @@ export const TABLE_GRANTS = {
   bean_components:    { authenticated: ['select', 'insert', 'delete'] },
   // 拍豆袋辨識的次數：寫入只走 record_bean_photo_read，本人只讀自己的列（《01》§16）
   bean_photo_reads:   { authenticated: ['select'] },
+  // 新增紀錄的過程與使用者遇到的錯誤：只能新增，本人也讀不到（《01》§9.3、§17）
+  brew_form_events:   { authenticated: ['insert'] },
+  client_errors:      { authenticated: ['insert'] },
 }

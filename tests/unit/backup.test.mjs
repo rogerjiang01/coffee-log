@@ -5,19 +5,20 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createReport } from '../helpers/report.mjs'
-import { BUCKETS, KEEP_DAYS, UNFINISHED, backup, gitRepoOf } from '../../scripts/backup/backup.mjs'
+import { BUCKETS, KEEP_DAYS, UNFINISHED, backup, backupIfOlder, gitRepoOf } from '../../scripts/backup/backup.mjs'
 
 const SQL = { 'roles.sql': 'CREATE ROLE "x";\n', 'schema.sql': 'SET a = 1;\nCREATE TABLE IF NOT EXISTS "public"."beans" ();\n', 'data.sql': 'SET a = 1;\nCOPY "public"."beans" ("id") FROM stdin;\n1\n\\.\n' }
 const PHOTOS = { 'bean-photos': ['u1/a.webp', 'u1/a.thumb', 'u2/b.jpg'], 'brew-photos': [] }
 
 /** 假的指令。change 改掉其中一部分，用來做每一種失敗 */
-function fakeRun({ docker = 0, sql = {}, codes = {}, photos = PHOTOS, buckets = Object.keys(photos), skip = [], lsText } = {}) {
+function fakeRun({ docker = 0, sql = {}, codes = {}, photos = PHOTOS, buckets = Object.keys(photos), skip = [], lsText, projects = { code: 0, stdout: '{}' } } = {}) {
   const calls = []
   const files = { ...SQL, ...sql }
   const run = (command, args) => {
     calls.push([command, ...args].join(' '))
     if (command === 'docker') return { code: docker, stdout: '' }
     const rest = args.slice(2)
+    if (rest[0] === 'projects') return projects
     if (rest[0] === 'db') {
       const at = rest[rest.indexOf('-f') + 1]
       const name = path.basename(at)
@@ -148,6 +149,29 @@ export default function run() {
       r.check(!/請手動刪除/.test(go({ codes: { cp: 1 } }, { root }).text), '備份失敗時不提醒（舊的可能是唯一完整的一份）')
       r.check(!/請手動刪除/.test(ok.text), '沒有過期的就不寫')
       r.check(KEEP_DAYS === 90 && fs.readFileSync(new URL('../../pages/privacy.vue', import.meta.url), 'utf8').includes(`備份中的資料最多保留 ${KEEP_DAYS} 天`), '天數和隱私說明一致')
+    }
+
+    r.section('--if-older 7：上次完成的備份超過 7 天才備份')
+    {
+      // 沒有登入時 supabase 2.116.0 實際的輸出（2026-12-24 用空的 HOME 執行過）
+      const LOGGED_OUT = { code: 1, stdout: '{"_tag":"Error","error":{"code":"LegacyPlatformAuthRequiredError","message":"Access token not provided. Supply an access token by running `supabase login` or setting the SUPABASE_ACCESS_TOKEN environment variable."}}' }
+      const older = (names, options = {}) => {
+        const root = path.join(temp, `older${n++}`)
+        for (const name of names) fs.mkdirSync(path.join(root, name), { recursive: true })
+        const lines = []
+        const { run, calls } = fakeRun(options)
+        const result = backupIfOlder({ days: 7, root, now: NOW, run, log: line => lines.push(line) })
+        return { ...result, calls, text: lines.join('\n') }
+      }
+      const recent = older(['2026-12-17', '2026-10-01'])
+      r.check(recent.ok && recent.calls.length === 0 && /2026-12-17（7 天前），沒有超過 7 天/.test(recent.text), '剛好 7 天：不備份，什麼指令都不執行')
+      r.check(/備份完成/.test(older(['2026-12-16']).text), '8 天：備份')
+      r.check(/沒有備份過，開始備份[^]*備份完成/.test(older([]).text), '從來沒有備份過：備份')
+      r.check(/備份完成/.test(older(['2026-12-16', '2026-12-23-未完成']).text), '沒有完成的不算上次的備份')
+      const out = older(['2026-12-01'], { projects: LOGGED_OUT })
+      r.check(out.ok && out.calls.length === 1 && /跳過備份：這台電腦沒有登入 Supabase/.test(out.text), '沒有登入 Supabase：跳過，不算失敗')
+      const offline = older(['2026-12-01'], { projects: { code: 1, stdout: '{"_tag":"Error","error":{"message":"network"}}' }, codes: { 'roles.sql': 1 } })
+      r.check(!offline.ok && /備份失敗/.test(offline.text), '其他原因查不到登入狀態：不跳過，照樣備份，失敗就算失敗')
     }
 
     r.section('接線')

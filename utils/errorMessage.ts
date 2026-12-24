@@ -61,6 +61,16 @@ const BY_CODE: Record<string, string> = {
   '57014': '查詢逾時，請再試一次',
 }
 
+// 網路中斷各家瀏覽器的說法都不同：Chrome 是 Failed to fetch、
+// Safari 是 Load failed、Firefox 是 NetworkError
+const NETWORK_PATTERN = /Failed to fetch|NetworkError|Load failed|ERR_INTERNET_DISCONNECTED/i
+const NETWORK_TEXT = '無法連線到伺服器，請檢查網路'
+
+/** 是不是連不上網路的訊息：瀏覽器的原文，或已經換成中文的（toError） */
+export function isNetworkMessage(message: string): boolean {
+  return NETWORK_PATTERN.test(message) || message.includes(NETWORK_TEXT)
+}
+
 /**
  * 訊息文字比對。只放錯誤碼涵蓋不到的情況——
  * Supabase 有些錯誤沒帶 code，或舊版只有訊息。
@@ -77,14 +87,17 @@ const BY_TEXT: [RegExp, string][] = [
   [/violates foreign key constraint/i, '關聯的資料已不存在，請重新選擇'],
   [/duplicate key value/i, '這筆資料已經存在'],
   [/JWT expired|token is expired/i, SESSION_EXPIRED],
-  // 網路中斷各家瀏覽器的說法都不同：Chrome 是 Failed to fetch、
-  // Safari 是 Load failed、Firefox 是 NetworkError
-  [/Failed to fetch|NetworkError|Load failed|ERR_INTERNET_DISCONNECTED/i,
-    '無法連線到伺服器，請檢查網路'],
+  [NETWORK_PATTERN, NETWORK_TEXT],
   [/timeout|timed out/i, '伺服器沒有回應，請再試一次'],
 ]
 
-const REPORT_HINT = '請截圖回報'
+export const REPORT_HINT = '請截圖回報'
+
+/** 對不上的錯誤（畫面上顯示「請截圖回報」的）通知誰。由 plugins/client-errors.client.ts 接上，伺服器端沒有 */
+let notifyUnknown: ((error: unknown) => void) | null = null
+export function onUnknownError(listener: ((error: unknown) => void) | null) {
+  notifyUnknown = listener
+}
 
 /**
  * 錯誤畫面上的聯絡信箱。這一句是開發者直接跟使用者說話，保留溝通語氣（《03》§5.5 的例外）。
@@ -114,7 +127,10 @@ export function errorText(error: unknown): string {
   if (key && BY_CODE[key]) return BY_CODE[key]!
 
   const text = (message ?? '').trim()
-  if (!text) return `發生未預期的錯誤。${REPORT_HINT}`
+  if (!text) {
+    notifyUnknown?.(error)
+    return `發生未預期的錯誤。${REPORT_HINT}`
+  }
 
   for (const [pattern, zh] of BY_TEXT) {
     if (pattern.test(text)) return zh
@@ -123,6 +139,7 @@ export function errorText(error: unknown): string {
   // 已經是中文的訊息（我們自己丟出來的）不要再加提示
   if (/[一-鿿]/.test(text)) return text
 
+  notifyUnknown?.(error)
   return `${text}。${REPORT_HINT}`
 }
 
