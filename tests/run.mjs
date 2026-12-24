@@ -101,6 +101,7 @@ const suites = [
   ['unit/security-headers.test.mjs', 'vercel.json 的標頭'],
   ['unit/backup.test.mjs', 'pnpm backup'],
   ['unit/app-target.test.mjs', '網頁版與 App 版的設定'],
+  ['unit/app-shell.test.mjs', 'iOS App 的外殼'],
   ['unit/privacy.test.mjs', '連結預覽、隱私說明的入口與第一次新增紀錄的提示'],
   ['unit/before-release.test.mjs', '上線前要拿掉的標記'],
   ['unit/ios-scroll-verdict.test.mjs', 'iOS 捲動測試的判讀'],

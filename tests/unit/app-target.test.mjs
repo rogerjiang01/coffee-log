@@ -40,7 +40,7 @@ export function webProblems(config) {
   if (config.ssr !== true) out.push('ssr 要是 true（伺服器算繪）')
   if (config.supabase.useSsrCookies !== true) out.push('登入狀態要放在 cookie')
   if (config.appConfig.shareOrigin !== '') out.push('分享連結要用目前的網域')
-  for (const key of ['buildDir', 'nitro', 'spaLoadingTemplate']) if (key in config) out.push(`不能有 ${key}`)
+  for (const key of ['buildDir', 'nitro', 'spaLoadingTemplate', 'plugins']) if (key in config) out.push(`不能有 ${key}`)
   return out
 }
 
@@ -55,7 +55,7 @@ export default async function run() {
   r.check(problems.length === 0, `伺服器算繪、cookie、目前的網域、產物的位置${problems.length ? `：${problems.join('；')}` : ''}`)
   r.check(routesOf(web, ROUTES).join() === ROUTES.join(), '路由一個都沒有少，包含分享頁')
   r.check(webProblems(await loadConfig('ios')).length === 0, '其他的值也是網頁版：只認 app')
-  r.check(webProblems(app).length === 6, '反例：拿 App 版的設定來檢查，六項都抓得到')
+  r.check(webProblems(app).length === 7, '反例：拿 App 版的設定來檢查，七項都抓得到')
 
   r.section('LAETA_TARGET=app：App 版')
   r.check(app.ssr === false, '全部在裝置上算繪')
@@ -64,6 +64,7 @@ export default async function run() {
   r.check(routesOf(app, ROUTES).join() === '/,/login,/brews,/settings', '沒有分享頁，其他路由都在')
   r.check(app.buildDir === '.nuxt-app' && app.nitro.output.dir === '.output-app', '產物不蓋掉網頁版的 .nuxt/、.output/')
   r.check(['.nuxt-app', '.output-app'].every(dir => read('.gitignore').split('\n').includes(dir)), 'App 版的產物不進版本庫')
+  r.check(app.plugins.length === 1 && app.plugins[0].src.startsWith('~/native/') && app.plugins[0].order < -20, '外殼的程式從 native/ 載入，排在 supabase 模組之前')
   r.check(/var\(--splash-bg\)/.test(read(app.spaLoadingTemplate)), '程式載入之前的畫面是開場的深綠')
   r.check(/"build:app": "LAETA_TARGET=app nuxt generate"/.test(read('package.json')) && /"build": "nuxt build"/.test(read('package.json')), 'pnpm build:app 與 pnpm build')
 

@@ -1,0 +1,115 @@
+# iOS App（2026-12-24）：建置、在模擬器上走一遍，截圖與錄影放在這一次執行的 artifacts。
+#
+# - 只在 app-shell 分支觸發。機器是標準的 macos-26（公開的版本庫免費），不要換成 large、xlarge：那些要付費
+# - 一律用假後端（scripts/flow/fake-server.mjs），不連正式的 Supabase；沒有任何金鑰，也不需要 Apple 的憑證（模擬器用 ad hoc 簽署）
+# - 產出的 App 連的是假後端，不能拿去上架
+name: iOS
+
+on:
+  push:
+    branches: [app-shell]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVICE: iPhone 17
+      NUXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54332
+      NUXT_PUBLIC_SUPABASE_KEY: fake
+      NUXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: 安裝套件
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: 打包網頁、同步進 iOS 專案
+        run: pnpm ios:sync
+
+      # iOS 預設不准連沒有加密的網址；假後端在本機，只有這裡需要放行，所以不寫進版本庫裡的 Info.plist
+      - name: 放行連到本機
+        run: plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' ios/App/App/Info.plist
+
+      - name: 建置
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project ios/App/App.xcodeproj -scheme App \
+            -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | grep -E "error|warning: (App|unable)|BUILD|TEST BUILD" || { echo "::error::建置失敗"; exit 1; }
+          mkdir -p out && du -sh build/Build/Products/Debug-iphonesimulator/App.app | tee out/App大小.txt
+
+      - name: 開模擬器
+        run: |
+          # 不接實體鍵盤，畫面上才會出現軟體鍵盤
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100
+
+      - name: 走一遍
+        run: |
+          node scripts/flow/fake-server.mjs & SERVER=$!
+          xcrun simctl io "$DEVICE" recordVideo --codec=h264 --force out/錄影.mp4 2> out/record.log & VIDEO=$!
+          until grep -q "Recording started" out/record.log; do sleep 0.2; done
+          START=$(node -p 'Date.now() / 1000')
+          set +e
+          xcodebuild test-without-building -project ios/App/App.xcodeproj -scheme App \
+            -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build \
+            -parallel-testing-enabled NO -resultBundlePath out/result.xcresult > out/test.log 2>&1
+          RESULT=$?
+          kill -INT $VIDEO; wait $VIDEO; kill $SERVER
+          # 每一步在錄影裡的第幾秒
+          grep -E "^(MARK|NOTE)|Test Case.*(started|passed|failed)|error:" out/test.log | node -e '
+            const start = Number(process.argv[1])
+            for (const line of require("fs").readFileSync(0, "utf8").split("\n")) {
+              const mark = line.match(/^MARK ([\d.]+) (.*)/)
+              if (!mark) { console.log(line); continue }
+              const t = Number(mark[1]) - start
+              console.log(`${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}  ${mark[2]}`)
+            }' "$START" | tee out/時間點.txt
+          exit $RESULT
+
+      - name: 取出截圖
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path out/result.xcresult --output-path out/截圖
+          node -e '
+            const fs = require("fs"), dir = "out/截圖/"
+            let n = 0
+            for (const test of JSON.parse(fs.readFileSync(dir + "manifest.json")))
+              for (const a of test.attachments) {
+                const name = a.suggestedHumanReadableName.replace(/_\d+_[0-9A-F-]{36}/, "")
+                fs.renameSync(dir + a.exportedFileName, `${dir}${String(++n).padStart(2, "0")}_${name}`)
+              }
+            fs.unlinkSync(dir + "manifest.json")'
+          rm -rf out/result.xcresult out/record.log
+          ls out/截圖
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: iOS模擬器-截圖與錄影
+          path: out
+          retention-days: 90
+
+      # 暫時：開發期間在紀錄裡印縮小的截圖（只有假資料），調好之後拿掉
+      - name: 縮小的截圖
+        if: always()
+        run: |
+          mkdir small
+          for f in out/截圖/*.png; do sips -s format jpeg -s formatOptions 35 -Z 700 "$f" --out "small/$(basename "$f" .png).jpg" > /dev/null; done
+          tar cf - small | base64 -b 4000 | sed 's/^/IMG:/'
+          tail -60 out/test.log
