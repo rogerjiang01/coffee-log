@@ -69,11 +69,11 @@ jobs:
             xcrun simctl shutdown "$DEVICE"; xcrun simctl erase "$DEVICE"
             [ "$attempt" -lt 3 ] || exit 1
           done
-          # 剛開機時還在背景整理，這時跑測試會逾時（Timed out waiting for AX loaded）：先打開設定，等機器閒下來，最多 10 分鐘
+          # 剛開機時還在背景整理，這時跑測試會逾時（Timed out waiting for AX loaded）：先打開設定，等背景的工作少一點，最多 5 分鐘
           xcrun simctl launch "$DEVICE" com.apple.Preferences
-          for _ in $(seq 40); do
+          for _ in $(seq 20); do
             LOAD=$(sysctl -n vm.loadavg | awk '{ print int($2) }'); echo "負載 $LOAD"
-            [ "$LOAD" -lt "$(sysctl -n hw.ncpu)" ] && break; sleep 15
+            [ "$LOAD" -lt 40 ] && break; sleep 15
           done
           xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100
 

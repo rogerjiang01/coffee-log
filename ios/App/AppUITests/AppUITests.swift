@@ -28,6 +28,8 @@ final class AppUITests: XCTestCase {
 
     func testMainFlow() {
         settle(3) // 測試開始之後才開始錄影
+        XCUIDevice.shared.press(.home) // 前面打開過設定，直接開的話狀態列會多一個「◀ Settings」
+        settle()
         mark("打開 App")
         app.launch()
         signIn()
@@ -226,7 +228,7 @@ final class AppUITests: XCTestCase {
     private func openNewBrew() {
         XCTAssertTrue(newBrewButton.waitForExistence(timeout: 15))
         newBrewButton.tap()
-        XCTAssertTrue(app.buttons["開始沖煮"].waitForExistence(timeout: 15), "新增紀錄的表單出現")
+        XCTAssertTrue(beanRow.waitForExistence(timeout: 15), "新增紀錄的表單出現")
         settle()
     }
 
@@ -240,9 +242,15 @@ final class AppUITests: XCTestCase {
         settle()
     }
 
+    /// 前面的測試開過碼錶的話它還在計時（關掉 App 也不會停），右上角是時間不是「開始沖煮」：打開它就好
     private func startStopwatch() {
-        app.buttons["開始沖煮"].tap()
-        button(containing: "開始注水").tap()
+        if app.buttons["開始沖煮"].exists {
+            app.buttons["開始沖煮"].tap()
+            button(containing: "開始注水").tap()
+        }
+        else {
+            button(containing: "總時間").tap()
+        }
         XCTAssertTrue(button(containing: "開始停水").waitForExistence(timeout: 10), "倒數 3 秒之後開始計時")
     }
 
