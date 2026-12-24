@@ -47,6 +47,9 @@ export function useFormDraft<T>(key: string, options: {
   /** 暫存狀態指示（儲存按鈕下方）。第一次有變動之前是 null，不顯示 */
   const status = ref<DraftSaveStatus>(null)
 
+  /** 這次是不是接續上次的暫存。null ＝ 還不知道：正在等使用者決定要不要接著填（brew_form_events 用，《01》§9.3） */
+  const resumed = ref<boolean | null>(null)
+
   const armed = ref(false)
   let mountedState: string | null = null
 
@@ -106,17 +109,20 @@ export function useFormDraft<T>(key: string, options: {
     catch {}
 
     if (!envelope) {
+      resumed.value = false
       armed.value = true
       return
     }
     // 與初始狀態相同的暫存沒有還原價值
     if (fingerprint(envelope.data) === baseline()) {
       clear()
+      resumed.value = false
       armed.value = true
       return
     }
 
     if (draftAge(envelope.savedAt) === 'recent') {
+      resumed.value = true
       // 直接填入。**不捲動頁面**——使用者原本在哪個位置是他的位置。
       await applyDraft(envelope.data)
       recovered.value = true
@@ -149,20 +155,23 @@ export function useFormDraft<T>(key: string, options: {
     const data = pending.value
     pending.value = null
     if (data === null) return
+    resumed.value = true
     await applyDraft(data)
   }
 
   /** overlay：重新開始 */
   function discard() {
     pending.value = null
+    resumed.value = false
     clear()
   }
 
   /** 橫幅：全部清除。把表單退回初始狀態並丟掉暫存。 */
   function clearAll() {
     options.reset?.()
+    resumed.value = false
     clear()
   }
 
-  return { pending, recovered, status, accept, discard, clearAll, clear }
+  return { pending, recovered, resumed, status, accept, discard, clearAll, clear }
 }
