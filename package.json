@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "nuxt dev",
     "build": "nuxt build",
+    "build:app": "LAETA_TARGET=app nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
@@ -13,6 +14,7 @@
     "radius-audit": "node scripts/radius-audit/run.mjs",
     "shots": "node scripts/shots/run.mjs",
     "ios-scroll": "node scripts/ios-scroll/run.mjs",
+    "flow": "node scripts/flow/run.mjs",
     "video": "node scripts/video/run.mjs",
     "backup": "node scripts/backup/run.mjs"
   },
