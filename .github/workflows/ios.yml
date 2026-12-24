@@ -107,14 +107,17 @@ jobs:
             let n = 0
             for (const dir of ["result-shots/", "reinstall-shots/"])
               for (const test of JSON.parse(fs.readFileSync(dir + "manifest.json")))
-                for (const a of test.attachments) {
+                // 測試失敗時 Xcode 會自己附上元素清單與錄影，檔名有引號，整包會上傳失敗：只留截圖與當機紀錄
+                for (const a of test.attachments.filter(a => /\.(png|ips)$/.test(a.exportedFileName))) {
                   const name = a.suggestedHumanReadableName.replace(/_\d+_[0-9A-F-]{36}/, "")
                   fs.copyFileSync(dir + a.exportedFileName, `out/截圖/${String(++n).padStart(2, "0")}_${name}`)
                 }'
           rm -rf out/*.xcresult out/record.log
           ls out/截圖
+          # 當機的是哪一個程式、為什麼（沒有就什麼都不印）
+          for f in out/截圖/*.ips; do [ -f "$f" ] && head -c 6000 "$f" | grep -E '"(app_name|bundleID|procName|type|signal|indicator)"|"exception"|"termination"'; done; true
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: iOS模擬器-截圖與錄影
