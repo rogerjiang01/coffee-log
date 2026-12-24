@@ -82,6 +82,8 @@ const suites = [
   ['unit/interaction-time.test.ts', '記錄時間的量法'],
   ['unit/interaction-time-wiring.test.mjs', '記錄時間的接線'],
   ['unit/save-event.test.ts', '每次儲存都記一筆耗時'],
+  ['unit/form-events.test.mjs', '新增紀錄的打開、第一次改動、存成功'],
+  ['unit/client-error.test.mjs', '記下使用者遇到的錯誤'],
   ['unit/sample-badge-wiring.test.mjs', '範例的標示'],
   ['unit/share.test.ts', '分享的用戶端邏輯'],
   ['unit/share-wiring.test.mjs', '分享的接線'],
@@ -117,6 +119,8 @@ const suites = [
   ['db/weekly-goals.test.mjs', '每週記錄目標（資料庫）'],
   ['db/bean-blend.test.mjs', '配方豆（資料庫）'],
   ['db/bean-photo-reads.test.mjs', '拍豆袋辨識的每日上限（資料庫）'],
+  ['db/usage-events.test.mjs', '新增紀錄的過程與錯誤（資料庫）'],
+  ['db/recruit-metrics.test.mjs', '招募指標盤點'],
 ]
 
 let totalPass = 0

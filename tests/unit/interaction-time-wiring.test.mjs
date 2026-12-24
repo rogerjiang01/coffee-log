@@ -54,7 +54,7 @@ export default function run() {
   r.check(/import\.meta\.dev/.test(saveEvent), '失敗只在開發模式印出，不顯示給使用者')
   r.check(!/retry|重試/.test(saveEventCode), '不重試')
   for (const [page, name] of [[newPage, '新增'], [editPage, '編輯']]) {
-    r.check(/await saveEvent\.record\(/.test(page), `${name}流程會記一列`)
+    r.check(/await (?:Promise\.all\(\[\s*)?saveEvent\.record\(/.test(page), `${name}流程會記一列，換頁前等它送完`)
     r.check(page.indexOf('saveEvent.record(') < page.indexOf('clearDraft()'),
       `${name}流程在清暫存之前記——清暫存會把計時器歸零`)
     r.check(/entry: brewSaveEntry\(/.test(page), `${name}流程的入口沿用暫存 key 的分法`)

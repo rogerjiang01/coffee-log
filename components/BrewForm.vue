@@ -32,7 +32,11 @@ const emit = defineEmits<{
     formDurationSeconds: number
     paramsDurationSeconds: number
     tastingDurationSeconds: number
+    resumed: boolean | null
   }]
+  /** 表單出現了、使用者第一次改動欄位（《01》§9.3）。只有新增頁在聽。帶著這次是不是接續上次的暫存 */
+  opened: [resumed: boolean | null]
+  edited: [resumed: boolean | null]
 }>()
 
 const supabase = useSupabaseClient()
@@ -206,7 +210,7 @@ async function loadLookups() {
   ])
 
   // 要不要帶入由頁面決定，不看有沒有初始值：指定豆子新增有初始值（豆子），器材仍要帶入
-  defaultEquipment.apply(equipment.value)
+  bySystem(() => defaultEquipment.apply(equipment.value))
 }
 
 const selectedGrinder = computed(() =>
@@ -262,7 +266,7 @@ function applyTemplate() {
 //
 // 兩者都只在「使用者改的」時候觸發；暫存還原與全部清除走 writeBack，不重算
 // （規則與原因見 utils/templateTrigger.ts）
-const { writeBack } = watchTemplateTriggers({
+const { writeBack: writeBackSilently } = watchTemplateTriggers({
   method: () => values.brew_method_id,
   dose: () => values.dose,
   onMethodChange: applyTemplate,
@@ -303,6 +307,7 @@ function submit() {
     formDurationSeconds: duration.total,
     paramsDurationSeconds: duration.params,
     tastingDurationSeconds: duration.tasting,
+    resumed: draft?.resumed.value ?? null,
   })
 }
 
@@ -378,6 +383,17 @@ async function sanitizeDraft(incoming: BrewDraft): Promise<BrewDraft> {
   }
 }
 
+// 使用者第一次改動欄位。帶入常用器材（bySystem）、還原暫存與全部清除（writeBack）是程式寫的，不算（utils/userEdit.ts）
+const { bySystem } = watchFirstEdit(
+  () => ({ values, steps: steps.value, flavorTagIds: flavorTagIds.value }),
+  () => emit('edited', draft?.resumed.value ?? null),
+)
+
+/** 程式把整份表單寫回（暫存還原、全部清除）：不重算分段，也不算使用者改的 */
+function writeBack(fn: () => void) {
+  bySystem(() => writeBackSilently(fn))
+}
+
 // 實際存放的 key 帶使用者 id：A 的暫存 B 讀不到（utils/draft.ts）
 const draftStorageKey = useScopedDraftKey(props.draftKey)
 const draft = draftStorageKey
@@ -425,6 +441,9 @@ const draft = draftStorageKey
       onClear: () => interactionTime.reset(),
     })
   : null
+
+// 排在 useFormDraft 之後：它的 onMounted 先跑，那時已經知道有沒有暫存
+onMounted(() => emit('opened', draft?.resumed.value ?? null))
 
 // ── 碼錶的「填入紀錄」（2026-12-14，《02》§5「碼錶」）──────────────
 // 規則在 utils/stopwatch.ts 的 stepsFromStopwatch：段數以碼錶為準，同位置的累積水量與備註保留，
