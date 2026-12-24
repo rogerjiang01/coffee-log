@@ -3,6 +3,7 @@ import XCTest
 /// 在模擬器上走一遍（2026-12-24）。資料是假 Supabase（scripts/flow/fake-server.mjs），不連正式庫。
 ///
 /// - testMainFlow：登入 → 總覽 → 新增紀錄並儲存 → 開碼錶 → 關掉 App 再打開，仍然是登入的。沒過就是壞了
+/// - testAfterReinstall：刪掉 App 再重裝之後，要重新登入。workflow 在其他測試跑完、刪掉 App 之後單獨跑
 /// - testObserve…：和原生 App 比起來的差別（鍵盤、返回手勢、浮層、捲動、系統選單）。只記錄現象，不判斷對錯
 ///
 /// 每一步印一行「MARK 時間 名稱」：和錄影的開始時間相減，就是那一步在錄影裡的第幾秒（.github/workflows/ios.yml）。
@@ -16,11 +17,19 @@ final class AppUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(zh-Hant-TW)", "-AppleLocale", "zh_TW"]
     }
 
+    /// 沒過的時候把當下的畫面與元素印出來：雲端的一次執行要很久，不要為了看是什麼狀況再跑一次
+    override func record(_ issue: XCTIssue) {
+        shot("沒過的時候")
+        print("沒過的時候畫面上的元素：\n\(app.debugDescription)")
+        super.record(issue)
+    }
+
     // MARK: - 主要流程
 
     func testMainFlow() {
-        app.launch()
+        settle(3) // 測試開始之後才開始錄影
         mark("打開 App")
+        app.launch()
         signIn()
 
         openNewBrew()
@@ -55,6 +64,18 @@ final class AppUITests: XCTestCase {
         shot("重新打開後的總覽")
     }
 
+    func testAfterReinstall() {
+        app.launch()
+        mark("刪掉再重裝後打開 App")
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 60), "重裝之後要重新登入")
+        settle(2)
+        shot("重裝後的登入頁")
+        signIn()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(newBrewButton.waitForExistence(timeout: 60), "重裝後登入過，關掉再打開仍然是登入的")
+    }
+
     // MARK: - 和原生 App 的差別：只記錄
 
     func testObserveKeyboardAndForm() {
@@ -78,7 +99,10 @@ final class AppUITests: XCTestCase {
         settle()
         mark("日期：點沖煮日期")
         let date = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '沖煮日期'")).firstMatch
-        if date.exists { date.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap() }
+        if date.exists {
+            // 右邊的日期膠囊：由那一列的高度、螢幕寬度的 56% 算出來
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.56, dy: date.frame.midY)).tap()
+        }
         settle(2)
         shot("日期選擇")
     }
@@ -108,7 +132,7 @@ final class AppUITests: XCTestCase {
         settle(2)
 
         if card.isHittable { card.tap() }
-        settle(2)
+        settle(5)
         let share = app.buttons["分享"]
         note("進到紀錄詳情：\(share.waitForExistence(timeout: 5))")
         shot("紀錄詳情")
@@ -117,6 +141,8 @@ final class AppUITests: XCTestCase {
         settle(2)
         note("從左緣往右滑之後，還停在紀錄詳情：\(share.exists)")
         shot("返回手勢_之後")
+        settle(5)
+        shot("返回手勢_再過5秒")
 
         guard share.exists else { return }
         share.tap()
@@ -124,7 +150,7 @@ final class AppUITests: XCTestCase {
         shot("分享_對話框")
         mark("分享：打開系統的分享選單")
         app.buttons.matching(identifier: "分享").allElementsBoundByIndex.last?.tap()
-        settle(4)
+        settle(15)
         shot("分享_系統選單")
     }
 
@@ -132,7 +158,7 @@ final class AppUITests: XCTestCase {
         openSignedIn()
         openNewBrew()
         mark("浮層：打開選擇豆子")
-        button(containing: "選擇豆子").tap()
+        beanRow.tap()
         settle(2)
         shot("浮層_選擇豆子")
         mark("浮層：往下拖想關掉")
@@ -208,7 +234,7 @@ final class AppUITests: XCTestCase {
     }
 
     private func pickBean() {
-        button(containing: "選擇豆子").tap()
+        beanRow.tap()
         let done = app.buttons["完成"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 10))
         settle()
@@ -231,6 +257,11 @@ final class AppUITests: XCTestCase {
 
     private func button(containing value: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", value)).firstMatch
+    }
+
+    /// 表單的「豆子」那一列。按鈕由 <label> 命名，念出來是「豆子必填」，不是畫面上的「選擇豆子」
+    private var beanRow: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH '豆子' AND label CONTAINS '必填'")).firstMatch
     }
 
     private func field(_ label: String) -> XCUIElement {

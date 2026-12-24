@@ -25,7 +25,7 @@ Supabase（Auth / Postgres / Storage）
 **App 版**（2026-12-24，原型）：同一份程式，`pnpm build:app` 設 `LAETA_TARGET=app`，打包成靜態檔（`.output-app/`）。沒有設定時就是網頁版，行為不變。
 差別只有：不經過伺服器、登入狀態不放 cookie、開場由裝置挑、分享連結固定是 `https://laeta.tw`、沒有分享頁。
 分支都在 `nuxt.config.ts` 的 `isApp`（`tests/unit/app-target.test.mjs`）；**在頁面與元件裡不要判斷是不是 App**，用設定值或「有沒有伺服器算繪」（`payload.serverRendered`）。
-**iOS 的外殼**（2026-12-24，原型）：Capacitor 8，`ios/` 是 Xcode 專案、`native/` 是外殼的程式（登入狀態存進 Keychain）、`capacitor.config.ts` 是設定。**外殼裡不放產品邏輯，共用的程式不 import Capacitor**（`tests/unit/app-shell.test.mjs`）。
+**iOS 的外殼**（2026-12-24，原型）：Capacitor 8，`ios/` 是 Xcode 專案、`native/` 是外殼的程式（登入狀態存進 Keychain；刪掉 App 再重裝要重新登入，由 `AppDelegate.swift` 清掉）、`capacitor.config.ts` 是設定。**外殼裡不放產品邏輯，共用的程式不 import Capacitor**（`tests/unit/app-shell.test.mjs`）。
 `pnpm ios:sync` 打包網頁並同步進 `ios/`（要先設 `NUXT_PUBLIC_SUPABASE_URL` 與 `NUXT_PUBLIC_SUPABASE_KEY`）。push `app-shell` 時 `.github/workflows/ios.yml` 用假後端在模擬器上走一遍（`ios/App/AppUITests`），截圖與錄影在那一次執行的 artifacts。
 
 ## 硬性規則

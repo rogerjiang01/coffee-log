@@ -63,14 +63,26 @@ jobs:
       - name: 走一遍
         run: |
           node scripts/flow/fake-server.mjs & SERVER=$!
+          run_tests() { # 結果的名稱、-only-testing 或 -skip-testing
+            xcodebuild test-without-building -project ios/App/App.xcodeproj -scheme App \
+              -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build \
+              -parallel-testing-enabled NO -resultBundlePath "out/$1.xcresult" "$2" >> out/test.log 2>&1
+          }
+          set +e
+          touch out/test.log
+          run_tests result -skip-testing:AppUITests/AppUITests/testAfterReinstall & TESTS=$!
+          # 第一次裝測試要好幾分鐘，畫面上什麼都沒有：測試開始了才錄
+          until grep -q "^Test Case.*started" out/test.log || ! kill -0 $TESTS 2> /dev/null; do sleep 0.5; done
           xcrun simctl io "$DEVICE" recordVideo --codec=h264 --force out/錄影.mp4 2> out/record.log & VIDEO=$!
           until grep -q "Recording started" out/record.log; do sleep 0.2; done
           START=$(node -p 'Date.now() / 1000')
-          set +e
-          xcodebuild test-without-building -project ios/App/App.xcodeproj -scheme App \
-            -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build \
-            -parallel-testing-enabled NO -resultBundlePath out/result.xcresult > out/test.log 2>&1
-          RESULT=$?
+          wait $TESTS; RESULT=$?
+          # 刪掉 App 再重裝（前面的測試結束時是登入的）。Keychain 裡還剩幾筆：不是 0 就證明 iOS 沒有跟著刪
+          xcrun simctl uninstall "$DEVICE" tw.laeta.app
+          UDID=$(xcrun simctl list devices booted -j | node -p 'Object.values(JSON.parse(require("fs").readFileSync(0, "utf8")).devices).flat()[0].udid')
+          LEFT=$(sqlite3 "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Keychains/keychain-2-debug.db" "select count(*) from genp where agrp like '%tw.laeta.app'")
+          echo "NOTE 刪掉 App 之後，Keychain 裡還留著 ${LEFT:-讀不到} 筆" >> out/test.log
+          run_tests reinstall -only-testing:AppUITests/AppUITests/testAfterReinstall || RESULT=1
           kill -INT $VIDEO; wait $VIDEO; kill $SERVER
           # 每一步在錄影裡的第幾秒
           grep -E "^(MARK|NOTE)|Test Case.*(started|passed|failed)|error:" out/test.log | node -e '
@@ -86,17 +98,20 @@ jobs:
       - name: 取出截圖
         if: always()
         run: |
-          xcrun xcresulttool export attachments --path out/result.xcresult --output-path out/截圖
+          for run in result reinstall; do
+            xcrun xcresulttool export attachments --path out/$run.xcresult --output-path $run-shots
+          done
+          mkdir out/截圖
           node -e '
-            const fs = require("fs"), dir = "out/截圖/"
+            const fs = require("fs")
             let n = 0
-            for (const test of JSON.parse(fs.readFileSync(dir + "manifest.json")))
-              for (const a of test.attachments) {
-                const name = a.suggestedHumanReadableName.replace(/_\d+_[0-9A-F-]{36}/, "")
-                fs.renameSync(dir + a.exportedFileName, `${dir}${String(++n).padStart(2, "0")}_${name}`)
-              }
-            fs.unlinkSync(dir + "manifest.json")'
-          rm -rf out/result.xcresult out/record.log
+            for (const dir of ["result-shots/", "reinstall-shots/"])
+              for (const test of JSON.parse(fs.readFileSync(dir + "manifest.json")))
+                for (const a of test.attachments) {
+                  const name = a.suggestedHumanReadableName.replace(/_\d+_[0-9A-F-]{36}/, "")
+                  fs.copyFileSync(dir + a.exportedFileName, `out/截圖/${String(++n).padStart(2, "0")}_${name}`)
+                }'
+          rm -rf out/*.xcresult out/record.log
           ls out/截圖
 
       - uses: actions/upload-artifact@v5
@@ -113,4 +128,4 @@ jobs:
           mkdir small
           for f in out/截圖/*.png; do sips -s format jpeg -s formatOptions 35 -Z 700 "$f" --out "small/$(basename "$f" .png).jpg" > /dev/null; done
           tar cf - small | base64 -b 4000 | sed 's/^/IMG:/'
-          tail -60 out/test.log
+          tail -600 out/test.log

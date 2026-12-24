@@ -40,6 +40,12 @@ export default async function run() {
   const plugin = read('native/plugins/auth-storage.client.ts')
   r.check(/setDefaultKeychainAccess\(KeychainAccess\.afterFirstUnlockThisDeviceOnly\)/.test(plugin), '登入憑證只留在這台裝置，不跟著備份到另一支手機')
 
+  // Keychain 不會跟著 App 一起刪掉。真的刪掉再重裝的是 testAfterReinstall（.github/workflows/ios.yml）
+  const delegate = read('ios/App/App/AppDelegate.swift')
+  const launch = delegate.match(/didFinishLaunchingWithOptions[^{]*\{([^}]*)\}/)?.[1] ?? ''
+  r.check(launch.includes('forgetSignInAfterReinstall()') && /SecItemDelete/.test(delegate), '重裝後第一次打開：先清掉上一次安裝留下的登入狀態')
+  r.check(/guard UIApplication\.shared\.isProtectedDataAvailable else \{ return \}/.test(delegate), '開機後還沒解鎖過時不判斷，不會把人登出')
+
   r.section('外殼與共用的程式分開')
   const shared = ['components', 'pages', 'composables', 'utils', 'plugins', 'middleware'].flatMap(dir => listFiles(dir)).filter(path => /\.(vue|ts)$/.test(path))
   const users = capacitorUsers([...shared, 'app.vue', 'error.vue'].map(path => ({ path, text: read(path) })))
