@@ -250,7 +250,7 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 **目前進行到：階段 10（視覺與文案收尾）**
 
 **main 是正式站。**
-**最近一次上線：碼錶、選擇頁、頁首固定按鈕、水溫小數與使用水，2026-12-22**（merge `e5a7843`，帶上 PR #9 到 #21。有兩支 migration `20261214100000_brew_stopwatch.sql`、`20261221100000_water_temp_decimal.sql`，都已在 SQL Editor 手動執行；**下一次 `db push` 之前要先檢查並補登 migration 紀錄**（使用者自己做，連同 `20261211100000`），做法在 `上線準備.md` 這一次的紀錄。主畫面的 App 不用重加；iPhone 在 redesign 的預覽網址看過 PR #15 到 #21，沒問題。回退是 Instant Rollback 到 `c1ef83a`，或倒著還原：`git revert <上線紀錄的 commit>`（merge 之後 main 上的下一個 commit，用 `git log --first-parent --reverse --format=%h e5a7843..origin/main | head -1` 查）再 `git revert -m 1 e5a7843`，資料庫不用動）。
+**最近一次上線：忘記密碼，2026-12-24**（merge `f43b58d`，帶上 PR #22。沒有 migration；`supabase/templates/` 是信件樣板的副本，改了要手動貼到後台。之前三支手動執行的 migration（`20261211100000`、`20261214100000`、`20261221100000`）**下一次 `db push` 之前仍要先檢查並補登 migration 紀錄**（使用者自己做），做法在 `上線準備.md` 2026-12-22 那一次的紀錄。主畫面的 App 不用重加；iPhone 在 redesign 的預覽網址走完忘記密碼，正常。回退是 Instant Rollback 到 `936b1c3`，或倒著還原：`git revert <上線紀錄的 commit>`（merge 之後 main 上的下一個 commit，用 `git log --first-parent --reverse --format=%h f43b58d..origin/main | head -1` 查）再 `git revert -m 1 f43b58d`，資料庫不用動）。
 這一段只留最近一次，完整紀錄在 `docs/改版紀錄/上線準備.md`（每一次的內容、檢查與回退方式）。步驟見上面「上線流程」。
 首頁改版第一批：第一階段（導覽結構，2026-10-01）與第二階段（總覽的卡片、每週記錄目標、結算頁、比較規則統一，2026-10-06），細節見下面「V2 待辦」的第一項。
 Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 token 與規範（2026-11-12）、第二批元件（2026-11-13）、第三批頁面（2026-11-16）。
