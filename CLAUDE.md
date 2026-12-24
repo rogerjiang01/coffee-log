@@ -51,10 +51,10 @@ Supabase（Auth / Postgres / Storage）
   報告要有三項，寫在請我執行的那則訊息裡，不要只寫在 migration 註解：
   1. **哪幾行是不可逆的**，逐條列出（例如「第 62 行 `alter table brew_steps drop column time_offset`」）
   2. **影響範圍**：動到哪張表、哪些列、資料會怎麼變，以及搬移後對不上時 migration 會不會自己中止
-  3. **備份指令**，可以直接複製貼上執行。**這台機器沒有 Docker，`supabase db dump` 跑不起來**
-     （它靠 Docker 裡的 pg_dump），所以預設給一段在 Supabase SQL editor 執行的 `select`，
+  3. **備份指令**，可以直接複製貼上執行。預設給一段在 Supabase SQL editor 執行的 `select`，
      讓它直接產生還原用的 `update`／`insert` 語句，存成檔案。只列會被動到的列，比整份 dump 好還原。
      Supabase CLI 是專案的 devDependency，沒有全域安裝：指令一律寫成 `pnpm exec supabase …`
+     整個資料庫與照片的備份用 `pnpm backup`（2026-12-24，`scripts/backup/run.mjs`）：**只有使用者自己執行**，要先打開 OrbStack（Docker）
   推上去之後才發現搬錯，能救回來的只有備份——遠端沒有復原點，
   而這個專案的資料是一筆一筆手動記的，重建不回來。
 - **每次 `db push` 前後，在 SQL Editor 各跑一次 `supabase/queries/函式權限盤點.sql` 與 `supabase/queries/資料表權限盤點.sql`。**
