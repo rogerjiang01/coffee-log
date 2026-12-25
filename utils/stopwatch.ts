@@ -20,7 +20,7 @@
 // **秒數**：每一個時間點先換成「離開始幾秒」的整數（四捨五入），各段秒數用相鄰兩個時間點相減。
 // 相減的結果首尾相接，所以各段加起來一定等於總時間，不會因為各自四捨五入而差一秒。
 
-import { stepLabel, type StepInput, type StepType } from './brewSteps.ts'
+import { secondsToClock, stepLabel, withBloomTime, type StepInput, type StepType } from './brewSteps.ts'
 
 export type StopwatchPhase = 'pour' | 'hold'
 
@@ -198,6 +198,54 @@ export function stopwatchLapLabel(firstStepType: StepType, index: number): strin
   return stepLabel(types, index)
 }
 
+// ── 悶蒸只有一個時間（2026-12-25，《02》§5「碼錶」4.）：從 0:00 數到下一段開始注水，按「開始停水」不歸零。
+// 只影響顯示，碼錶記的時間戳記與各段的注水、停水不變；第一段不是悶蒸（四六法）時全部照舊。
+
+/** 計時中，目前這一段是不是悶蒸 */
+function inBloom(firstStepType: StepType, reading: StopwatchReading): boolean {
+  return firstStepType === 'bloom' && reading.laps.length === 1
+}
+
+/** 目前這一段的名稱（準備狀態沒有 reading，是第一段）：悶蒸寫「悶蒸時間」 */
+export function stopwatchCurrentLabel(firstStepType: StepType, reading: StopwatchReading | null): string {
+  const index = reading ? reading.laps.length - 1 : 0
+  return index === 0 && firstStepType === 'bloom' ? '悶蒸時間' : stopwatchLapLabel(firstStepType, index)
+}
+
+/** 目前這一段的秒數：悶蒸從開始注水接著數，其他段是目前這個狀態（注水或停水）經過的時間 */
+export function stopwatchCurrentSeconds(firstStepType: StepType, reading: StopwatchReading): number {
+  return inBloom(firstStepType, reading) ? reading.total : reading.phaseSeconds
+}
+
+/**
+ * 完成的段與沖煮完成摘要的一列。
+ *   悶蒸                    「悶蒸時間」　一個時間（注水＋停水）
+ *   其他段                  「第 N 段」　「注水 m:ss　停水 m:ss」
+ *   沖煮完成的最後一段      停水的部分寫「滴漏」；在注水中結束只寫注水。
+ *                           只有悶蒸一段就結束也是這一種：沒有下一段，沒有悶蒸時間
+ * last：這一段是沖煮完成的最後一段
+ */
+export function stopwatchLapRow(firstStepType: StepType, lap: StopwatchLap, index: number, last: boolean): { label: string, text: string } {
+  if (index === 0 && firstStepType === 'bloom' && !last) {
+    return { label: '悶蒸時間', text: secondsToClock(lap.pour + (lap.hold ?? 0)) }
+  }
+  const pour = `注水 ${secondsToClock(lap.pour)}`
+  return {
+    label: stopwatchLapLabel(firstStepType, index),
+    text: lap.hold === null ? pour : `${pour}　${last ? '滴漏' : '停水'} ${secondsToClock(lap.hold)}`,
+  }
+}
+
+/** 頁首計時膠囊的狀態與秒數。計時中的悶蒸寫「悶蒸 m:ss」；結束之後是最後一段的滴漏，在注水中結束是注水 */
+export function stopwatchPillText(firstStepType: StepType, reading: StopwatchReading, ended: boolean): string {
+  if (ended) {
+    const last = reading.laps.at(-1)!
+    return last.hold === null ? `注水 ${secondsToClock(last.pour)}` : `滴漏 ${secondsToClock(last.hold)}`
+  }
+  const name = inBloom(firstStepType, reading) ? '悶蒸' : reading.phase === 'pour' ? '注水' : '停水'
+  return `${name} ${secondsToClock(stopwatchCurrentSeconds(firstStepType, reading))}`
+}
+
 /**
  * 填入紀錄：碼錶的段 → 表單的分段。
  *
@@ -205,9 +253,10 @@ export function stopwatchLapLabel(firstStepType: StepType, index: number): strin
  *   同一個位置兩邊都有的段：累積水量與備註保留；新補的段水量留空、沒有備註
  *   第一段的類型沿用表單的，表單沒有段就是悶蒸；其他一律是一般段
  *   每一段的停水時長、注水秒數用碼錶的；最後一段的停水時長照舊是 null（滴漏不存，由沖煮時間推算）
+ *   悶蒸存悶蒸時間（注水＋停水），注水秒數是 null（withBloomTime，2026-12-25）
  */
 export function stepsFromStopwatch(form: StepInput[], laps: StopwatchLap[]): StepInput[] {
-  return laps.map((lap, index) => {
+  return withBloomTime(laps.map((lap, index) => {
     const kept = form[index]
     return {
       stepType: index === 0 ? (kept?.stepType ?? 'bloom') : 'pour',
@@ -216,7 +265,7 @@ export function stepsFromStopwatch(form: StepInput[], laps: StopwatchLap[]): Ste
       pourSeconds: lap.pour,
       note: kept?.note ?? '',
     }
-  })
+  }))
 }
 
 /**

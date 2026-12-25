@@ -65,7 +65,7 @@ export function useBrewComparison() {
     const [targetResult, stepResult] = await Promise.all([
       supabase.from('brews').select(COMPARE_SELECT).eq('id', targetId).maybeSingle(),
       supabase.from('brew_steps')
-        .select('step_index, hold_seconds, cumulative_water, step_type, note')
+        .select('step_index, hold_seconds, pour_seconds, cumulative_water, step_type, note')
         .eq('brew_id', targetId).order('step_index'),
     ])
     if (targetResult.error) throw toError(targetResult.error)

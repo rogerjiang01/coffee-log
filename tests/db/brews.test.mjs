@@ -106,7 +106,7 @@ export default async function run() {
   const fresh = (await pg.rows(`insert into brews (user_id,bean_id,dose) values ('${A}','${bean}',15) returning id, stopwatch_used`))[0]
   r.check(fresh.stopwatch_used === false, '沒用碼錶的紀錄 stopwatch_used 是 false（預設值，使用者不必填）')
   const timedSteps = toStepRows([
-    { stepType: 'bloom', cumulativeWater: 40, holdSeconds: 32, pourSeconds: 8, note: '' },
+    { stepType: 'bloom', cumulativeWater: 40, holdSeconds: 40, pourSeconds: null, note: '' },
     { stepType: 'pour', cumulativeWater: 160, holdSeconds: 18, pourSeconds: 10, note: '' },
     { stepType: 'pour', cumulativeWater: 260, holdSeconds: null, pourSeconds: 12, note: '' },
   ])
@@ -116,9 +116,12 @@ export default async function run() {
       values ('${sw}','${A}',${row.step_index},${row.hold_seconds ?? 'null'},${row.pour_seconds ?? 'null'},${row.cumulative_water},'${row.step_type}')`)
   }
   const swRows = await pg.rows(`select step_index,hold_seconds,pour_seconds,cumulative_water,step_type,note from brew_steps where brew_id='${sw}' order by step_index`)
-  r.check(equal(swRows.map(x => x.pour_seconds), [8, 10, 12]) && equal(swRows.map(x => x.hold_seconds), [32, 18, null]),
-    '注水秒數原樣存（最後一段也存），停水時長照舊最後一段 null')
-  r.check(equal(toStepInputs(swRows).map(x => x.pourSeconds), [8, 10, 12]), '讀回來一致')
+  r.check(equal(swRows.map(x => x.pour_seconds), [null, 10, 12]) && equal(swRows.map(x => x.hold_seconds), [40, 18, null]),
+    '悶蒸存悶蒸時間、注水秒數 null（2026-12-25）；其他段的注水秒數原樣存（最後一段也存），停水時長照舊最後一段 null')
+  r.check(equal(toStepInputs(swRows).map(x => x.pourSeconds), [null, 10, 12]), '讀回來一致')
+  await pg.exec(`update brew_steps set hold_seconds=32, pour_seconds=8 where brew_id='${sw}' and step_index=1`)
+  const oldRows = await pg.rows(`select step_index,hold_seconds,pour_seconds,cumulative_water,step_type,note from brew_steps where brew_id='${sw}' order by step_index`)
+  r.check(equal(toStepInputs(oldRows).map(x => [x.holdSeconds, x.pourSeconds]), [[40, null], [18, 10], [null, 12]]), '2026-12-25 以前的碼錶紀錄（悶蒸 注水 8、停水 32）：讀出來是 40')
   const nullable = await pg.rows(`select table_name, column_name, is_nullable, column_default from information_schema.columns
     where (table_name='brew_steps' and column_name='pour_seconds') or (table_name='brews' and column_name='stopwatch_used') order by table_name`)
   r.check(nullable.length === 2 && nullable.find(c => c.column_name === 'pour_seconds').is_nullable === 'YES',

@@ -132,7 +132,7 @@ export default function run() {
   r.check(!/\.clear\(\)/.test(fill), '填入紀錄不清掉碼錶（《02》§5「碼錶」9.：只有儲存成功、放棄暫存、重新計時才清）')
   r.check(/stopwatch\?\.clear\(\)/.test(body('discardDraft')), '「重新開始」清掉碼錶')
   r.check(/stopwatch\?\.clear\(\)/.test(body('clearAllDraft')), '「全部清除」清掉碼錶')
-  const expose = strip(form.match(/defineExpose\(\{ clearDraft: \(\) => \{([\s\S]*?)\} \}\)/)?.[1] ?? '')
+  const expose = strip(form.match(/defineExpose\(\{ firstStepType, clearDraft: \(\) => \{([\s\S]*?)\} \}\)/)?.[1] ?? '')
   r.check(/stopwatch\?\.clear\(\)/.test(expose), '儲存成功（clearDraft）清掉碼錶')
   r.check((strip(form).match(/stopwatch\?\.clear\(\)/g) ?? []).length === 3, 'BrewForm 只在這三個地方清掉碼錶')
 
