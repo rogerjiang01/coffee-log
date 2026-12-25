@@ -75,7 +75,7 @@ const splashed = page => page.evaluate(() => window.__splash.join(' '))
 async function stored(ctx, page) {
   return {
     cookie: (await ctx.cookies()).some(c => c.name.startsWith('sb-127-auth-token')),
-    local: await page.evaluate(() => localStorage.getItem('sb-127-auth-token') !== null),
+    local: await page.evaluate(() => Object.keys(localStorage).some(key => key.endsWith('sb-127-auth-token'))),
   }
 }
 
