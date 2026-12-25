@@ -2,6 +2,9 @@ node_modules
 .nuxt
 .nitro
 .output
+# App 版的產物（pnpm build:app）
+.nuxt-app
+.output-app
 .data
 dist
 .env

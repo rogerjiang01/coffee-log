@@ -30,6 +30,9 @@ const toastBottom = computed(() => (showsTabBar(route.meta.screen, userId.value 
   ? 'calc(var(--tab-bar-top) + 12px)'
   : 'calc(max(12px, env(safe-area-inset-bottom)) + 12px)'))
 
+// App 版寫死正式站的網域；網頁版是空的，用目前的網域（nuxt.config.ts）
+const { shareOrigin } = useAppConfig()
+
 const supabase = useSupabaseClient()
 const { thumbnailUrl } = useBeanPhotos()
 
@@ -146,7 +149,7 @@ function send(via: 'share' | 'copy') {
   manualLink.value = null
   const code = generateShareCode()
   const notes = includeNotes.value
-  const url = shareUrl(window.location.origin, code)
+  const url = shareUrl(shareOrigin || window.location.origin, code)
 
   const { delivery } = startShare({
     url,

@@ -22,6 +22,10 @@ Supabase（Auth / Postgres / Storage）
 都要跨海——預設的 iad1（美國東岸）量過：每次查詢約 200–250 ms、重新建立連線時 600 ms 以上，
 分享頁的縮圖因此在手機上要約 4 秒才出現（2026-09-29 量測）。
 
+**App 版**（2026-12-24，原型）：同一份程式，`pnpm build:app` 設 `LAETA_TARGET=app`，打包成靜態檔（`.output-app/`）。沒有設定時就是網頁版，行為不變。
+差別只有：不經過伺服器、登入狀態不放 cookie、開場由裝置挑、分享連結固定是 `https://laeta.tw`、沒有分享頁。
+分支都在 `nuxt.config.ts` 的 `isApp`（`tests/unit/app-target.test.mjs`）；**在頁面與元件裡不要判斷是不是 App**，用設定值或「有沒有伺服器算繪」（`payload.serverRendered`）。
+
 ## 硬性規則
 
 1. 不得新增規格未定義的資料表、欄位、頁面、功能
@@ -141,6 +145,8 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 | `pnpm hero-contrast` | WebKit，主圖標題區每一行文字捲動前的對比（《03》§4.17） | 改主圖的漸層、照片框、標題區、`BrewHeroFallback` 之後 | 約 3 分鐘（不含建置） |
 | `pnpm ios-scroll` | **iOS 的捲動手勢**：Mac Catalyst 的 WKWebView（UIKit 版，捲動、回彈、慣性是 iOS 的 UIScrollView）加合成觸控，從指定的點拖曳、放開，逐格記下 scrollY，判讀成正常停住、彈回、被推走、捲不動 | 改主圖、捲動連動的動畫、頁面高度會在捲動中改變的東西之後 | 約 2 分鐘（18 個情境；不含建置） |
 
+- `pnpm flow`（2026-12-24）：登入 → 總覽 → 新增紀錄並儲存 → 碼錶 → 分享 → 關掉再打開仍然登入，Chromium 390 寬，用能登入、會存資料的假 Supabase（`stateful`）。
+  **同一份步驟跑網頁版（`pnpm flow`）與 App 版（`pnpm flow --app`）**；改了登入狀態的存放、開場、分享網址或 `LAETA_TARGET` 之後兩個都跑，各約 1 分鐘（含建置）。截圖在 `tmp-screenshots/flow/`
 - `pnpm video`（iPhone 錄影分析）不在這張表：它不開瀏覽器、不用建置，見下面的「iPhone 錄影分析」
 - 每一支都會先 `nuxt build`（約 2 分鐘）。剛建置過就加 `--no-build` 沿用 `.output/`：**建置比程式舊時會印警告**，那時量到的是舊的程式
 - `--only "結算頁|豆子詳情"`：shots 與 radius-audit 只跑「頁面 狀態」符合的。狀態清單只有一份（`scripts/verify/states.mjs`），加一筆就多一組截圖與量測

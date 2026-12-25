@@ -21,8 +21,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (known.value === userId) return
 
   // 整頁載入的第一次導覽：伺服器已經判斷過了（要導向的話伺服器已經回 302）。
-  // 這時在瀏覽器導向一定會對不上伺服器的 HTML，所以不導；伺服器沒查成功的話，下一次換頁再查
-  if (import.meta.client && useNuxtApp().isHydrating) return
+  // 這時在瀏覽器導向一定會對不上伺服器的 HTML，所以不導；伺服器沒查成功的話，下一次換頁再查。
+  // App 沒有伺服器（serverRendered 是 false），第一次導覽就由裝置判斷
+  const nuxtApp = useNuxtApp()
+  if (import.meta.client && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return
 
   const supabase = useSupabaseClient()
   const { data, error } = await supabase.from('weekly_goals').select('id').limit(1)
