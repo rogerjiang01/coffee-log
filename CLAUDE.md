@@ -267,7 +267,7 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
 **目前進行到：階段 10（視覺與文案收尾）**
 
 **main 是正式站。**
-**最近一次上線：新增紀錄的過程與錯誤紀錄，2026-12-25**（merge `af01305`，帶上 PR #25、#27。migration `20261224110000_brew_form_events_client_errors.sql` 在上線之前已經在正式庫套用，兩支權限盤點都是 0 列，不要再推。主畫面的 App 不用重加；iPhone 在 redesign 的預覽測過打開新增紀錄、填一格後離開，有記到 open 和 input。回退是 Instant Rollback 到 `43b65aa`，或倒著還原：`git revert <上線紀錄的 commit>`（merge 之後 main 上的下一個 commit，用 `git log --first-parent --reverse --format=%h af01305..origin/main | head -1` 查）再 `git revert -m 1 af01305`，資料庫不用動）。
+**最近一次上線：悶蒸時間，網頁版與 App 版共用一份程式，2026-12-27**（merge `7fea229`，帶上 PR #26、#29。沒有 migration。主畫面的 App 不用重加；iPhone 看過碼錶的悶蒸時間、分段子頁、舊的碼錶紀錄、分享連結、關掉再打開仍然登入，都正常。回退是 Instant Rollback 到 `b234e57`，或倒著還原：`git revert <上線紀錄的 commit>`（merge 之後 main 上的下一個 commit，用 `git log --first-parent --reverse --format=%h 7fea229..origin/main | head -1` 查）再 `git revert -m 1 7fea229`，資料庫不用動）。
 這一段只留最近一次，完整紀錄在 `docs/改版紀錄/上線準備.md`（每一次的內容、檢查與回退方式）。步驟見上面「上線流程」。
 首頁改版第一批：第一階段（導覽結構，2026-10-01）與第二階段（總覽的卡片、每週記錄目標、結算頁、比較規則統一，2026-10-06），細節見下面「V2 待辦」的第一項。
 Laeta 改版：把 Figma 的新設計導入程式，分三批——第一批 token 與規範（2026-11-12）、第二批元件（2026-11-13）、第三批頁面（2026-11-16）。
