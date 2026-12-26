@@ -21,8 +21,13 @@
 // 最後一段不存停水時長（一律 null）：最後一注之後沒有下一注，「停水」
 // 這件事不存在，剩下的只是等它滴完，那段時間由 total_time 記錄。
 //
+// 累積水量也可為 NULL（2026-12-26）：碼錶填入之後只有時間、沒有水量的段照樣存。
+// 哪些段會存、會列出來，一律看 savedStepIndexes。
+//
 // hold_seconds 可為 NULL：沒記錄就是 NULL。舊版 NOT NULL 逼得「沒記錄」
 // 與「停 0 秒」共用同一個值，才需要「全為 0 視為沒記錄」那個變通。
+
+import type { StopwatchLap } from './stopwatch.ts'
 
 export type StepType = 'bloom' | 'pour' | 'stir' | 'wait'
 
@@ -120,7 +125,8 @@ export interface StepRow {
   hold_seconds: number | null
   /** 注水秒數（碼錶量的）。沒量是 null；查詢沒選這一欄時是 undefined（分享頁的函式沒有回傳） */
   pour_seconds?: number | null
-  cumulative_water: number
+  /** 累積水量。沒填是 null（2026-12-26），不是 0 */
+  cumulative_water: number | null
   step_type: StepType
   note: string | null
 }
@@ -175,22 +181,46 @@ export function withBloomTime(steps: StepInput[]): StepInput[] {
   ]
 }
 
+/** 這一段有沒有內容：水量、時間、注水秒數、備註有任何一個 */
+function hasStepContent(step: StepInput): boolean {
+  return step.cumulativeWater !== null || step.holdSeconds !== null || step.pourSeconds != null || !!step.note?.trim()
+}
+
+/**
+ * 哪幾段會存（2026-12-26，《02》§5 區塊三）。儲存（toStepRows）與列出來（PourStepList）看的是同一份。
+ *
+ *   有內容的段存；四個都空的段不存
+ *   例外：前面那一段有時間時，空的段留著。拿掉的話前一段變成最後一段，最後一段不存停水時長，時間就不見了
+ *   最後一段殘留的停水時長不算內容：畫面上沒有那一格，存的時候也一律是 null
+ */
+export function savedStepIndexes(steps: StepInput[]): number[] {
+  return steps.flatMap((step, index) => {
+    const own = index === steps.length - 1 ? { ...step, holdSeconds: null } : step
+    const afterTimed = index > 0 && steps[index - 1]!.holdSeconds !== null
+    return hasStepContent(own) || afterTimed ? [index] : []
+  })
+}
+
+function keepSavedSteps(steps: StepInput[]): StepInput[] {
+  return savedStepIndexes(steps).map(index => steps[index]!)
+}
+
 /**
  * 介面 → 資料庫。**沒有換算，填什麼存什麼。**
  *
- * cumulative_water 是 NOT NULL，因此沒填水量的列視為使用者沒填完，直接丟掉。
+ * 有任何內容的段都存，沒填水量就存 null（2026-12-26；之前沒填水量的段整段丟掉，碼錶量的時間跟著不見）。
  * 最後一段的停留一律 null——介面上那一格本來就不顯示，這裡再守一次：
  * 刪掉尾段時，原本的倒數第二段會變成最後一段，它殘留的值不該被存下來。
  */
 export function toStepRows(steps: StepInput[]): StepRow[] {
-  const filled = withBloomTime(steps).filter(step => step.cumulativeWater !== null)
+  const filled = keepSavedSteps(withBloomTime(steps))
 
   return filled.map((step, index) => ({
     step_index: index + 1,
     hold_seconds: index === filled.length - 1 ? null : step.holdSeconds,
     // 最後一段也有注水秒數（只有停水時長是最後一段不存）；悶蒸是 null（withBloomTime）。舊暫存裡沒有這一欄，當作 null
     pour_seconds: step.pourSeconds ?? null,
-    cumulative_water: step.cumulativeWater!,
+    cumulative_water: step.cumulativeWater,
     step_type: step.stepType,
     note: (step.note ?? '').trim() || null,
   }))
@@ -215,8 +245,8 @@ export function toStepInputs(rows: StepRow[]): StepInput[] {
     .sort((a, b) => a.step_index - b.step_index)
     .map(row => ({
       stepType: row.step_type,
-      cumulativeWater: row.cumulative_water,
-      // numeric 欄位讀回來可能是字串
+      // numeric 欄位讀回來可能是字串。null 要先擋：Number(null) 是 0
+      cumulativeWater: row.cumulative_water === null ? null : Number(row.cumulative_water),
       holdSeconds: row.hold_seconds === null ? null : Number(row.hold_seconds),
       pourSeconds: row.pour_seconds == null ? null : Number(row.pour_seconds),
       note: row.note ?? '',
@@ -345,14 +375,11 @@ export function stepsFromTemplate(
   return { steps, notice }
 }
 
-/** 每段增量水量。第一段即其本身（§8）。 */
+/** 每段增量水量。第一段即其本身（§8）。這一段或前一段沒填水量時算不出來，是 null（2026-12-26） */
 export function incrementalWater(steps: StepInput[]): (number | null)[] {
-  let previous = 0
-  return steps.map((step) => {
-    if (step.cumulativeWater === null) return null
-    const delta = step.cumulativeWater - previous
-    previous = step.cumulativeWater
-    return delta
+  return steps.map((step, index) => {
+    const previous = index === 0 ? 0 : steps[index - 1]!.cumulativeWater
+    return step.cumulativeWater === null || previous === null ? null : step.cumulativeWater - previous
   })
 }
 
@@ -370,7 +397,7 @@ export function incrementalWater(steps: StepInput[]): (number | null)[] {
  * 整組還空白時一律重算——那是「選了手法但粉重晚點才填」的情況，
  * 此時段數本來就還停在預設的兩段。
  *
- * 例外（2026-12-14）：這一杯用過碼錶時，重算只換累積水量，不整組換掉（見 stepsAfterTemplate）。
+ * 用過碼錶的這一杯不走這裡，規則在 stepsAfterTemplate。
  */
 export function shouldRegenerateSteps(current: StepInput[], templateLength: number): boolean {
   if (current.every(step => step.cumulativeWater === null)) return true
@@ -378,32 +405,61 @@ export function shouldRegenerateSteps(current: StepInput[], templateLength: numb
 }
 
 /**
+ * 用過碼錶的這一杯：第一段是不是悶蒸，以手法為準（2026-12-26；四六法的第一注不是悶蒸）。
+ *
+ * 悶蒸的時間是注水加停水、其他段分開記，所以類型一換，時間要用碼錶的原始時間重填。
+ * laps 是填入這一杯的那次碼錶；已經不在了（重新計時、過期、編輯頁）就拆不回來，類型與時間都維持原樣。
+ */
+export function withMethodFirstStep(steps: StepInput[], stepType: StepType, laps: StopwatchLap[] | null): StepInput[] {
+  const first = steps[0]
+  const lap = laps?.[0]
+  if (!first || !lap || first.stepType === stepType) return steps
+  return withBloomTime([
+    { ...first, stepType, holdSeconds: laps.length > 1 ? lap.hold : null, pourSeconds: lap.pour },
+    ...steps.slice(1),
+  ])
+}
+
+/**
+ * 用過碼錶的這一杯，改粉重要不要重算（2026-12-26）。下面任一種成立就重算，其他情況是使用者自己改過，不動：
+ *   所有段的水量都空著
+ *   段數和模板一樣
+ *   比模板多，而且多出來的段水量都空著（上一次照模板帶入的結果就長這樣）
+ */
+function shouldRefillWater(current: StepInput[], templateLength: number): boolean {
+  if (current.every(step => step.cumulativeWater === null)) return true
+  return current.length >= templateLength && current.slice(templateLength).every(step => step.cumulativeWater === null)
+}
+
+/**
  * 手法模板觸發重算時，分段要換成什麼（BrewForm 的換手法與改粉重都走這裡）。
  * 回傳 null 是不動分段。
  *
- *   trigger 'method'（使用者換手法）：一律重算
- *   trigger 'dose'（使用者改粉重、或選了手法之後粉重晚填）：照 shouldRegenerateSteps 決定要不要重算
+ * **沒用過碼錶**：整組換成模板的分段。換手法一律重算，改粉重照 shouldRegenerateSteps。
  *
- * 要重算時：
- *   - **沒用過碼錶**（stopwatchUsed false）：整組換成模板的分段，和原本一樣
- *   - **用過碼錶**（2026-12-14，《02》§5「碼錶」）：**只更新累積水量**。
- *     段數、停水時長、注水秒數、備註、第一段的類型都維持碼錶填入的；模板第 n 段的累積水量給第 n 段。
- *     理由：碼錶量的是這一杯當下的實際時間，蓋掉就補不回來；手法模板提供的是水量的參考值
- *   - **用過碼錶、段數和模板不一樣時不動水量**（2026-12-15，回傳 null）：照位置帶入的話，最後一段拿到的
- *     不是總水量（碼錶的段比模板少時是模板中間某一段的水量，多時最後幾段沿用舊值），粉水比會算錯。
- *     換手法也一樣（換手法原本一律重算，但用過碼錶時段數不是模板決定的）
- *
- * 要不要重算（shouldRegenerateSteps）沒用過碼錶時照舊：段數和模板不同、而且已經有水量時，改粉重不動分段。
+ * **用過碼錶**（2026-12-26，《02》§5「碼錶」9.）：模板只提供水量，時間與備註留著。
+ * 碼錶量的是這一杯當下的實際時間，蓋掉就補不回來。換手法一律重算，改粉重照 shouldRefillWater。
+ *   模板第 n 段的水量給第 n 段
+ *   模板比較多   補上新的段，只帶水量，時間與備註空著
+ *   模板比較少   多出來的段水量清空，時間與備註留著；清完什麼都沒有的段拿掉
+ *   第一段的類型 以手法為準（withMethodFirstStep）
  */
 export function stepsAfterTemplate(
   current: StepInput[],
   template: StepInput[],
-  options: { trigger: 'method' | 'dose', stopwatchUsed: boolean },
+  options: { trigger: 'method' | 'dose', stopwatchUsed: boolean, laps?: StopwatchLap[] | null },
 ): StepInput[] | null {
-  if (options.trigger === 'dose' && !shouldRegenerateSteps(current, template.length)) return null
-  if (!options.stopwatchUsed) return template
-  if (current.length !== template.length) return null
-  return current.map((step, index) => ({ ...step, cumulativeWater: template[index]!.cumulativeWater }))
+  const { trigger, stopwatchUsed, laps = null } = options
+  if (!stopwatchUsed) {
+    return trigger === 'method' || shouldRegenerateSteps(current, template.length) ? template : null
+  }
+  if (trigger === 'dose' && !shouldRefillWater(current, template.length)) return null
+
+  const typed = template[0] ? withMethodFirstStep(current, template[0].stepType, laps) : current
+  return keepSavedSteps(Array.from({ length: Math.max(typed.length, template.length) }, (_, index) => ({
+    ...(typed[index] ?? emptyStep(template[index]!.stepType)),
+    cumulativeWater: template[index]?.cumulativeWater ?? null,
+  })))
 }
 
 /**
@@ -435,10 +491,38 @@ export function waterOrderHints(steps: StepInput[]): (string | null)[] {
   })
 }
 
-/** 總水量＝最後一段的累積水量。衍生值，不設輸入欄位、不存資料庫。 */
-export function totalWater(steps: StepInput[]): number | null {
-  const values = steps.map(step => step.cumulativeWater).filter((v): v is number => v !== null)
-  return values.length ? Math.max(...values) : null
+/**
+ * 總水量＝最後一個有填的累積水量。全部空著是 null，不是 0。衍生值，不設輸入欄位、不存資料庫。
+ * 舊紀錄的攪拌段水量比前一段少時不算（攪拌不注水，和 withoutStir 同一個規則）
+ */
+export function totalWater(steps: Pick<StepInput, 'stepType' | 'cumulativeWater'>[]): number | null {
+  let total: number | null = null
+  for (const { stepType, cumulativeWater } of steps) {
+    if (cumulativeWater === null) continue
+    if (stepType === 'stir' && total !== null && cumulativeWater < total) continue
+    total = cumulativeWater
+  }
+  return total
+}
+
+/** 列表要的分段欄位：一次查很多筆紀錄的總水量（紀錄列表、豆子詳情的比較表） */
+export const TOTAL_WATER_SELECT = 'brew_id, step_index, step_type, cumulative_water'
+export type TotalWaterRow = { brew_id: string } & Pick<StepRow, 'step_index' | 'step_type' | 'cumulative_water'>
+
+/** 很多筆紀錄的分段 → 每一筆的總水量。沒有任何一段填水量的紀錄不在裡面 */
+export function totalWaterByBrew(rows: TotalWaterRow[]): Map<string, number> {
+  const byBrew = new Map<string, { stepType: StepType, cumulativeWater: number | null }[]>()
+  for (const row of [...rows].sort((a, b) => a.step_index - b.step_index)) {
+    const steps = byBrew.get(row.brew_id) ?? []
+    steps.push({ stepType: row.step_type, cumulativeWater: row.cumulative_water === null ? null : Number(row.cumulative_water) })
+    byBrew.set(row.brew_id, steps)
+  }
+  const water = new Map<string, number>()
+  for (const [id, steps] of byBrew) {
+    const total = totalWater(steps)
+    if (total !== null) water.set(id, total)
+  }
+  return water
 }
 
 /** 粉水比，顯示成 1:15.0。衍生值，不可編輯、不存資料庫。 */

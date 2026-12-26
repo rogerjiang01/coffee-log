@@ -94,15 +94,9 @@ async function fetchWater(brewRows: { id: string }[]) {
   if (!brewRows.length) return new Map<string, number>()
   const { data } = await supabase
     .from('brew_steps')
-    .select('brew_id, cumulative_water')
+    .select(TOTAL_WATER_SELECT)
     .in('brew_id', brewRows.map(row => row.id))
-  const water = new Map<string, number>()
-  for (const step of (data ?? []) as unknown as { brew_id: string, cumulative_water: number }[]) {
-    const value = Number(step.cumulative_water)
-    const current = water.get(step.brew_id)
-    if (current === undefined || value > current) water.set(step.brew_id, value)
-  }
-  return water
+  return totalWaterByBrew((data ?? []) as unknown as TotalWaterRow[])
 }
 
 function applyBean(detail: BeanDetail | null) {

@@ -8,7 +8,7 @@
 
 import { readFileSync } from 'node:fs'
 import { createDatabase } from '../helpers/pg.mjs'
-import { createReport } from '../helpers/report.mjs'
+import { createReport, equal } from '../helpers/report.mjs'
 import { SHARED_BREW_KEYS, keyPaths, generateShareCode } from '../../utils/share.ts'
 import { catalogDisplayName } from '../../utils/equipment.ts'
 
@@ -101,6 +101,18 @@ export default async function run() {
   const anonView = await read(code)
   r.check(anonView !== null && anonView.bean.name === '衣索比亞 耶加雪菲', '拿得到內容')
   r.check(anonView?.is_owner === false, 'is_owner 為 false')
+
+  r.section('只有時間沒有水量的分段（2026-12-26）')
+  await pg.asSuperuser()
+  const timeOnly = (await pg.rows(`insert into brews (user_id, bean_id, dose) values ('${A}', '${bean}', 18) returning id`))[0].id
+  await pg.exec(`insert into brew_steps (brew_id, user_id, step_index, step_type, hold_seconds) values ('${timeOnly}', '${A}', 1, 'bloom', 40), ('${timeOnly}', '${A}', 2, 'pour', null)`)
+  const timeCode = generateShareCode()
+  await pg.as(A)
+  await pg.exec(`select public.create_brew_share('${timeOnly}', '${timeCode}', false)`)
+  await asAnon()
+  r.check(equal((await read(timeCode)).steps.map(s => [s.cumulative_water, s.hold_seconds]), [[null, 40], [null, null]]), '沒填的水量回傳 null，不是 0')
+  await pg.asSuperuser()
+  await pg.exec(`delete from brews where id = '${timeOnly}'`)
 
   r.section('#2 不存在或格式不對的代碼')
   r.check(await read(generateShareCode()) === null, '不存在的代碼：NULL')

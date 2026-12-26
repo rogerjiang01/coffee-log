@@ -100,7 +100,8 @@ export interface SharedBrew {
   steps: {
     step_index: number
     step_type: 'bloom' | 'pour' | 'stir' | 'wait'
-    cumulative_water: number
+    /** 沒填是 null（2026-12-26） */
+    cumulative_water: number | null
     hold_seconds: number | null
     note: string | null
   }[]
