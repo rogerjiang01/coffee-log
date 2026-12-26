@@ -1,14 +1,32 @@
 import tailwindcss from '@tailwindcss/vite'
 
+// 專案沒有裝 @types/node，process.env 沒有型別
+const env = (process as unknown as { env: Record<string, string | undefined> }).env
+
+// App 版（Capacitor，2026-12-24）：同一份程式打包成靜態檔放進 App，`pnpm build:app` 會設這個變數。
+// **沒有設定時就是網頁版**，下面每一個 isApp 的分支都要是網頁版原本的值（tests/unit/app-target.test.mjs）。
+const isApp = env.LAETA_TARGET === 'app'
+
 // 連結預覽（2026-12-24，《02》§3「連結預覽」）：把網址貼到聊天室時出現的說明與圖。
 const DESCRIPTION = '用自己的文字，重現每一杯手沖咖啡'
-
-// 專案沒有裝 @types/node，process.env 沒有型別
-const commitSha = (process as unknown as { env: Record<string, string | undefined> }).env.VERCEL_GIT_COMMIT_SHA
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-08-31',
   devtools: { enabled: true },
+
+  // App 裡沒有伺服器：全部在裝置上算繪。產物另外放，不蓋掉網頁版的 .nuxt/ 與 .output/（驗證工具會沿用它們）
+  ssr: !isApp,
+  ...(isApp && {
+    buildDir: '.nuxt-app',
+    nitro: { output: { dir: '.output-app' } },
+    // 程式載入之前的畫面：只有開場的深綠底色，不會白閃
+    spaLoadingTemplate: 'assets/app/loading.html',
+  }),
+  appConfig: {
+    // 分享連結的網域。空的就用目前的網域（網頁版：正式站、預覽網址、本機都對）；
+    // App 的網域是 capacitor://localhost，要寫死正式站
+    shareOrigin: isApp ? 'https://laeta.tw' : '',
+  },
 
   modules: [
     '@nuxtjs/supabase',
@@ -20,6 +38,13 @@ export default defineNuxtConfig({
       nuxt.hook('pages:extend', (pages) => {
         // 轉角形狀的調整頁（2026-11-19）
         pages.push({ name: 'dev-corners', path: '/dev/corners', file: `${nuxt.options.rootDir}/dev/corners.vue` })
+      })
+    },
+    // 分享頁留在網頁版：App 沒有這個路由（照片網址要靠伺服器，而且看的人不一定有 App）
+    (_options, nuxt) => {
+      if (!isApp) return
+      nuxt.hook('pages:extend', (pages) => {
+        pages.splice(0, pages.length, ...pages.filter(page => !page.path.startsWith('/s/')))
       })
     },
   ],
@@ -35,7 +60,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       // commit 短碼，記錯誤時一起存（utils/clientError.ts）。Vercel 建置時才有這個變數，本機是空字串
-      appVersion: commitSha?.slice(0, 7) ?? '',
+      appVersion: env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? '',
     },
   },
 
@@ -52,6 +77,10 @@ export default defineNuxtConfig({
     // 之後若要真的補上：supabase gen types typescript > types/database.types.ts，
     // 那會一併解決各處 `as unknown as` 與 `as never` 的轉型。
     types: false,
+
+    // 登入狀態放哪裡：網頁版放 cookie（伺服器算繪要讀得到）。App 沒有伺服器，cookie 在 WKWebView 裡也不保證留得住，
+    // 改由 supabase-js 存：預設是 localStorage，外殼會換成裝置的安全儲存區
+    useSsrCookies: !isApp,
 
     // 階段 2 起恢復模組預設的自動導向：未登入者一律導向 /login。
     // exclude 需自行加上 /signup，否則還沒有帳號的人會被導走、無法註冊。

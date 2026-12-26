@@ -10,7 +10,7 @@
 // 比對範圍僅限以下欄位，其餘不比對：
 //   dose、water_temp、water_type、grind_setting、grinder_id、dripper_id、kettle_id、
 //   brew_method_id、total_time，以及 brew_steps 的整體結構
-//   （段數、各段累積水量、各段時間點）。
+//   （段數、各段累積水量、悶蒸時間、各段停水時長）。
 //
 // 這個功能的意義：使用者不需要多做任何事，只是照原本的動線複製、改數字、
 // 儲存，系統就在背後留下他的調整軌跡。
@@ -58,13 +58,17 @@ function name(value: string | null) {
 }
 
 /**
- * 比較用的分段。舊紀錄的攪拌段先併進相鄰的段（withoutStir）——和紀錄詳情、分享頁、表單顯示的是同一組段。
+ * 比較用的分段，和畫面上顯示的是同一組。先過 toStepInputs：舊的碼錶紀錄，悶蒸的注水與停水在那裡加成悶蒸時間（2026-12-25）。
+ * 舊紀錄的攪拌段先併進相鄰的段（withoutStir）——和紀錄詳情、分享頁、表單顯示的是同一組段。
  * 不併的話，畫面上是三段，差異卻寫「3 段 → 4 段」，多出來的那一段是畫面上看不到的攪拌段（2026-11-16）。
  */
 function sortedSteps(steps: StepRow[]) {
-  const sorted = [...steps].sort((a, b) => a.step_index - b.step_index)
-  if (!sorted.some(step => step.step_type === 'stir')) return sorted
-  return toStepRows(withoutStir(toStepInputs(sorted)))
+  return toStepRows(withoutStir(toStepInputs(steps)))
+}
+
+/** 悶蒸（第一段、step_type = 'bloom'）。沒有悶蒸的分段（四六法）是 null */
+function bloomOf(steps: StepRow[]) {
+  return steps[0]?.step_type === 'bloom' ? steps[0] : null
 }
 
 /**
@@ -109,7 +113,7 @@ export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDi
     push('total_time', '沖煮時間', secondsToClock(before.total_time!), secondsToClock(after.total_time!))
   }
 
-  // 分段結構：段數、各段累積水量、各段停水時長，三者分開列。一邊沒有分段就整組略過
+  // 分段結構：段數、各段累積水量、悶蒸時間、各段停水時長，分開列。一邊沒有分段就整組略過
   const beforeSteps = sortedSteps(before.steps)
   const afterSteps = sortedSteps(after.steps)
   if (!beforeSteps.length || !afterSteps.length) return diffs
@@ -120,10 +124,18 @@ export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDi
   const waterAfter = afterSteps.map(step => Number(step.cumulative_water)).join(VALUE_SLASH)
   push('step_water', '各段累積水量', waterBefore, waterAfter)
 
-  // 分段時間是可選的進階參數（分段注水區的「記錄停水時長」預設關閉），
-  // 沒記錄的 hold_seconds 全是 null。兩邊都有記錄才比對
-  if (hasStepTiming(beforeSteps) && hasStepTiming(afterSteps)) {
-    push('step_time', '各段停水時長', holdSecondsText(beforeSteps), holdSecondsText(afterSteps))
+  // 分段時間是可選的進階參數（分段注水區的「記錄悶蒸與停水」預設關閉），
+  // 沒記錄的 hold_seconds 全是 null。兩邊都有記錄才比對。
+  // 悶蒸時間含注水、停水時長不含，是兩種時間：悶蒸自己一列，各段停水時長從第 1 段開始（2026-12-25）
+  const bloomBefore = bloomOf(beforeSteps)
+  const bloomAfter = bloomOf(afterSteps)
+  if (both(bloomBefore?.hold_seconds, bloomAfter?.hold_seconds)) {
+    push('bloom_time', '悶蒸時間', num(bloomBefore!.hold_seconds, ' 秒'), num(bloomAfter!.hold_seconds, ' 秒'))
+  }
+  const poursBefore = bloomBefore ? beforeSteps.slice(1) : beforeSteps
+  const poursAfter = bloomAfter ? afterSteps.slice(1) : afterSteps
+  if (hasStepTiming(poursBefore) && hasStepTiming(poursAfter)) {
+    push('step_time', '各段停水時長', holdSecondsText(poursBefore), holdSecondsText(poursAfter))
   }
 
   return diffs
@@ -144,11 +156,11 @@ export function ratingDiff(before: number | null | undefined, after: number | nu
  *   - 斜線和前面的窄空格留在前一段的尾巴：斷在斜線之後，不會有一行以斜線開頭
  *   - 斜線後面的窄空格放在下一段的開頭：斷行時它在下一行的最前面（比較區靠右對齊，看不出來），
  *     不會留在行尾把右緣往左推（2026-12-09；放在行尾時 320px 量到差 2px，窄空格不像一般空格會在行尾被吃掉）
- * 數字與單位之間的空格（「15 g」「92 °C」「3 段」）換成不斷行的空格；其他空格（型號、器材名稱）照常可以斷。
+ * 數字與單位之間的空格（「15 g」「92 °C」「3 段」「30 秒」）換成不斷行的空格；其他空格（型號、器材名稱）照常可以斷。
  * 只有一段的值（器材名稱、「15 g」）BrewCompareSection 不加不斷行，照常在空格處斷。
  */
 export function diffValueChunks(value: string): string[] {
-  const parts = value.replace(/(\d) (?=(?:g|°C|段)(?:\u2009\/|$))/g, '$1\u00A0').split(VALUE_SLASH)
+  const parts = value.replace(/(\d) (?=(?:g|°C|段|秒)(?:\u2009\/|$))/g, '$1\u00A0').split(VALUE_SLASH)
   const last = parts.length - 1
   return parts.map((part, i) => `${i ? THIN_SPACE : ''}${part}${i < last ? `${THIN_SPACE}/` : ''}`)
 }

@@ -112,7 +112,7 @@ onMounted(async () => {
     supabase.from('brews')
       .select(`${COMPARE_SELECT}, is_favorite, tasting_notes, beans ( name, roaster, photo_path, roast_level, roast_date, region, bean_type, countries ( name_zh ), processing_methods ( name ), bean_components ( component_index, note, countries ( name_zh ) ) )`)
       .eq('id', id).maybeSingle(),
-    supabase.from('brew_steps').select('step_index, hold_seconds, cumulative_water, step_type, note').eq('brew_id', id).order('step_index'),
+    supabase.from('brew_steps').select('step_index, hold_seconds, pour_seconds, cumulative_water, step_type, note').eq('brew_id', id).order('step_index'),
   ])
   const row = brewResult.data as unknown as (SummaryBrew & Record<string, unknown>) | null
   if (!row) {

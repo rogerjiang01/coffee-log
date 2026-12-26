@@ -152,8 +152,8 @@ export default function run() {
   const app = readFileSync(new URL('../../app.vue', import.meta.url), 'utf8')
   const overlay = readFileSync(new URL('../../components/AppSplash.vue', import.meta.url), 'utf8')
   const shell = readFileSync(new URL('../../components/AuthShell.vue', import.meta.url), 'utf8')
-  r.check(/if \(!import\.meta\.server\) return null/.test(splash) && /path === '\/' \? 'app' : path === '\/login' \? 'login' : null/.test(splash),
-    '只在打開 App 時出現：由伺服器看網址決定，/ 與 /login 以外都沒有')
+  r.check(/if \(import\.meta\.client && useNuxtApp\(\)\.payload\.serverRendered\) return null/.test(splash) && /path === '\/' \? 'app' : path === '\/login' \? 'login' : null/.test(splash),
+    '只在打開 App 時出現：由伺服器看網址決定（App 沒有伺服器，由裝置決定），/ 與 /login 以外都沒有')
   r.check(/COVER_COUNT = 4/.test(splash) && /`\/splash\/v1\/cover-\$\{index\}\.webp`/.test(splash), '首圖四張，放在帶版本號的目錄')
   r.check(/rel: 'preload', as: 'image', href: coverUrl\(splash\.cover\.value\)/.test(app), '伺服器把挑到的那一張預先載入')
   r.check(/<AppSplash v-if="splash\.mode\.value === 'app'" \/>/.test(app), '已登入的開場蓋在總覽上')

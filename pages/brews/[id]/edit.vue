@@ -70,7 +70,7 @@ async function load() {
     const brew = data as unknown as Record<string, unknown>
     const totalTime = (brew.total_time as number | null) ?? null
 
-    // 分段欄位一對一，沒有換算
+    // 分段欄位一對一；舊的碼錶紀錄，悶蒸的注水與停水在 toStepInputs 裡加起來，存回去就是一個數字
     const rows = (stepResult.data ?? []) as unknown as StepRow[]
     stepInputs.value = rows.length ? toStepInputs(rows) : initialSteps()
 

@@ -7,7 +7,7 @@
 import {
   COUNTDOWN_SECONDS, STOPWATCH_READY, beginCountdown, canUndo, countdownLeft, endStopwatch, isCountdown, isStopwatchState, pressMain, readStopwatch,
   restartStopwatch, resumeStopwatch, settleCountdown, startStopwatch,
-  stepsFromStopwatch, stopwatchDraftKey, stopwatchLapLabel, stopwatchToStore, switchPhase, undoSwitch,
+  stepsFromStopwatch, stopwatchCurrentLabel, stopwatchCurrentSeconds, stopwatchDraftKey, stopwatchLapLabel, stopwatchLapRow, stopwatchPillText, stopwatchToStore, switchPhase, undoSwitch,
   type StopwatchMode, type StopwatchState,
 } from '../../utils/stopwatch.ts'
 import { toStepRows, type StepInput } from '../../utils/brewSteps.ts'
@@ -153,26 +153,58 @@ export default function run_() {
   r.check(equal([0, 1, 2].map(i => stopwatchLapLabel('bloom', i)), ['悶蒸', '第 1 段', '第 2 段']), '表單第一段是悶蒸：悶蒸、第 1 段、第 2 段')
   r.check(equal([0, 1].map(i => stopwatchLapLabel('pour', i)), ['第 1 段', '第 2 段']), '四六法這種第一段不是悶蒸的：從第 1 段數起')
 
+  r.section('悶蒸只有一個時間：按「開始停水」接著數，不歸零（2026-12-25）')
+  const secondsAt = (first: 'bloom' | 'pour', switches: number[], now: number) => stopwatchCurrentSeconds(first, readStopwatch(run(switches), at(now)))
+  r.check(secondsAt('bloom', [], 8) === 8 && secondsAt('bloom', [8], 8) === 8 && secondsAt('bloom', [8], 9) === 9 && secondsAt('bloom', [8], 20) === 20,
+    '注水 8 秒按下「開始停水」：8 → 8 → 9 → 20，沒有回到 0')
+  r.check(readStopwatch(run([8]), at(20)).phase === 'hold', '狀態照樣是停水中（膠囊與大按鈕照舊）')
+  r.check(secondsAt('bloom', [8, 40], 46) === 6 && secondsAt('bloom', [8, 40, 50], 62) === 12, '第 1 段開始之後照舊：每次切換從 0 數起')
+  r.check(secondsAt('pour', [8], 20) === 12, '四六法：第一段停水照舊從 0 數起（12，不是 20）')
+  const undoHold = running(undoSwitch(run([8])))
+  r.check(readStopwatch(undoHold, at(20)).phase === 'pour' && stopwatchCurrentSeconds('bloom', readStopwatch(undoHold, at(20))) === 20, '悶蒸停水中按復原：回到注水中，秒數照走')
+  const undoPour = running(undoSwitch(run([8, 40])))
+  r.check(stopwatchCurrentSeconds('bloom', readStopwatch(undoPour, at(46))) === 46 && stopwatchCurrentLabel('bloom', readStopwatch(undoPour, at(46))) === '悶蒸時間',
+    '第 1 段注水中按復原：回到悶蒸，秒數是從頭算的 46，不是停水的 38')
+  r.check(stopwatchCurrentLabel('bloom', null) === '悶蒸時間' && stopwatchCurrentLabel('bloom', readStopwatch(run([8, 40]), at(46))) === '第 1 段'
+    && stopwatchCurrentLabel('pour', null) === '第 1 段', '段名：準備與悶蒸寫「悶蒸時間」，之後是第 1 段；四六法是第 1 段')
+  const summaryOf = (first: 'bloom' | 'pour', list: typeof eh.laps) => list.map((lap, i) => stopwatchLapRow(first, lap, i, i === list.length - 1)).map(x => `${x.label}|${x.text}`)
+  r.check(equal(summaryOf('bloom', eh.laps), ['悶蒸時間|0:40', '第 1 段|注水 0:10　停水 0:18', '第 2 段|注水 0:12　滴漏 1:28']), `沖煮完成：${summaryOf('bloom', eh.laps).join('、')}`)
+  r.check(equal(summaryOf('pour', eh.laps)[0], '第 1 段|注水 0:08　停水 0:32'), '四六法的第一列照舊寫注水與停水')
+  const onlyHold = readStopwatch(endStopwatch(run([8]), at(96)), at(96)).laps
+  const onlyPour = readStopwatch(endStopwatch(run([]), at(30)), at(30)).laps
+  r.check(equal(summaryOf('bloom', onlyHold), ['悶蒸|注水 0:08　滴漏 1:28']) && equal(summaryOf('bloom', onlyPour), ['悶蒸|注水 0:30']),
+    '只有悶蒸一段就結束：沒有下一段，照舊寫注水與滴漏')
+  const pill = (first: 'bloom' | 'pour', switches: number[], now: number, ended = false) => {
+    const state = ended ? endStopwatch(run(switches), at(now)) : run(switches)
+    return stopwatchPillText(first, readStopwatch(state, at(now)), ended)
+  }
+  r.check(equal([pill('bloom', [], 8), pill('bloom', [8], 20), pill('bloom', [8, 40], 46), pill('bloom', [8, 40, 50], 62)], ['悶蒸 0:08', '悶蒸 0:20', '注水 0:06', '停水 0:12']),
+    '收起後的膠囊：悶蒸期間寫「悶蒸 m:ss」，和畫面同一個秒數；之後照舊')
+  r.check(equal([pill('pour', [8], 20), pill('bloom', [8, 40, 50], 62, true), pill('bloom', [8], 96, true), pill('bloom', [], 30, true)], ['停水 0:12', '滴漏 0:12', '滴漏 1:28', '注水 0:30']),
+    '四六法、結束之後的膠囊照舊')
+
   r.section('填入紀錄')
   const laps = eh.laps // 注水 8 停水 32、注水 10 停水 18、注水 12 滴漏 88
   const fewer = stepsFromStopwatch([step('bloom', 40, '中心'), step('pour', 160)], laps)
   r.check(fewer.length === 3 && fewer[2]!.cumulativeWater === null && fewer[2]!.note === '', '表單的段比碼錶少：補上，新補的段水量留空')
   r.check(fewer[0]!.cumulativeWater === 40 && fewer[0]!.note === '中心' && fewer[1]!.cumulativeWater === 160, '同一個位置兩邊都有的段：累積水量與備註保留')
-  r.check(equal(fewer.map(s => s.holdSeconds), [32, 18, null]) && equal(fewer.map(s => s.pourSeconds), [8, 10, 12]),
-    '停水時長、注水秒數用碼錶的；最後一段的停水時長是 null（滴漏不存）')
+  r.check(equal(fewer.map(s => s.holdSeconds), [40, 18, null]) && equal(fewer.map(s => s.pourSeconds), [null, 10, 12]),
+    '悶蒸是悶蒸時間（注水 8 ＋ 停水 32）、注水秒數 null；其他段停水時長、注水秒數用碼錶的；最後一段的停水時長是 null（滴漏不存）')
   const more = stepsFromStopwatch([step('bloom', 40), step('pour', 120), step('pour', 200), step('pour', 260), step('pour', 300)], laps)
   r.check(more.length === 3 && equal(more.map(s => s.cumulativeWater), [40, 120, 200]), '表單的段比碼錶多：多出來的刪掉')
   r.check(equal(more.map(s => s.stepType), ['bloom', 'pour', 'pour']), '第一段沿用表單的類型，其他是一般段')
   r.check(stepsFromStopwatch([step('pour', 50), step('pour', 120)], laps)[0]!.stepType === 'pour', '四六法：第一段沿用表單的 pour')
   r.check(stepsFromStopwatch([], laps)[0]!.stepType === 'bloom', '表單沒有段：第一段是悶蒸')
   const again = stepsFromStopwatch(fewer, ep.laps)
-  r.check(again.length === 4 && equal(again.map(s => s.pourSeconds), [8, 10, 12, 12]) && again[0]!.note === '中心',
+  r.check(again.length === 4 && equal(again.map(s => s.pourSeconds), [null, 10, 12, 12]) && again[0]!.holdSeconds === 40 && again[0]!.note === '中心',
     '再用一次碼錶：照同樣的規則覆蓋（秒數換新，水量與備註保留）')
   const single = stepsFromStopwatch([step('bloom', 40)], [{ pour: 30, hold: null }])
-  r.check(single.length === 1 && single[0]!.holdSeconds === null && single[0]!.pourSeconds === 30, '只有一段：沒有停水時長')
+  r.check(single.length === 1 && single[0]!.holdSeconds === null && single[0]!.pourSeconds === null, '只有悶蒸一段：沒有下一段，悶蒸時間是 null（注水秒數一律不存）')
+  const fourSixFill = stepsFromStopwatch([step('pour', 50), step('pour', 120)], laps)
+  r.check(equal(fourSixFill.map(s => [s.holdSeconds, s.pourSeconds]), [[32, 8], [18, 10], [null, 12]]), '四六法：停水與注水照舊分開存')
   // 存進資料庫：水量沒填的段照舊不存（toStepRows）；最後一個存下來的段不存停水時長
   const rows = toStepRows(stepsFromStopwatch([step('bloom', 40), step('pour', 160), step('pour', 260)], laps))
-  r.check(equal(rows.map(x => [x.hold_seconds, x.pour_seconds]), [[32, 8], [18, 10], [null, 12]]), '存進資料庫：hold_seconds [32, 18, null]、pour_seconds [8, 10, 12]')
+  r.check(equal(rows.map(x => [x.hold_seconds, x.pour_seconds]), [[40, null], [18, 10], [null, 12]]), '存進資料庫：hold_seconds [40, 18, null]、pour_seconds [null, 10, 12]')
 
   r.section('暫存')
   r.check(stopwatchDraftKey('draft:brew:new') === 'draft:stopwatch:brew:new' && stopwatchDraftKey('draft:brew:copy:r2') === 'draft:stopwatch:brew:copy:r2',

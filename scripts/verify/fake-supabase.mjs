@@ -1,5 +1,5 @@
 // 驗證工具共用的假 Supabase（radius-audit、hero-contrast、shots；2026-12-02 由兩份合成一份）。
-// 只在本機回固定的假資料，**請求不會到正式庫**。寫入一律回空的成功。
+// 只在本機回固定的假資料，**請求不會到正式庫**。寫入一律回空的成功（stateful 除外）。
 //
 // 只做頁面畫得出來需要的那幾件事：Auth 的 user、各資料表的 GET（eq／is／in 與 limit；其他條件與排序不做）、
 // Storage 的簽名網址與圖片、分享的兩支 RPC、登入失敗與註冊後等收信、
@@ -20,6 +20,7 @@
 // 控制：GET /__mode?share=fail 讓 create_brew_share 回 500（「分享建立失敗」的提示）。
 
 import http from 'node:http'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -268,7 +269,24 @@ function userIdOf(req) {
   catch { return USERS.main }
 }
 
-function handler(data) {
+/** 登入流程的驗證用（stateful）：這個密碼登得進 main，其他密碼照樣是「帳號或密碼不正確」 */
+export const FLOW_PASSWORD = 'laeta-flow'
+
+/** 新增（POST）：stateful 時真的存起來，之後的 GET 讀得到。關聯不會自己 join，紀錄要用的豆子直接寫進那一列 */
+function insertRows(tables, table, body) {
+  const rows = [body].flat().map(row => ({ id: randomUUID(), created_at: new Date().toISOString(), ...row }))
+  tables[table] ??= []
+  for (const row of rows) {
+    if (table === 'brews') row.beans = tables.beans?.find(bean => bean.id === row.bean_id) ?? null
+    if (table === 'brews') row.is_sample = false
+  }
+  // 查詢的排序（order）這裡不做：新的紀錄放最前面，和「沖煮日期新的在前」一致
+  if (table === 'brews') tables[table].unshift(...rows)
+  else tables[table].push(...rows)
+  return rows
+}
+
+function handler(data, stateful) {
   const mode = { share: 'ok' }
   return (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*')
@@ -323,6 +341,28 @@ function handler(data) {
       return
     }
     if (url.pathname === '/__mode') { mode.share = url.searchParams.get('share'); return res.end('{}') }
+    if (stateful && url.pathname === '/auth/v1/token') {
+      let body = ''
+      req.on('data', c => body += c)
+      req.on('end', () => {
+        const input = JSON.parse(body || '{}')
+        const ok = url.searchParams.get('grant_type') === 'refresh_token' || input.password === FLOW_PASSWORD
+        if (!ok) res.writeHead(400)
+        res.end(JSON.stringify(ok ? sessionOf(USERS.main) : { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }))
+      })
+      return
+    }
+    if (stateful && url.pathname.startsWith('/rest/v1/') && req.method === 'POST' && !url.pathname.startsWith('/rest/v1/rpc/')) {
+      let body = ''
+      req.on('data', c => body += c)
+      req.on('end', () => {
+        const rows = insertRows(data[uid], url.pathname.slice('/rest/v1/'.length), JSON.parse(body || '[]'))
+        const one = (req.headers.accept || '').includes('vnd.pgrst.object')
+        res.writeHead(201)
+        res.end(JSON.stringify(one ? rows[0] : rows))
+      })
+      return
+    }
     if (url.pathname === '/auth/v1/token') { res.writeHead(400); return res.end(JSON.stringify({ code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' })) }
     if (url.pathname === '/auth/v1/signup') return res.end(JSON.stringify({ ...userOf('00000000-0000-4000-8000-000000000009'), identities: [{ id: 'x' }], confirmation_sent_at: '2026-11-24T00:00:00Z' }))
     if (url.pathname === '/rest/v1/rpc/get_shared_brew') {
@@ -379,16 +419,17 @@ function sessionOf(uid) {
 
 /**
  * 啟動假 Supabase。now：hero、sample、empty 的資料從這個時間起算（shots 傳固定的時間，畫面每天都一樣）。
+ * stateful：能用 FLOW_PASSWORD 登入，新增的資料真的存起來（pnpm flow、模擬器用）；其他工具不開，寫入照樣回空的成功。
  * 回傳 server（用完 close）、data（四組資料）、cookieFor(使用者)：偽造的登入 cookie
  */
-export async function startFakeSupabase(port, { now = Date.now() } = {}) {
+export async function startFakeSupabase(port, { now = Date.now(), stateful = false } = {}) {
   const data = {
     [USERS.main]: mainData(), [USERS.hero]: heroData(now), [USERS.sample]: sampleData(now), [USERS.empty]: emptyData(now),
     // long：本週（12/1、11/30）；longlast：只有上週（11/25–11/23），本週沒有評分
     [USERS.long]: longData(USERS.long, ['2026-12-01T01:00:00Z', '2026-11-30T23:00:00Z', '2026-11-30T03:00:00Z', '2026-11-29T03:00:00Z']),
     [USERS.longlast]: longData(USERS.longlast, ['2026-11-25T01:00:00Z', '2026-11-24T03:00:00Z', '2026-11-23T03:00:00Z', '2026-11-22T03:00:00Z']),
   }
-  const server = http.createServer(handler(data))
+  const server = http.createServer(handler(data, stateful))
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve) })
   const cookieFor = (name = 'main') => `base64-${b64(sessionOf(USERS[name]))}`
   return { server, data: { main: data[USERS.main], hero: data[USERS.hero], sample: data[USERS.sample], empty: data[USERS.empty], long: data[USERS.long], longlast: data[USERS.longlast] }, cookieFor }

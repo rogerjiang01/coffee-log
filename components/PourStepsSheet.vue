@@ -13,17 +13,18 @@
 // 由上到下：
 //   標題列      ‹ 返回、「分段注水」、右上角「完成」。標題跟著內容捲，‹ 與「完成」固定浮在原位（2026-12-16）
 //   沖煮手法    下拉。選了會依粉重帶入分段（由表單處理）；粉重還沒填時卡片下方說明「填入粉重後帶入分段」
-//   記錄停水時長  開關，自己一張卡片（膠囊形）。切換的回饋與錯誤在卡片下方
-//   每一段      卡片上方一列：段名、增量水量、垃圾桶（悶蒸不能刪）；卡片裡是累積水量、停水時長、備註
+//   記錄悶蒸與停水  開關，自己一張卡片（膠囊形）。切換的回饋與錯誤在卡片下方
+//   每一段      卡片上方一列：段名、增量水量、垃圾桶（悶蒸不能刪）；卡片裡是累積水量、停水時長（悶蒸是悶蒸時間）、備註
 //   新增一段    下面的小字是總水量與粉水比
 //
 // 悶蒸沒有單獨的區塊：它與其他段落在同一份清單裡，差別只有標題叫「悶蒸」、不能刪除，
 // 全部由 step_type = 'bloom' 決定。沒有悶蒸的分段（四六法）第一段是一般段落，從「第 1 段」數起。
 //
 // **停水時長＝注完之後到下一注之前的時間**，不含注水動作本身。
+// 悶蒸例外（2026-12-25）：那一列叫「悶蒸時間」，從開始注水到第 1 段開始注水，卡片下方有一行說明。
 // **最後一段沒有這一列**：最後一注之後沒有下一注，剩下的只是等它滴完，那段時間由沖煮時間記錄。
 //
-// **「記錄停水時長」是開關**（2026-11-17；原本是標題列右側的文字連結，移走是為了不和「完成」擠在一起）。
+// **「記錄悶蒸與停水」是開關**（2026-11-17；2026-12-25 之前叫「記錄停水時長」。原本是標題列右側的文字連結，移走是為了不和「完成」擠在一起）。
 // 它是全域偏好，會影響之後所有紀錄，切換時立刻寫進 profiles（不等表單儲存）；
 // 切換之後沒有回饋（2026-11-17 拿掉開啟後的那一句）：開關的位置與出現、消失的那一列已經說明了。
 // 卡片下方只有沒存成功時的錯誤。偏好由表單持有並寫入，這裡只發事件。
@@ -41,7 +42,7 @@ const props = defineProps<{
   awaitingDose?: boolean
   /** 手法帶入時的提示（邊界保護），不擋儲存 */
   methodNotice?: string
-  /** 顯示停水時長欄位。來自使用者偏好 profiles.record_step_times */
+  /** 顯示悶蒸時間與停水時長的欄位。來自使用者偏好 profiles.record_step_times */
   showTimes: boolean
   /** 偏好還沒讀到、或正在寫入：切換入口先不可按 */
   timesPending?: boolean
@@ -52,7 +53,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [StepInput[]]
   'update:methodId': [string | null]
-  /** 切換「記錄停水時長」。偏好由父層持有，這裡不自己去讀寫 */
+  /** 切換「記錄悶蒸與停水」。偏好由父層持有，這裡不自己去讀寫 */
   'toggleTimes': []
   'close': []
 }>()
@@ -135,7 +136,7 @@ function removeStep(index: number) {
       </header>
 
         <div class="mx-auto flex flex-col pt-6 pb-16" :style="{ maxWidth: 'var(--content-max)', gap: 'var(--gap-section)', paddingInline: 'var(--form-gutter)' }">
-          <!-- 沖煮手法與記錄停水時長是同一組（這一杯怎麼記），卡片之間 --gap-group -->
+          <!-- 沖煮手法與記錄悶蒸與停水是同一組（這一杯怎麼記），卡片之間 --gap-group -->
           <div class="flex flex-col" :style="{ gap: 'var(--gap-group)' }">
           <!-- 下拉（膠囊）：65px 的列，卡片圓角 32.5px（tall） -->
           <FormCard pill tall>
@@ -159,12 +160,12 @@ function removeStep(index: number) {
             <FormNote v-if="methodNotice" tone="notice">{{ methodNotice }}</FormNote>
           </FormCard>
 
-          <!-- 記錄停水時長：開關一張卡片（膠囊形）。切換的回饋與錯誤照規則放在卡片下方 -->
+          <!-- 記錄悶蒸與停水：開關一張卡片（膠囊形）。切換的回饋與錯誤照規則放在卡片下方 -->
           <FormCard pill>
             <FormRow>
               <ToggleSwitch
                 :model-value="showTimes"
-                label="記錄停水時長"
+                label="記錄悶蒸與停水"
                 row
                 :busy="timesPending"
                 @update:model-value="emit('toggleTimes')"
@@ -226,7 +227,7 @@ function removeStep(index: number) {
                 <FormNote v-if="orderHints[index]" tone="notice">{{ orderHints[index] }}</FormNote>
 
                 <!-- 最後一段不顯示：最後一注之後沒有下一注，沒有「停水」這件事 -->
-                <FormRow v-if="showTimes && index < modelValue.length - 1" label="停水時長" :for="`step-hold-${index}`">
+                <FormRow v-if="showTimes && index < modelValue.length - 1" :label="stepTimeLabel(modelValue, index)" :for="`step-hold-${index}`">
                   <NumberField
                     :id="`step-hold-${index}`"
                     :model-value="step.holdSeconds"
@@ -235,6 +236,8 @@ function removeStep(index: number) {
                     @update:model-value="patch(index, { holdSeconds: $event })"
                   />
                 </FormRow>
+                <!-- 悶蒸時間量的範圍和下面各段不同，跟著那一列出現（2026-12-25） -->
+                <FormNote v-if="showTimes && index < modelValue.length - 1 && isBloomStep(modelValue, index)">從悶蒸開始注水，到第 1 段開始注水的時間。</FormNote>
 
                 <FormRow label="備註" :for="`step-note-${index}`">
                   <SheetText

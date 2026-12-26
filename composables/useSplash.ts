@@ -3,6 +3,7 @@
 // 出現在兩個時機：
 //   1. **打開 App**：這一次載入的第一個畫面是 `/`（已登入，總覽）或 `/login`（未登入）。
 //      由伺服器在算繪時決定——useState 的初始值只在伺服器算一次，瀏覽器沿用同一份。
+//      App 版（Capacitor）沒有伺服器：同一個判斷與同一個隨機挑選改在裝置上跑一次。
 //   2. **在設定頁按「登出」之後**（2026-11-25）：登入頁演一次和打開 App 時相同的 'login' 開場。
 //      設定頁在導向前呼叫 prepareLoginIntro()，登入頁的 AuthShell 掛上時接手。
 // 其他站內導覽（從註冊頁回登入頁、登入過期被導回登入頁）、分享頁、直接打開的其他頁面都不演。
@@ -28,7 +29,8 @@ const randomCover = () => 1 + Math.floor(Math.random() * COVER_COUNT)
 
 export function useSplash() {
   const mode = useState<SplashMode>('splash-mode', () => {
-    if (!import.meta.server) return null
+    // 瀏覽器走到這裡代表伺服器沒有決定過：伺服器算繪的頁面一律不演。App 沒有伺服器，由裝置在打開時決定
+    if (import.meta.client && useNuxtApp().payload.serverRendered) return null
     const path = useRoute().path
     return path === '/' ? 'app' : path === '/login' ? 'login' : null
   })

@@ -194,7 +194,7 @@ export default function run() {
   const late = stepsFromStopwatch([emptyStep('bloom'), emptyStep('pour')], laps)
   const lateAfter = stepsAfterTemplate(late, three20, used('dose'))!
   r.check(equal(lateAfter.map(x => x.cumulativeWater), [40, 196, 300]), '粉重晚填：模板第 n 段的累積水量給第 n 段')
-  r.check(equal(times(lateAfter), [[32, 8], [18, 10], [null, 12]]), '粉重晚填：停水時長、注水秒數維持碼錶的（停水不換成模板的 30／35，注水秒數不會變成 null）')
+  r.check(equal(times(lateAfter), [[40, null], [18, 10], [null, 12]]), '粉重晚填：悶蒸時間、停水時長、注水秒數維持碼錶的（不換成模板的 30／35）')
   r.check(equal(lateAfter.map(x => x.note), ['', '', '']), '粉重晚填：備註維持碼錶填入時的（不換成模板的備註）')
 
   // 改粉重：段數和模板一樣、水量已經有了 → 只換水量
@@ -202,13 +202,13 @@ export default function run() {
   const filled = stepsFromStopwatch(three20.map(x => ({ ...x, note: x === three20[0] ? '自己寫的' : x.note })), laps)
   const redose = stepsAfterTemplate(filled, three18, used('dose'))!
   r.check(equal(redose.map(x => x.cumulativeWater), three18.map(x => x.cumulativeWater)), '改粉重：累積水量換成新粉重的模板值')
-  r.check(equal(times(redose), [[32, 8], [18, 10], [null, 12]]) && redose[0]!.note === '自己寫的', '改粉重：秒數與備註都不動')
+  r.check(equal(times(redose), [[40, null], [18, 10], [null, 12]]) && redose[0]!.note === '自己寫的', '改粉重：秒數與備註都不動')
 
   // 換手法、段數一樣：第一段的類型維持碼錶填入的
   const to3 = stepsFromTemplate(templates.三段式!, 18, 16)!.steps
   const switched3 = stepsAfterTemplate(filled, to3, used('method'))!
   r.check(equal(switched3.map(x => x.cumulativeWater), to3.map(x => x.cumulativeWater)) && switched3[0]!.stepType === 'bloom'
-    && equal(times(switched3), [[32, 8], [18, 10], [null, 12]]), '換手法、段數一樣：換水量，第一段的類型、秒數維持碼錶的')
+    && equal(times(switched3), [[40, null], [18, 10], [null, 12]]), '換手法、段數一樣：換水量，第一段的類型、秒數維持碼錶的')
 
   r.section('用過碼錶、段數和模板不一樣：不動水量（2026-12-15）')
   // 照位置帶入時最後一段拿到的不是總水量，粉水比會算錯

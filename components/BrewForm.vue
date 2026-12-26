@@ -97,7 +97,7 @@ function restoreIfCleared(event: Event, current: string) {
   if (!input.value) input.value = current
 }
 
-// 停水時長的欄位要不要顯示，由使用者偏好決定（預設關閉）。
+// 悶蒸時間與停水時長的欄位要不要顯示，由使用者偏好決定（預設關閉）。
 // **只影響顯示**：steps 裡的 holdSeconds 不管開不開都一樣保留、一樣儲存，
 // 手法模板帶入的時間也照樣寫進去。這裡刻意不依開關去動 steps。
 //
@@ -411,8 +411,9 @@ const draft = draftStorageKey
         if (data.duration) interactionTime.carryOver(data.duration)
         writeBack(() => {
           Object.assign(values, data.values)
-          // 碼錶之前（2026-12-14 以前）的暫存沒有 pourSeconds：補成 null
-          if (data.steps?.length) steps.value = withoutStir(data.steps.map(step => ({ ...step, pourSeconds: step.pourSeconds ?? null })))
+          // 碼錶之前（2026-12-14 以前）的暫存沒有 pourSeconds：補成 null。
+          // 2026-12-25 以前填入的暫存，悶蒸的注水與停水還是分開的：withBloomTime 加起來
+          if (data.steps?.length) steps.value = withoutStir(withBloomTime(data.steps.map(step => ({ ...step, pourSeconds: step.pourSeconds ?? null }))))
           flavorTagIds.value = data.flavorTagIds ?? []
         })
       },
@@ -447,8 +448,8 @@ onMounted(() => emit('opened', draft?.resumed.value ?? null))
 
 // ── 碼錶的「填入紀錄」（2026-12-14，《02》§5「碼錶」）──────────────
 // 規則在 utils/stopwatch.ts 的 stepsFromStopwatch：段數以碼錶為準，同位置的累積水量與備註保留，
-// 停水時長、注水秒數用碼錶的，最後一段的停水時長照舊是 null。沖煮時間是按「結束沖煮」的時間。
-// 「記錄停水時長」關著就打開（偏好，寫進 profiles）：填進去的停水時長要看得到。
+// 停水時長、注水秒數用碼錶的（悶蒸是注水加停水的悶蒸時間），最後一段的停水時長照舊是 null。沖煮時間是按「結束沖煮」的時間。
+// 「記錄悶蒸與停水」關著就打開（偏好，寫進 profiles）：填進去的停水時長要看得到。
 // 不經過 writeBack：沖煮時間與分段都不是手法模板的觸發條件，填進去之後照常寫入暫存
 /** 碼錶畫面在 DOM 裡：展開時放進來，收起的動畫結束（BrewStopwatch 的 closed）才拿掉 */
 const stopwatchShown = ref(false)
@@ -477,8 +478,11 @@ function clearAllDraft() {
   props.stopwatch?.clear()
 }
 
-// 儲存成功後由頁面呼叫，清掉這份暫存
-defineExpose({ clearDraft: () => {
+/** 表單第一段的類型：碼錶第一段是不是悶蒸由它決定（碼錶畫面，以及新增頁頁首收起後的膠囊） */
+const firstStepType = computed(() => steps.value[0]?.stepType ?? 'bloom')
+
+// clearDraft：儲存成功後由頁面呼叫，清掉這份暫存
+defineExpose({ firstStepType, clearDraft: () => {
   draft?.clear()
   props.stopwatch?.clear()
 } })
@@ -740,7 +744,7 @@ defineExpose({ clearDraft: () => {
       v-if="stopwatch && stopwatchShown"
       :open="stopwatch.expanded.value"
       :stopwatch="stopwatch"
-      :first-step-type="steps[0]?.stepType ?? 'bloom'"
+      :first-step-type="firstStepType"
       @fill="fillFromStopwatch"
       @closed="stopwatchShown = false"
     />

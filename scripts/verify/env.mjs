@@ -120,8 +120,9 @@ async function waitFor(url, ms, alive) {
 /**
  * 建置（或沿用）、起假 Supabase 與 preview。
  * now：假資料從這個時間起算（shots 傳固定的時間）
+ * stateful：假 Supabase 能登入、新增會存起來（pnpm flow）
  */
-export async function startEnv({ argv = process.argv, now } = {}) {
+export async function startEnv({ argv = process.argv, now, stateful = false } = {}) {
   // 先拿鎖再建置：建置本身就會換掉另一支正在用的 .output/（見 lock.mjs）
   fs.mkdirSync(path.dirname(LOCK), { recursive: true })
   const release = acquireLock(LOCK)
@@ -129,7 +130,7 @@ export async function startEnv({ argv = process.argv, now } = {}) {
   try { build(parseArgs(argv)) }
   catch (e) { release(); throw e }
   const stamp = buildStamp(NITRO_JSON)
-  const fake = await startFakeSupabase(SB_PORT, { now })
+  const fake = await startFakeSupabase(SB_PORT, { now, stateful })
   // 伺服器的輸出（SSR 出錯時的堆疊）寫進檔案：頁面上只看得到 500，原因只在這裡
   fs.mkdirSync(path.dirname(PREVIEW_LOG), { recursive: true })
   const log = fs.openSync(PREVIEW_LOG, 'w')

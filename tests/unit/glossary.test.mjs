@@ -36,6 +36,10 @@ const banned = {
   停水時間: '停水時長',
   停水秒數: '停水時長',
   純停水: '停水時長',
+  // 悶蒸的時間（2026-12-25，《04》一）
+  悶蒸時長: '悶蒸時間',
+  悶蒸秒數: '悶蒸時間',
+  記錄停水時長: '記錄悶蒸與停水',
   斷水: '停水',
   // 分段子頁的開關與回饋（2026-11-17）：欄位叫「停水時長」，不叫「時間欄位」
   時間欄位: '停水時長',
@@ -282,10 +286,11 @@ export default function run() {
   const diff = read('utils/brewDiff.ts')
   r.check(/'各段累積水量'/.test(diff), '「各段累積水量」')
   r.check(/'各段停水時長'/.test(diff), '「各段停水時長」')
+  r.check(/'悶蒸時間'/.test(diff), '「悶蒸時間」自己一列（2026-12-25）')
 
   r.section('分段的欄位標籤照 Figma：累積水量、停水時長（2026-11-16）')
   const sheet = read('components/PourStepsSheet.vue')
-  r.check(/label="累積水量"/.test(sheet) && /label="停水時長"/.test(sheet), '子頁的兩個欄位標籤')
+  r.check(/label="累積水量"/.test(sheet) && /:label="stepTimeLabel\(/.test(sheet) && /'悶蒸時間' : '停水時長'/.test(read('utils/brewSteps.ts')), '子頁的欄位標籤：累積水量、停水時長（悶蒸是悶蒸時間）')
   const uiWithStay = texts.filter(([, text]) => />(停留|注到)<\/label>|label="(停留|注到)"/.test(text))
   r.check(uiWithStay.length === 0,
     `「停留」「注到」不再當欄位標籤${uiWithStay.length ? `：${uiWithStay.map(([p]) => p).join('、')}` : ''}`)

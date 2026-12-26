@@ -86,6 +86,20 @@ export default function run() {
     base({ steps: [step(1, 45, 40), step(2, null, 160), step(3, 30, 220), step(4, null, 290)] }), base())
   r.check(middleBlank[0]!.after === `45${S}—${S}30`, '中間漏填的那一段顯示為 —，不是省略')
 
+  r.section('悶蒸時間自己一列，各段停水時長不含悶蒸（2026-12-25）')
+  const bloom = (hold: number | null, w: number, pour: number | null = null) =>
+    ({ step_index: 1, hold_seconds: hold, pour_seconds: pour, cumulative_water: w, step_type: 'bloom' as const, note: null })
+  const withBloom = (b: ReturnType<typeof bloom>, hold2: number | null = 30) => base({ steps: [b, step(2, hold2, 160), step(3, 20, 220), step(4, null, 290)] })
+  const rowsOf = (list: ReturnType<typeof computeBrewDiff>) => list.map(d => `${d.label} ${d.before} → ${d.after}`)
+  const both = rowsOf(computeBrewDiff(withBloom(bloom(26, 40), 35), withBloom(bloom(30, 40))))
+  r.check(both.join('｜') === `悶蒸時間 30 秒 → 26 秒｜各段停水時長 30${S}20 → 35${S}20`, `兩個都改：兩列。${both.join('｜')}`)
+  r.check(rowsOf(computeBrewDiff(withBloom(bloom(26, 40)), withBloom(bloom(30, 40)))).join() === '悶蒸時間 30 秒 → 26 秒', '只改悶蒸：只有悶蒸時間那一列')
+  r.check(rowsOf(computeBrewDiff(withBloom(bloom(30, 40), 35), withBloom(bloom(30, 40)))).join() === `各段停水時長 30${S}20 → 35${S}20`, '只改停水：只有各段停水時長那一列')
+  r.check(computeBrewDiff(withBloom(bloom(30, 40)), withBloom(bloom(22, 40, 8))).length === 0, '舊的碼錶紀錄（注水 8、停水 22）和新的 30 秒：同一個時間，沒有差異')
+  const noBloom = rowsOf(computeBrewDiff(withBloom(bloom(30, 40)), base({ steps: [step(1, 30, 40), step(2, 30, 160), step(3, 20, 220), step(4, null, 290)] })))
+  r.check(noBloom.join() === `各段停水時長 30${S}30${S}20 → 30${S}20`, '一邊是四六法（沒有悶蒸）：不列悶蒸時間，四六法的第一段留在各段停水時長')
+  r.check(rowsOf(computeBrewDiff(withBloom(bloom(null, 40)), withBloom(bloom(30, 40)))).length === 0, '一邊沒記悶蒸時間：不列')
+
   r.section('沒記錄分段時間（hold_seconds 全為 NULL）')
   // 記錄分段時間預設關閉，多數新紀錄沒有時間。差異區不能比出憑空的數字
   const untimed = [step(1, null, 40), step(2, null, 160), step(3, null, 220), step(4, null, 290)]
@@ -125,6 +139,7 @@ export default function run() {
     ['15 g', [`15${nb}g`], '數字與單位之間不斷：粉重'],
     ['92 °C', [`92${nb}°C`], '數字與單位之間不斷：水溫'],
     ['3 段', [`3${nb}段`], '數字與單位之間不斷：段數'],
+    ['30 秒', [`30${nb}秒`], '數字與單位之間不斷：悶蒸時間'],
     ['Comandante C40', ['Comandante C40'], '型號裡的空格照常可以斷（不是單位）'],
     ['Kalita Wave 155', ['Kalita Wave 155'], '數字在空格之後、後面沒有單位：空格照常可以斷'],
     ['2:30', ['2:30'], '沖煮時間是一段'],
