@@ -40,7 +40,7 @@ const props = defineProps<{
 
 const water = computed(() => totalWater(props.steps))
 const ratio = computed(() => brewRatioLabel(water.value, props.dose))
-const hasSteps = computed(() => props.steps.some(step => step.cumulativeWater !== null))
+const hasSteps = computed(() => savedStepIndexes(props.steps).length > 0)
 
 // name：使用者自己取的名稱（器材、手法），照名稱的斷行規則排（NameText，《03》§4.7「名稱的斷行」）
 // wrap：一段自由文字，一般的斷行，一個詞比整行還寬時才從中間斷（使用水）

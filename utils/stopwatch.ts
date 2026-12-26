@@ -249,14 +249,14 @@ export function stopwatchPillText(firstStepType: StepType, reading: StopwatchRea
 /**
  * 填入紀錄：碼錶的段 → 表單的分段。
  *
- *   段數以碼錶為準：表單多出來的段刪掉，不夠的補上
- *   同一個位置兩邊都有的段：累積水量與備註保留；新補的段水量留空、沒有備註
+ *   每一段的時間用碼錶的；同一個位置的累積水量與備註保留；新補的段水量留空、沒有備註
+ *   表單比碼錶多的段：有水量或備註就留著、時間清空，都沒有就拿掉（2026-12-26；之前一律刪掉）
  *   第一段的類型沿用表單的，表單沒有段就是悶蒸；其他一律是一般段
- *   每一段的停水時長、注水秒數用碼錶的；最後一段的停水時長照舊是 null（滴漏不存，由沖煮時間推算）
+ *   碼錶最後一段的停水時長照舊是 null（滴漏不存，由沖煮時間推算）
  *   悶蒸存悶蒸時間（注水＋停水），注水秒數是 null（withBloomTime，2026-12-25）
  */
 export function stepsFromStopwatch(form: StepInput[], laps: StopwatchLap[]): StepInput[] {
-  return withBloomTime(laps.map((lap, index) => {
+  const timed = laps.map((lap, index): StepInput => {
     const kept = form[index]
     return {
       stepType: index === 0 ? (kept?.stepType ?? 'bloom') : 'pour',
@@ -265,7 +265,11 @@ export function stepsFromStopwatch(form: StepInput[], laps: StopwatchLap[]): Ste
       pourSeconds: lap.pour,
       note: kept?.note ?? '',
     }
-  }))
+  })
+  const extra = form.slice(laps.length)
+    .filter(step => step.cumulativeWater !== null || step.note.trim())
+    .map(step => ({ ...step, holdSeconds: null, pourSeconds: null }))
+  return withBloomTime([...timed, ...extra])
 }
 
 /**

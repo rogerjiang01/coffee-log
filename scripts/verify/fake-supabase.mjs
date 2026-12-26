@@ -61,6 +61,8 @@ const SYSTEM = {
   brew_methods: [
     // 4:6 法有分段模板：新增紀錄「選了手法 粉重空白」要看得到等粉重的說明（2026-12-12）
     { id: 'm1', name: '4:6 法', user_id: null, default_ratio: 15, step_template: { steps: [0.2, 0.2, 0.2, 0.2, 0.2].map((factor, i) => ({ type: 'pour', basis: 'total', factor, duration: i < 4 ? 30 : null })) } },
+    // 三段式：碼錶四段填入之後換手法，段數不同（2026-12-26）。數值和 seed 一樣
+    { id: 'm3', name: '三段式', user_id: null, default_ratio: 15, step_template: { steps: [{ type: 'bloom', basis: 'dose', factor: 2, duration: 30 }, { type: 'pour', basis: 'remaining', factor: 0.6, duration: 35 }, { type: 'pour', basis: 'remaining', factor: 0.4, duration: null }] } },
     { id: 'm2', name: '五段式 Rao Spin', user_id: null, default_ratio: 16, step_template: [] },
   ],
   flavor_tags: [{ id: 'f1', name: '柑橘', aliases: [], user_id: null, category: 'fruity' }, { id: 'f2', name: '莓果', aliases: [], user_id: null, category: 'fruity' }],
@@ -145,6 +147,11 @@ function mainData() {
       brew_methods: { name: SYSTEM.brew_methods.find(m => m.id === p.method).name }, grinder: ref(p.grinder), dripper: ref(p.dripper), kettle: ref(p.kettle), filter: null, server: null,
     })
     p.water.forEach((w, i) => STEPS.push({ brew_id: id, step_index: i + 1, cumulative_water: w, hold_seconds: p.hold[i] ?? null, step_type: i === 0 ? 'bloom' : 'pour', note: null }))
+  }
+  // 只有時間沒有水量（2026-12-26）：碼錶四段填入、沒選手法也沒填水量。去年的紀錄，不影響本週、本月與上一杯
+  BREWS.push(brew('2025-05-01T01:00:00Z', B6, { id: 'r10', water_temp: null, grind_setting: null, total_time: 168, rating: null, stopwatch_used: true, copied_from_brew_id: null }))
+  for (const [i, [hold, pour]] of [[40, null], [18, 10], [22, 12], [null, 9]].entries()) {
+    STEPS.push({ brew_id: 'r10', step_index: i + 1, cumulative_water: null, hold_seconds: hold, pour_seconds: pour, step_type: i === 0 ? 'bloom' : 'pour', note: null })
   }
   return {
     beans: [B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11], brews: BREWS, brew_steps: STEPS, user_equipment: EQUIP,
