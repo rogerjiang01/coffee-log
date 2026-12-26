@@ -19,7 +19,7 @@ const saveEvent = useBrewSaveEvent()
 const summaryTicket = useSummaryTicket()
 const userId = useCurrentUserId()
 
-const form = ref<{ clearDraft: () => void } | null>(null)
+const form = ref<{ clearDraft: () => void, firstStepType: StepType } | null>(null)
 const saving = ref(false)
 const error = ref('')
 
@@ -48,12 +48,8 @@ const stopwatch = useBrewStopwatch(draftKey)
 const timerPhase = computed(() => {
   const reading = stopwatch.reading.value
   if (!reading) return ''
-  // 結束之後收起（重新整理、返回手勢）：最後一段在停水中結束是滴漏，在注水中結束是注水
-  if (stopwatch.state.value?.endedAt != null) {
-    const last = reading.laps.at(-1)!
-    return last.hold === null ? `注水 ${secondsToClock(last.pour)}` : `滴漏 ${secondsToClock(last.hold)}`
-  }
-  return `${reading.phase === 'pour' ? '注水' : '停水'} ${secondsToClock(reading.phaseSeconds)}`
+  // 寫法在 utils/stopwatch.ts。第一段是不是悶蒸看表單（四六法不是）
+  return stopwatchPillText(form.value?.firstStepType ?? 'bloom', reading, stopwatch.state.value?.endedAt != null)
 })
 
 onMounted(async () => {
@@ -86,7 +82,7 @@ onMounted(async () => {
         .maybeSingle(),
       supabase
         .from('brew_steps')
-        .select('step_index, hold_seconds, cumulative_water, step_type, note')
+        .select('step_index, hold_seconds, pour_seconds, cumulative_water, step_type, note')
         .eq('brew_id', copyId)
         .order('step_index'),
     ])
@@ -114,10 +110,10 @@ onMounted(async () => {
       copiedFrom.value = copyId
 
       const rows = (stepResult.data ?? []) as unknown as StepRow[]
-      // 完整分段，含備註與攪拌標記。注水秒數不帶（上面沒有選 pour_seconds，toStepInputs 給 null）：
-      // 那是上一杯碼錶量的，這一杯還沒沖；stopwatch_used 也從 false 開始（2026-12-14）
+      // 完整分段，含備註與攪拌標記。注水秒數不帶（toCopiedSteps）：那是上一杯碼錶量的，這一杯還沒沖；
+      // stopwatch_used 也從 false 開始（2026-12-14）。悶蒸時間照帶，舊的碼錶紀錄先加起來（2026-12-25）
       if (rows.length) {
-        initialSteps.value = toStepInputs(rows)
+        initialSteps.value = toCopiedSteps(rows)
       }
     }
     else {

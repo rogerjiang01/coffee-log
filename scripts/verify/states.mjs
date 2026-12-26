@@ -234,7 +234,7 @@ export const STATES = [
   { page: '結算頁', state: '沒有照片 第一杯', url: '/', act: summary('r5'), hero: true },
   { page: '結算頁', state: '分享對話框', url: '/', act: async (p) => { await summary('r2')(p); await openShare(p) } },
   // ── 2026-12-02 的資料情況
-  // 比較列很多：兩筆都 5 段、能比的欄位都不同（各段累積水量、各段停水時長是全形「／」）
+  // 比較列很多：兩筆都 5 段、能比的欄位都不同（悶蒸時間自己一列，各段累積水量、各段停水時長是一串值）
   { page: '紀錄詳情', state: '比較列很多', url: '/brews/r8' },
   { page: '結算頁', state: '比較列很多', url: '/', act: summary('r8'), hero: true },
   // 可捲距離很短（12-01 的捲動錯誤）：豆名很長、沒有豆子資訊、沒有紀錄
@@ -441,6 +441,8 @@ export const STATES = [
     await p.waitForTimeout(400)
   } },
   { page: '新增紀錄', state: '碼錶 注水中', url: '/brews/new', screen: true, act: p => runStopwatch(p, [8, 40], 46) },
+  // 2026-12-25：悶蒸按了「開始停水」之後接著數，不歸零（注水 8 秒，總共 20 秒）
+  { page: '新增紀錄', state: '碼錶 悶蒸停水中', url: '/brews/new', screen: true, act: p => runStopwatch(p, [8], 20) },
   { page: '新增紀錄', state: '碼錶 停水中 完成兩段', url: '/brews/new', screen: true, act: p => runStopwatch(p, TWO_LAPS, 92) },
   { page: '新增紀錄', state: '碼錶 收起 捲到中段', url: '/brews/new', screen: true, act: async (p) => {
     await runStopwatch(p, TWO_LAPS, 92)

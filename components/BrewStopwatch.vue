@@ -16,8 +16,9 @@
 // 計時中，由上到下：
 //   上排      左「收起」（chevron-down，頁首的圓鈕）；右「結束沖煮」（HeaderPill）
 //   總時間    開始到現在
-//   目前這段  名稱（悶蒸、第 N 段）、狀態膠囊（注水中／停水中）、這個狀態已經過的時間
-//   完成的段  每列「注水 m:ss　停水 m:ss」，太多時這一區自己捲
+//   目前這段  名稱（悶蒸時間、第 N 段）、狀態膠囊（注水中／停水中）、這個狀態已經過的時間。
+//             悶蒸從 0:00 一路數到下一段開始注水，按「開始停水」不歸零（2026-12-25）
+//   完成的段  每列「注水 m:ss　停水 m:ss」，悶蒸只有一個時間；太多時這一區自己捲
 //   復原上一動作（第一次注水時按下去回到準備，所以計時中不會停用）
 //   大按鈕    注水中是「開始停水」、停水中是「開始注水」，下面一行「點一下切換注水和停水」
 // 沖煮完成：左上「收起」（和計時中同一顆、同一個位置）、總沖煮時間、每段一列（最後一段在停水中結束時寫「滴漏」）、
@@ -74,23 +75,20 @@ function restart() {
 const undoable = computed(() => (props.stopwatch.state.value ? canUndo(props.stopwatch.state.value) : false))
 
 const clock = (seconds: number) => secondsToClock(seconds)
-const label = (index: number) => stopwatchLapLabel(props.firstStepType, index)
 
+// 段名、秒數、每一列的寫法在 utils/stopwatch.ts（悶蒸只有一個時間，2026-12-25）
 /** 計時中：目前這一段之前、已經完成的段 */
-const done = computed(() => (reading.value?.laps ?? []).slice(0, -1))
-const current = computed(() => (reading.value ? reading.value.laps.length - 1 : 0))
+const done = computed(() => (reading.value?.laps ?? []).slice(0, -1).map((lap, index) => stopwatchLapRow(props.firstStepType, lap, index, false)))
+/** 沖煮完成的摘要 */
+const summary = computed(() => {
+  const laps = reading.value?.laps ?? []
+  return laps.map((lap, index) => stopwatchLapRow(props.firstStepType, lap, index, index === laps.length - 1))
+})
 
 // 完成的段多到要捲時，捲到最新那一列
 watch(() => done.value.length, () => nextTick(() => {
   if (list.value) list.value.scrollTop = list.value.scrollHeight
 }))
-
-/** 摘要的一列：「注水 m:ss　停水 m:ss」；最後一段在停水中結束是「滴漏」，在注水中結束只寫注水 */
-function lapText(lap: StopwatchLap, last: boolean) {
-  const pour = `注水 ${clock(lap.pour)}`
-  if (lap.hold === null) return pour
-  return `${pour}　${last ? '滴漏' : '停水'} ${clock(lap.hold)}`
-}
 
 function fill() {
   if (!reading.value) return
@@ -141,7 +139,7 @@ function fill() {
 
         <div class="stopwatch__current shrink-0">
           <div class="flex items-center" :style="{ gap: '10px' }">
-            <p class="text-heading-l font-medium">{{ label(current) }}</p>
+            <p class="text-heading-l font-medium">{{ stopwatchCurrentLabel(firstStepType, reading) }}</p>
             <p v-if="reading" class="stopwatch__status" aria-live="polite">
               <!-- 圖示的框一律 20×20（2026-12-15）。注水中：Figma 的水滴（3389:1355，不是 Lucide）；停水中：Lucide pause，實心。
                    圖形在框裡的比例照各自的圖示（viewBox 不改），不拉伸 -->
@@ -162,14 +160,14 @@ function fill() {
               {{ reading.phase === 'pour' ? '注水中' : '停水中' }}
             </p>
           </div>
-          <p v-if="reading" class="stopwatch__phase-value">{{ clock(reading.phaseSeconds) }}</p>
+          <p v-if="reading" class="stopwatch__phase-value">{{ clock(stopwatchCurrentSeconds(firstStepType, reading)) }}</p>
         </div>
 
         <!-- 完成的段：多到放不下時這一區自己捲，大按鈕永遠在原位 -->
         <div ref="list" class="stopwatch__done min-h-0 flex-1 overflow-y-auto">
-          <div v-for="(lap, index) in done" :key="index" class="stopwatch__done-row">
-            <span class="text-muted">{{ label(index) }}</span>
-            <span>{{ lapText(lap, false) }}</span>
+          <div v-for="(row, index) in done" :key="index" class="stopwatch__done-row">
+            <span class="text-muted">{{ row.label }}</span>
+            <span>{{ row.text }}</span>
           </div>
         </div>
         </template>
@@ -233,9 +231,9 @@ function fill() {
           <p class="stopwatch__phase-value">{{ clock(reading.total) }}</p>
         </AppCard>
         <AppCard class="card-pad-x min-h-0 shrink overflow-y-auto">
-          <div v-for="(lap, index) in reading.laps" :key="index" class="stopwatch__summary-row">
-            <span>{{ label(index) }}</span>
-            <span>{{ lapText(lap, index === reading.laps.length - 1) }}</span>
+          <div v-for="(row, index) in summary" :key="index" class="stopwatch__summary-row">
+            <span>{{ row.label }}</span>
+            <span>{{ row.text }}</span>
           </div>
         </AppCard>
         <div class="flex-1" />

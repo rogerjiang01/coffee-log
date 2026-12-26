@@ -81,7 +81,7 @@ const actionError = ref('')
 function stepSelect(brewId: string) {
   return supabase
     .from('brew_steps')
-    .select('step_index, hold_seconds, cumulative_water, step_type, note')
+    .select('step_index, hold_seconds, pour_seconds, cumulative_water, step_type, note')
     .eq('brew_id', brewId)
     .order('step_index')
 }

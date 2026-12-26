@@ -18,7 +18,7 @@ const props = withDefaults(defineProps<{
   steps: StepInput[]
   /** 沖煮手法的名稱。沒選是 null */
   methodName: string | null
-  /** 顯示停水時長（使用者偏好）。關閉時不顯示，資料照樣留著 */
+  /** 顯示悶蒸時間與停水時長（使用者偏好）。關閉時不顯示，資料照樣留著 */
   showTimes?: boolean
   readonly?: boolean
   /** 選了手法、粉重還沒填：顯示「填入粉重後帶入分段」 */

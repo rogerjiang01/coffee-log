@@ -6,6 +6,11 @@
 //
 // 停留＝注完之後到下一注之前的**停水時長**，不含注水動作本身。
 //
+// **唯一的例外是悶蒸（第一段、step_type = 'bloom'）**（2026-12-25）：hold_seconds 是**悶蒸時間**，
+// 從開始注水到下一段開始注水，含注水；pour_seconds 一律 null。同樣寫 15 秒，有人讀成停水、
+// 有人讀成整段悶蒸，所以悶蒸只留一個時間（《01》§3.6）。介面填什麼照樣存什麼。
+// 2026-12-25 以前碼錶把悶蒸拆成兩欄存，讀進來時由 withBloomTime 加起來，只有那一個地方。
+//
 // 舊版存的是累積時間點（time_offset），「停留」被定義成「這段開始注水到
 // 下一段開始注水」的全部時間。那個定義要求使用者提供一個他不知道的數字
 // ——注水花了幾秒——兩位實機測試者都填不出來（「我以為是下沖的時間」；
@@ -25,11 +30,13 @@ export type StepType = 'bloom' | 'pour' | 'stir' | 'wait'
 export interface StepInput {
   stepType: StepType
   cumulativeWater: number | null
+  /** 停水時長；悶蒸（第一段）是悶蒸時間 */
   holdSeconds: number | null
   /**
    * 注水秒數：這一段從開始注水到注完（brew_steps.pour_seconds，2026-12-14）。只有碼錶會填（utils/stopwatch.ts），
    * 介面上沒有輸入欄位，紀錄詳情、結算頁、比較、分享都不顯示。沒用碼錶是 null。
-   * 和停水時長一樣原樣存、原樣讀，不換算；兩者是兩個欄位，不相加成「段落總歷時」
+   * 和停水時長一樣原樣存、原樣讀，不換算；兩者是兩個欄位，不相加成「段落總歷時」。
+   * 悶蒸例外：一律是 null，注水那幾秒算在悶蒸時間（holdSeconds）裡，見 withBloomTime
    */
   pourSeconds: number | null
   /** 自由文字備註。與 stepType 是兩件事：前者是結構化標記，後者是自由文字。 */
@@ -109,9 +116,9 @@ export function withoutStir(steps: StepInput[]): StepInput[] {
 /** 資料庫裡的一段 */
 export interface StepRow {
   step_index: number
-  /** 停水時長。沒記錄是 null；最後一段永遠是 null */
+  /** 停水時長；悶蒸（第一段）是悶蒸時間。沒記錄是 null；最後一段永遠是 null */
   hold_seconds: number | null
-  /** 注水秒數（碼錶量的）。沒量是 null；查詢沒選這一欄時是 undefined（再沖一次刻意不帶，見 pages/brews/new.vue） */
+  /** 注水秒數（碼錶量的）。沒量是 null；查詢沒選這一欄時是 undefined（分享頁的函式沒有回傳） */
   pour_seconds?: number | null
   cumulative_water: number
   step_type: StepType
@@ -139,6 +146,35 @@ export function stepLabel(steps: { stepType: StepType }[], index: number): strin
   return `第 ${index + 1 - bloomsBefore} 段`
 }
 
+/** 這一段是不是悶蒸：第一段、而且 step_type 是 'bloom'。它的時間叫「悶蒸時間」，其他段叫「停水時長」 */
+export function isBloomStep(steps: { stepType: StepType }[], index: number): boolean {
+  return index === 0 && steps[0]?.stepType === 'bloom'
+}
+
+/** 那一段的時間叫什麼（分段子頁的欄位、摘要、紀錄詳情、分享頁） */
+export function stepTimeLabel(steps: { stepType: StepType }[], index: number): string {
+  return isBloomStep(steps, index) ? '悶蒸時間' : '停水時長'
+}
+
+/**
+ * 悶蒸只留一個時間（2026-12-25）。**把注水與停水加成悶蒸時間的，只有這裡。**
+ *
+ * 2026-12-25 以前用碼錶記的悶蒸，注水在 pour_seconds、停水在 hold_seconds。加起來放進 holdSeconds，
+ * pourSeconds 清成 null——清掉之後再跑一次不會重複加。讀資料庫（toStepInputs）、還原暫存、存檔（toStepRows）都先過它。
+ *
+ *   停水有記     悶蒸時間 = 注水 + 停水
+ *   停水沒有記   悶蒸時間是 null：不知道什麼時候開始下一段，不拿注水的秒數充當
+ *   第一段不是悶蒸（四六法）、其他段   不動
+ */
+export function withBloomTime(steps: StepInput[]): StepInput[] {
+  const bloom = steps[0]
+  if (!bloom || !isBloomStep(steps, 0) || bloom.pourSeconds == null) return steps
+  return [
+    { ...bloom, holdSeconds: bloom.holdSeconds === null ? null : bloom.holdSeconds + bloom.pourSeconds, pourSeconds: null },
+    ...steps.slice(1),
+  ]
+}
+
 /**
  * 介面 → 資料庫。**沒有換算，填什麼存什麼。**
  *
@@ -147,12 +183,12 @@ export function stepLabel(steps: { stepType: StepType }[], index: number): strin
  * 刪掉尾段時，原本的倒數第二段會變成最後一段，它殘留的值不該被存下來。
  */
 export function toStepRows(steps: StepInput[]): StepRow[] {
-  const filled = steps.filter(step => step.cumulativeWater !== null)
+  const filled = withBloomTime(steps).filter(step => step.cumulativeWater !== null)
 
   return filled.map((step, index) => ({
     step_index: index + 1,
     hold_seconds: index === filled.length - 1 ? null : step.holdSeconds,
-    // 最後一段也有注水秒數（只有停水時長是最後一段不存）。舊暫存裡沒有這一欄，當作 null
+    // 最後一段也有注水秒數（只有停水時長是最後一段不存）；悶蒸是 null（withBloomTime）。舊暫存裡沒有這一欄，當作 null
     pour_seconds: step.pourSeconds ?? null,
     cumulative_water: step.cumulativeWater!,
     step_type: step.stepType,
@@ -173,9 +209,9 @@ export function hasStepTiming(rows: Pick<StepRow, 'hold_seconds'>[]): boolean {
   return rows.some(row => row.hold_seconds !== null)
 }
 
-/** 資料庫 → 介面。同樣沒有換算，欄位一對一。 */
+/** 資料庫 → 介面。欄位一對一；舊的碼錶紀錄把悶蒸拆成兩欄存，在這裡加起來（withBloomTime） */
 export function toStepInputs(rows: StepRow[]): StepInput[] {
-  return [...rows]
+  return withBloomTime([...rows]
     .sort((a, b) => a.step_index - b.step_index)
     .map(row => ({
       stepType: row.step_type,
@@ -184,7 +220,15 @@ export function toStepInputs(rows: StepRow[]): StepInput[] {
       holdSeconds: row.hold_seconds === null ? null : Number(row.hold_seconds),
       pourSeconds: row.pour_seconds == null ? null : Number(row.pour_seconds),
       note: row.note ?? '',
-    }))
+    })))
+}
+
+/**
+ * 再沖一次帶入的分段：和來源紀錄一樣，**只有注水秒數不帶**——那是上一杯碼錶量的，這一杯還沒沖。
+ * 悶蒸時間照帶：查詢要選 pour_seconds，舊的碼錶紀錄才加得起來
+ */
+export function toCopiedSteps(rows: StepRow[]): StepInput[] {
+  return toStepInputs(rows).map(step => ({ ...step, pourSeconds: null }))
 }
 
 /** 分段模板裡每一段的水量基準（《01-資料庫規格》§3.7） */
@@ -194,7 +238,7 @@ export interface MethodTemplateStep {
   type: StepType
   basis: StepBasis
   factor: number
-  /** 該段的停水時長。最後一段沒有下一注，是 null */
+  /** 該段的停水時長；悶蒸那一段直接當成悶蒸時間（2026-12-25，數值沒有改）。最後一段沒有下一注，是 null */
   duration: number | null
   note?: string
 }
@@ -290,7 +334,7 @@ export function stepsFromTemplate(
       stepType: step.type,
       // 磅秤讀的是累積數字，這裡直接給累積值
       cumulativeWater: cumulative,
-      // 模板的 duration 是停水時長，直接給，不換算
+      // 模板的 duration 直接給，不換算：悶蒸是悶蒸時間，其他段是停水時長
       holdSeconds: step.duration ?? null,
       // 模板沒有注水秒數：那只有碼錶量得到
       pourSeconds: null,

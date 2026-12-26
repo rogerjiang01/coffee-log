@@ -26,11 +26,13 @@ export default function run() {
   const r = createReport('記錄分段時間的開關')
 
   r.section('編輯器：開關只決定顯不顯示')
-  // 2026-11-16：編輯器搬進子頁（PourStepsSheet），欄位標籤照 Figma 是「累積水量」「停水時長」
+  // 2026-11-16：編輯器搬進子頁（PourStepsSheet），欄位標籤照 Figma 是「累積水量」「停水時長」；2026-12-25：悶蒸那一段是「悶蒸時間」
   const editor = read('components/PourStepsSheet.vue')
   const holdBlock = (editor.match(/<FormRow v-if="showTimes[\s\S]*?<\/FormRow>/) || [''])[0]
   r.check(/step-hold-/.test(holdBlock), '停水時長的列在 v-if="showTimes…" 裡——關閉時整列不出現')
-  r.check(/label="停水時長"/.test(holdBlock), '標籤是「停水時長」，和切換入口同一個詞')
+  r.check(/:label="stepTimeLabel\(modelValue, index\)"/.test(holdBlock), '標籤是「停水時長」，悶蒸是「悶蒸時間」（stepTimeLabel）')
+  r.check(/<FormNote v-if="showTimes && index < modelValue\.length - 1 && isBloomStep\(modelValue, index\)">從悶蒸開始注水，到第 1 段開始注水的時間。<\/FormNote>/.test(editor),
+    '悶蒸卡片下方的說明跟著悶蒸時間那一列出現、消失')
   const summary = read('components/PourStepsSummary.vue')
   const stepList = read('components/PourStepList.vue')
   r.check(/<PourStepList :steps="steps" :show-times="showTimes" in-card :increments="readonly" \/>/.test(summary)
@@ -55,8 +57,8 @@ export default function run() {
   // 主要入口要在填表當下就看得到：需要這個欄位的進階使用者，正好也是不會去翻設定頁的人。
   // 2026-11-17：從標題列的文字連結（記錄／不記停水時長）改成沖煮手法卡片下方的開關，標題列右側留給「完成」
   const toggle = (editor.match(/<ToggleSwitch[\s\S]*?\/>/) || [''])[0]
-  r.check(/label="記錄停水時長"/.test(toggle) && /:model-value="showTimes"/.test(toggle) && /\brow\b/.test(toggle),
-    '開關的標籤固定是「記錄停水時長」，位置就是狀態；是表單的一列（row）')
+  r.check(/label="記錄悶蒸與停水"/.test(toggle) && /:model-value="showTimes"/.test(toggle) && /\brow\b/.test(toggle),
+    '開關的標籤固定是「記錄悶蒸與停水」，位置就是狀態；是表單的一列（row）')
   r.check(!/不記停水時長/.test(editor), '不再有「不記停水時長」的文字連結')
   r.check(/@update:model-value="emit\('toggleTimes'\)"/.test(toggle) && !/useRecordStepTimes\(/.test(editor),
     '編輯器只發事件、不自己取偏好——兩邊各讀一份，寫入之後就會對不起來')
@@ -119,7 +121,16 @@ export default function run() {
     '攪拌段怎麼處理只有 withoutStir 一個入口（併進相鄰的段，規則的斷言在 brew-steps.test.ts）')
   r.check(/const baseSteps = \(\) => withoutStir\(props\.initialSteps \?\? initialSteps\(\)\)/.test(form) && /steps: baseSteps\(\),/.test(form),
     '轉換算表單的初始狀態（暫存的 initial 用同一份），不觸發暫存')
-  r.check(/steps\.value = withoutStir\(data\.steps\.map\(/.test(form), '還原暫存時也轉換（舊的暫存裡可能還有攪拌段）')
+  r.check(/steps\.value = withoutStir\(withBloomTime\(data\.steps\.map\(/.test(form), '還原暫存時也轉換（舊的暫存裡可能還有攪拌段，或悶蒸的注水與停水還是分開的）')
+
+  r.section('讀分段時間的查詢都要選 pour_seconds（2026-12-25）')
+  // 漏選不會報錯，只會讓舊的碼錶紀錄在那一頁少掉悶蒸的注水秒數，和其他頁對不起來
+  const missingPour = text => [...text.matchAll(/\.select\('([^']*\bhold_seconds\b[^']*)'\)/g)].filter(([, columns]) => !/\bpour_seconds\b/.test(columns))
+  const readers = sources.filter(path => /\.select\('[^']*\bhold_seconds\b/.test(read(path)))
+  const bad = readers.filter(path => missingPour(read(path)).length)
+  r.check(readers.length === 5 && bad.length === 0, `新增（再沖一次）、編輯、詳情、結算、比較五處都有選${bad.length ? `；漏掉：${bad.join('、')}` : ''}（${readers.length} 處）`)
+  r.check(missingPour(".select('step_index, hold_seconds, note')").length === 1, '反例：只選 hold_seconds 會被抓到')
+  r.check(/initialSteps\.value = toCopiedSteps\(rows\)/.test(read('pages/brews/new.vue')), '再沖一次走 toCopiedSteps：不帶注水秒數')
   // 2026-11-25：兩頁的分段在 BrewReadonlySections 裡，用記錄表單的摘要（PourStepsSummary）的唯讀版
   const sections = read('components/BrewReadonlySections.vue')
   r.check(/<PourStepsSummary v-if="hasSteps" :steps="steps" :method-name="methodName" readonly \/>/.test(sections)

@@ -3,6 +3,8 @@
 // **這是整個專案第一優先的不可回歸案例。** 填什麼存什麼：累積水量與
 // 純停水秒數都原樣存、原樣讀，中間沒有換算層。最後一段不存停留
 //（沒有下一注），沒記錄也是 null。
+// 悶蒸例外（2026-12-25）：hold_seconds 是悶蒸時間（含注水），pour_seconds 一律 null；
+// 舊的碼錶紀錄拆成兩欄，讀進來時加起來，只加一次。
 //
 // 舊版在這裡有一層「停留秒數 ↔ 累積時間點」的換算，測試最完整、規格寫得最細，
 // 但它從一開始就在服務一個錯誤的欄位定義（停留含注水時間，兩位實機測試者
@@ -12,6 +14,7 @@ import {
   stepLabel,
   toStepRows, toStepInputs, incrementalWater, totalWater, brewRatioLabel,
   secondsToClock, clockToSeconds, initialSteps, waterOrderHints, hasStepTiming, withoutStir,
+  isBloomStep, stepTimeLabel, toCopiedSteps, withBloomTime,
 } from '../../utils/brewSteps.ts'
 import { createReport, equal } from '../helpers/report.mjs'
 
@@ -35,7 +38,7 @@ export default function run() {
     '最後一段一律 null：沒有下一注就沒有停水，使用者填的 40 不存——那段時間由 total_time 表達')
 
   r.section('注水秒數（碼錶量的，2026-12-14）：原樣存、原樣讀，和停水時長分開')
-  const timed = [step('bloom', 40, 32, '', 8), step('pour', 160, 18, '', 10), step('pour', 260, 40, '', 12)]
+  const timed = [step('pour', 40, 32, '', 8), step('pour', 160, 18, '', 10), step('pour', 260, 40, '', 12)]
   const timedRows = toStepRows(timed)
   r.check(equal(timedRows.map(x => x.pour_seconds), [8, 10, 12]), '每一段的注水秒數原樣存，最後一段也存（只有停水時長是最後一段不存）')
   r.check(equal(timedRows.map(x => x.hold_seconds), [32, 18, null]), '停水時長照舊：最後一段 null，沒有和注水秒數相加')
@@ -45,6 +48,31 @@ export default function run() {
     '查詢沒選 pour_seconds（再沖一次）：讀成 null，不帶上一杯的注水秒數')
   r.check(toStepRows([{ stepType: 'bloom', cumulativeWater: 40, holdSeconds: null, note: '' } as unknown as Step])[0]!.pour_seconds === null,
     '碼錶之前的暫存沒有 pourSeconds：存成 null，不是 undefined')
+
+  r.section('悶蒸只有一個時間（2026-12-25）')
+  const legacy = [
+    { step_index: 1, hold_seconds: 32, pour_seconds: 8, cumulative_water: 40, step_type: 'bloom' as const, note: '中心' },
+    { step_index: 2, hold_seconds: 18, pour_seconds: 10, cumulative_water: 160, step_type: 'pour' as const, note: null },
+    { step_index: 3, hold_seconds: null, pour_seconds: 12, cumulative_water: 260, step_type: 'pour' as const, note: null },
+  ]
+  const pairs = (list: Step[]) => list.map(x => [x.holdSeconds, x.pourSeconds])
+  const read = toStepInputs(legacy)
+  r.check(equal(pairs(read), [[40, null], [18, 10], [null, 12]]), `舊的碼錶紀錄：悶蒸 注水 8 ＋ 停水 32 讀成 40，其他段照舊分開：${JSON.stringify(pairs(read))}`)
+  r.check(equal(pairs(toStepInputs(toStepRows(read))), pairs(read)) && equal(toStepRows(read).map(x => [x.hold_seconds, x.pour_seconds]), [[40, null], [18, 10], [null, 12]]),
+    '編輯後存回去、再讀出來還是 40：只加一次')
+  r.check(withBloomTime(read) === read, '加過的再過一次 withBloomTime 不動')
+  r.check(equal(pairs(toStepInputs([{ ...legacy[0]!, hold_seconds: '32' as unknown as number, pour_seconds: '8' as unknown as number }, legacy[1]!]))[0], [40, null]), '讀回來是字串時照樣是相加（40），不是接起來（328）')
+  r.check(equal(pairs(toStepInputs([{ ...legacy[0]!, hold_seconds: null }, legacy[1]!]))[0], [null, null]), '停水沒有記：悶蒸時間是沒記錄，不拿注水的 8 秒充當')
+  r.check(equal(pairs(toStepInputs([{ ...legacy[0]!, hold_seconds: 30, pour_seconds: null }, legacy[1]!]))[0], [30, null]), '手動填的悶蒸（沒有注水秒數）原樣讀')
+  const fourSix = legacy.map(row => ({ ...row, step_type: 'pour' as const }))
+  r.check(equal(pairs(toStepInputs(fourSix)), [[32, 8], [18, 10], [null, 12]]), '四六法（第一段不是悶蒸）：不加，照舊分開')
+  r.check(equal(pairs(toCopiedSteps(legacy)), [[40, null], [18, null], [null, null]]), '再沖一次：悶蒸帶 40，其他段帶停水時長；注水秒數都不帶')
+  r.check(equal(pairs(toCopiedSteps(fourSix)), [[32, null], [18, null], [null, null]]), '再沖一次四六法：停水時長照舊是 32，不含注水')
+  r.check(toCopiedSteps(legacy)[0]!.note === '中心', '再沖一次：備註照帶')
+  const stirred = toStepInputs([legacy[0]!, { step_index: 2, hold_seconds: 5, pour_seconds: null, cumulative_water: 40, step_type: 'stir', note: null }, { ...legacy[1]!, step_index: 3 }])
+  r.check(withoutStir(stirred)[0]!.holdSeconds === 45, '悶蒸後面有舊的攪拌段：攪拌的停水照舊併進悶蒸時間（40 ＋ 5）')
+  r.check(isBloomStep(read, 0) && !isBloomStep(read, 1) && !isBloomStep(toStepInputs(fourSix), 0), '只有第一段、而且是 bloom 才算')
+  r.check(equal([0, 1].map(i => stepTimeLabel(read, i)), ['悶蒸時間', '停水時長']) && stepTimeLabel(toStepInputs(fourSix), 0) === '停水時長', '欄位名稱：悶蒸時間、停水時長；四六法第一段是停水時長')
 
   r.section('讀取：欄位一對一')
   const back = toStepInputs(rows)

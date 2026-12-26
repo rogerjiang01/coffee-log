@@ -2,7 +2,7 @@
 // 分段注水的唯讀呈現（《03》§4.4）：記錄表單的摘要卡片、紀錄詳情、分享頁共用。
 // **同一份資料只有這一種寫法**——兩個地方兩種寫法，會被當成兩件事（2026-11-16）。
 //
-// 每一段：段名（強調色）、累積水量（水滴）、停水時長（時鐘；有記而且不是最後一段才有）、備註。
+// 每一段：段名（強調色）、累積水量（水滴）、停水時長（時鐘；有記而且不是最後一段才有；悶蒸寫「悶蒸時間」，2026-12-25）、備註。
 // increments：段名那一列的右端顯示這一段的增量水量（「+ 120 g」）。紀錄詳情與分享頁要完整顯示
 // 衍生值（《02》§7），表單的摘要不顯示（增量在分段子頁裡）。
 //
@@ -10,7 +10,7 @@
 
 const props = withDefaults(defineProps<{
   steps: StepInput[]
-  /** 顯示停水時長。關閉時不顯示，資料照樣留著 */
+  /** 顯示悶蒸時間與停水時長。關閉時不顯示，資料照樣留著 */
   showTimes?: boolean
   increments?: boolean
   /** 在卡片裡：每一列自己帶卡片的左右內距，分隔線畫在段與段之間（最後一段底下不畫）。不在卡片裡時線在上面 */
@@ -21,7 +21,7 @@ const deltas = computed(() => incrementalWater(props.steps))
 
 // 只列填了水量的段：沒填的不會被存（toStepRows），不顯示空的段
 const rows = computed(() => props.steps
-  .map((step, index) => ({ step, index, label: stepLabel(props.steps, index), delta: deltas.value[index] ?? null }))
+  .map((step, index) => ({ step, index, label: stepLabel(props.steps, index), timeLabel: stepTimeLabel(props.steps, index), delta: deltas.value[index] ?? null }))
   .filter(row => row.step.cumulativeWater !== null))
 </script>
 
@@ -50,7 +50,7 @@ const rows = computed(() => props.steps
               <circle cx="12" cy="12" r="10" />
               <path d="M12 6v6l4 2" />
             </svg>
-            停水時長
+            {{ row.timeLabel }}
           </dt>
           <dd class="step-value">{{ row.step.holdSeconds }} 秒</dd>
         </div>
