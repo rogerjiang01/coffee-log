@@ -595,7 +595,7 @@ export default function run() {
   const newEnd = read('pages/brews/new.vue').match(/<template #end>([\s\S]*?)<\/template>\s*<\/PageHeader>/)?.[1] ?? ''
   r.check(/<HeaderPill[^>]*icon="play"[^>]*>開始沖煮<\/HeaderPill>/.test(newEnd) && /variant="timer"/.test(newEnd) && !/<(BackButton|NuxtLink|a)\b/.test(newEnd),
     '新增紀錄的右側只有碼錶的膠囊（開始沖煮／計時），沒有導覽')
-  r.check(!/<template #end>/.test(read('pages/brews/[id]/edit.vue')) && !/stopwatch/i.test(read('pages/brews/[id]/edit.vue')), '編輯頁沒有碼錶')
+  r.check(!/<template #end>/.test(read('pages/brews/[id]/edit.vue')) && !/stopwatch(?!_used)/i.test(read('pages/brews/[id]/edit.vue')), '編輯頁沒有碼錶（只讀 stopwatch_used：用過碼錶的紀錄換手法、改粉重時時間要留著，2026-12-26）')
 
   r.section('浮層佔一筆 history，返回鍵關浮層')
   for (const path of [

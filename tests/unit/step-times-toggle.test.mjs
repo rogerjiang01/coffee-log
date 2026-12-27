@@ -36,7 +36,7 @@ export default function run() {
   const summary = read('components/PourStepsSummary.vue')
   const stepList = read('components/PourStepList.vue')
   r.check(/<PourStepList :steps="steps" :show-times="showTimes" in-card :increments="readonly" \/>/.test(summary)
-    && /v-if="showTimes && at < rows\.length - 1 && row\.step\.holdSeconds !== null"/.test(stepList), '主表單的摘要也跟著開關：關閉時不顯示停水時長')
+    && /hasTime: props\.showTimes && at < all\.length - 1 && step\.holdSeconds !== null/.test(stepList) && /<div v-if="row\.hasTime">/.test(stepList), '主表單的摘要也跟著開關：關閉時不顯示停水時長')
   r.check(count(editor, /holdSeconds:/g) === 1,
     '編輯器只在使用者輸入時寫 holdSeconds（整份檔案只有那一處），不會因為欄位藏起來而清掉它')
 

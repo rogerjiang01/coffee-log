@@ -86,6 +86,15 @@ export default function run() {
     base({ steps: [step(1, 45, 40), step(2, null, 160), step(3, 30, 220), step(4, null, 290)] }), base())
   r.check(middleBlank[0]!.after === `45${S}—${S}30`, '中間漏填的那一段顯示為 —，不是省略')
 
+  r.section('水量可以沒填（2026-12-26）')
+  const noWater = (list: ReturnType<typeof base>['steps']) => list.map(x => ({ ...x, cumulative_water: null }))
+  const partWater = computeBrewDiff(base({ steps: [step(1, 45, 40), step(2, 30, 160), step(3, 30, 220), { ...step(4, null, 0), cumulative_water: null }] }), base())
+  r.check(partWater.length === 1 && partWater[0]!.after === `40${S}160${S}220${S}—`, `空的位置寫「—」，不是 0：${partWater[0]?.after}`)
+  r.check(computeBrewDiff(base({ steps: noWater(base().steps) }), base()).length === 0, '一邊水量全部空著、時間一樣：不列水量')
+  r.check(computeBrewDiff(base({ steps: noWater(base().steps) }), base({ steps: noWater(base().steps) })).length === 0, '兩邊都全部空著：沒有差異')
+  const timeDiff = computeBrewDiff(base({ steps: noWater([step(1, 50, 0), step(2, 30, 0), step(3, 30, 0), step(4, null, 0)]) }), base())
+  r.check(timeDiff.length === 1 && timeDiff[0]!.field === 'step_time', '只有時間沒有水量：時間照樣比')
+
   r.section('悶蒸時間自己一列，各段停水時長不含悶蒸（2026-12-25）')
   const bloom = (hold: number | null, w: number, pour: number | null = null) =>
     ({ step_index: 1, hold_seconds: hold, pour_seconds: pour, cumulative_water: w, step_type: 'bloom' as const, note: null })

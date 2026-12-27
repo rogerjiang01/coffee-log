@@ -492,6 +492,25 @@ export const STATES = [
     await p.locator('dialog[open] #brew-method').waitFor()
     await p.waitForTimeout(600)
   } },
+  // 2026-12-26：碼錶四段（悶蒸 40、第 1 段停 18、第 2 段停 22）、三段式 18 g：水量 36／176／270／空，時間都在。看主表單的分段卡片
+  { page: '新增紀錄', state: '碼錶 填入 段數和手法不同', url: '/brews/new', screen: true, act: async (p) => {
+    await runStopwatch(p, [8, 40, 50, 68, 80, 102, 111], 168)
+    await click(p, 'dialog[open] button:has-text("結束沖煮")')
+    await p.waitForTimeout(500)
+    await click(p, 'dialog[open] button:has-text("填入紀錄")')
+    await p.waitForTimeout(800)
+    await p.locator('#brew-dose').fill('18')
+    await p.locator('#brew-dose').blur()
+    await click(p, 'button:has-text("編輯分段")')
+    await p.locator('dialog[open] #brew-method').selectOption('m3')
+    await p.waitForTimeout(400)
+    await click(p, 'dialog[open] button[aria-label="完成"]')
+    await p.waitForTimeout(500)
+    await p.locator('button:has-text("編輯分段")').evaluate(el => el.scrollIntoView({ block: 'end' }))
+    await p.evaluate(() => scrollBy(0, 120))
+    await p.waitForTimeout(400)
+  } },
+  { page: '紀錄詳情', state: '只有時間沒有水量', url: '/brews/r10' },
   // ── 頁首的按鈕固定浮在上方、上緣漸層（2026-12-16，《03》§3「頁首」）：捲到中段時按鈕留在原位、內容經過按鈕底下時淡掉。
   // 捲到頂端是各頁的「一般」（版面和以前一樣、沒有漸層）
   { page: '紀錄詳情', state: '捲到中段', url: '/brews/r8', screen: true, act: p => scrollMid(p) },

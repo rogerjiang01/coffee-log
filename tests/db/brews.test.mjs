@@ -48,8 +48,15 @@ export default async function run() {
   r.section('資料庫約束')
   await r.mustReject(pg.query(`insert into brew_steps (brew_id,user_id,step_index,hold_seconds,cumulative_water)
     values ('${brew}','${A}',1,0,50)`), 'step_index 在同一筆紀錄內不可重複')
-  await r.mustReject(pg.query(`insert into brew_steps (brew_id,user_id,step_index,hold_seconds)
-    values ('${brew}','${A}',9,0)`), 'cumulative_water 不可為空')
+  // 2026-12-26：碼錶填入之後可以只有時間
+  const timeOnly = toStepRows([{ stepType: 'bloom', cumulativeWater: null, holdSeconds: 40, pourSeconds: null, note: '' }, { stepType: 'pour', cumulativeWater: null, holdSeconds: null, pourSeconds: 12, note: '' }])
+  for (const row of timeOnly) {
+    await pg.exec(`insert into brew_steps (brew_id,user_id,step_index,step_type,cumulative_water,hold_seconds,pour_seconds)
+      values ('${brew}','${A}',${row.step_index + 20},'${row.step_type}',${row.cumulative_water},${row.hold_seconds},${row.pour_seconds})`)
+  }
+  const timeBack = toStepInputs(await pg.rows(`select step_index,step_type,cumulative_water,hold_seconds,pour_seconds,note from brew_steps where brew_id='${brew}' and step_index > 20`))
+  r.check(equal(timeBack.map(s => [s.cumulativeWater, s.holdSeconds, s.pourSeconds]), [[null, 40, null], [null, null, 12]]), 'cumulative_water 可為空：只有時間的段存得進去，讀回來是 null 不是 0')
+  await pg.exec(`delete from brew_steps where brew_id='${brew}' and step_index > 20`)
   await pg.exec(`insert into brew_steps (brew_id,user_id,step_index,cumulative_water)
     values ('${brew}','${A}',9,50)`)
   r.check((await pg.rows(`select hold_seconds h from brew_steps where brew_id='${brew}' and step_index=9`))[0].h === null,

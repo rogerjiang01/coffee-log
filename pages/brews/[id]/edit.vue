@@ -45,7 +45,7 @@ async function load() {
     const [brewResult, stepResult, tagResult] = await Promise.all([
       supabase
         .from('brews')
-        .select('bean_id, brew_method_id, dose, water_temp, water_type, grinder_id, grind_setting, dripper_id, kettle_id, filter_id, server_id, total_time, brewed_at, rating, is_favorite, tasting_notes, intensity')
+        .select('bean_id, brew_method_id, dose, water_temp, water_type, grinder_id, grind_setting, dripper_id, kettle_id, filter_id, server_id, total_time, stopwatch_used, brewed_at, rating, is_favorite, tasting_notes, intensity')
         .eq('id', id.value)
         .maybeSingle(),
       supabase
@@ -91,6 +91,8 @@ async function load() {
       filter_id: (brew.filter_id as string | null) ?? null,
       server_id: (brew.server_id as string | null) ?? null,
       total_time: totalTime,
+      // 只讀不寫：用過碼錶的這一杯，換手法、改粉重時時間要留著（2026-12-26）
+      stopwatch_used: (brew.stopwatch_used as boolean | null) ?? false,
       brewed_at: toLocalInput(new Date(brew.brewed_at as string)),
       rating: (brew.rating as number | null) ?? null,
       is_favorite: (brew.is_favorite as boolean | null) ?? false,

@@ -2,6 +2,8 @@
 //
 // 看的是 SQL 的結構，不是整個檔案搜尋關鍵字：`on delete cascade`、`for update using (…)`、`grant update`、
 // `before update on` 都不是在改資料。註解與字串不算。寧可多抓：所有的 drop 都算，包括 drop function、drop policy。
+// 唯一放行的 drop 是 `alter table … alter [column] … drop not null`（2026-12-26）：只放寬限制，不動資料。
+// 只放行那一個 drop，同一句裡的其他 drop 照樣算。
 //
 //   - `do $$ … $$` 裡面的會在套用時執行，照算；裡面的字串也看（可能是 execute 的內容）
 //   - **函式的內容在套用時不會執行**，只列成提醒（notes）。但是這次要套用的檔案有呼叫它，就算（含以前的 migration 建的函式）
@@ -87,8 +89,15 @@ const RULES = [
   { kind: '改欄位型別', pattern: /\balter\s+(?:column\s+)?(?:"[^"]*"|\w+)\s+(?:set\s+data\s+)?type\b/gi },
 ]
 
+/** alter table … alter [column] <欄位> drop not null 的那一個 drop */
+const loosensNotNull = (text, head, at) => /^alter\s+table\b/.test(head)
+  && /\balter\s+(?:column\s+)?(?:"[^"]*"|\w+)\s+$/i.test(text.slice(0, at))
+  && /^drop\s+not\s+null\b/i.test(text.slice(at))
+
 const matches = ({ text, head, start }, offset) => RULES.flatMap(({ kind, pattern, skip }) =>
-  skip?.test(head) ? [] : [...text.matchAll(pattern)].map(match => ({ kind, at: offset + start + match.index })))
+  skip?.test(head) ? [] : [...text.matchAll(pattern)]
+    .filter(match => kind !== 'drop' || !loosensNotNull(text, head, match.index))
+    .map(match => ({ kind, at: offset + start + match.index })))
 
 const FUNCTION = /^create\s+(?:or\s+replace\s+)?(?:function|procedure)\s+(?:"?\w+"?\.)?"?(\w+)"?/
 
