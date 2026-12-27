@@ -33,6 +33,13 @@ export default function run() {
     ['select \'it\'\'s\'; delete from brews;', '1:delete'],
     ['select e\'\\\'\'; delete from brews;', '1:delete'],
     ['/* 外 /* 內 */ */ delete from brews;', '1:delete'],
+    // drop not null 只放行那一個 drop（2026-12-26）：同一句的其他 drop、其他寫法照樣擋
+    ['alter table brew_steps\n  alter column cumulative_water drop not null,\n  drop column note;', '3:drop'],
+    ['alter table brew_steps drop column note, alter column cumulative_water drop not null;', '1:drop'],
+    ['alter table brews\n  alter column dose drop not null,\n  alter column dose drop default;', '3:drop'],
+    ['alter table brews drop constraint brews_dose_not_null;', '1:drop'],
+    ['alter domain grams drop not null;', '1:drop'],
+    ['alter table brews alter column dose drop not null;\ndrop table beans;', '2:drop'],
   ]) r.check(show(scan(sql).hits) === expected, `${sql.replace(/\n/g, ' ')} → ${expected}`)
 
   r.section('不能誤報')
@@ -49,6 +56,9 @@ export default function run() {
     'create trigger t after insert or update of a on beans for each row execute function f();',
     'create table a (updated_at timestamptz, type text); alter table a add column type2 text;',
     'alter type step_type add value \'x\';',
+    'alter table public.brew_steps alter column cumulative_water drop not null;',
+    'alter table brew_steps alter cumulative_water drop not null;',
+    'ALTER TABLE ONLY brew_steps\n  ALTER COLUMN "cumulative_water"\n  DROP NOT NULL;',
   ]) r.check(scan(sql).hits.length === 0, sql.replace(/\n/g, ' '))
 
   r.section('函式的內容：套用時不會執行，只提醒；這次有呼叫就算')
@@ -68,6 +78,7 @@ export default function run() {
   r.check(show(past('water_temp_decimal').hits) === '34:改欄位型別,35:改欄位型別', 'water_temp_decimal：抓到兩個改型別')
   r.check(past('sample_bean_name').hits.length === 1 && past('sample_bean_name').notes.length === 1, 'sample_bean_name：改名的 update 算，函式裡的只提醒')
   r.check(['weekly_goals', 'bean_blend', 'bean_photo_reads', 'brew_form_events'].every(name => past(name).hits.length === 0), '只新增資料表的幾支：沒有')
+  r.check(past('brew_steps_water_nullable').hits.length === 0, 'brew_steps_water_nullable：只拿掉 NOT NULL，可以用 db:push 套用')
 
   return r.finish()
 }

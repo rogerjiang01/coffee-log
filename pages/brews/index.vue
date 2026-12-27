@@ -81,17 +81,13 @@ async function enrichEntries(entries: TimelineEntry[]) {
   if (!entries.length) return
   const ids = entries.map(entry => entry.id)
   const [stepResult, urls] = await Promise.all([
-    supabase.from('brew_steps').select('brew_id, cumulative_water').in('brew_id', ids),
+    supabase.from('brew_steps').select(TOTAL_WATER_SELECT).in('brew_id', ids),
     thumbnailUrls(entries.map(entry => entry.photoPath)).catch(() => new Map<string, string>()),
   ])
 
   photoUrls.value = new Map([...photoUrls.value, ...urls])
 
-  const water = new Map<string, number>()
-  for (const row of (stepResult.data ?? []) as { brew_id: string, cumulative_water: number | null }[]) {
-    if (row.cumulative_water === null) continue
-    water.set(row.brew_id, Math.max(water.get(row.brew_id) ?? 0, Number(row.cumulative_water)))
-  }
+  const water = totalWaterByBrew((stepResult.data ?? []) as unknown as TotalWaterRow[])
   const byId = new Map(timeline.value.map(entry => [entry.id, entry]))
   for (const id of ids) {
     const entry = byId.get(id)

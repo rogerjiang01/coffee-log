@@ -4,7 +4,7 @@
 // 主表單只顯示各段的摘要，唯讀；編輯在子頁（PourStepsSheet）。
 // 卡片的第一列是標題：選了沖煮手法就寫手法名稱（照名稱的斷行規則，NameText），沒選寫「分段注水」。
 // 每一段的寫法在 PourStepList（紀錄詳情與分享頁共用同一個）。
-// 最下面一列進入子頁：有分段寫「編輯分段」，還沒有任何一段填了水量寫「新增分段」。
+// 最下面一列進入子頁：有分段寫「編輯分段」，每一段都空著寫「新增分段」（只有時間、沒有水量也算有內容，2026-12-26）。
 //
 // awaitingDose（2026-12-12）：選了沖煮手法、粉重還沒填時，標題下面一列說明「填入粉重後帶入分段」。
 // 帶入要等粉重（stepsFromTemplate），沒有這一句的話選了手法什麼都沒發生，看起來像壞掉（Roger 實測時以為壞了）。
@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ open: [] }>()
 
-const hasSteps = computed(() => props.steps.some(step => step.cumulativeWater !== null))
+const hasSteps = computed(() => savedStepIndexes(props.steps).length > 0)
 </script>
 
 <template>

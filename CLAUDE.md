@@ -57,7 +57,7 @@ Supabase（Auth / Postgres / Storage）
   - 其他情況要直接執行 Supabase CLI 之前先問我（同一組 ask 規則會擋）；開發與測試不連正式庫
 - **含不可逆操作的 migration，在套用之前必須先報告。** 不可逆指
   `drop column`、`drop table`、以及任何覆寫既有使用者資料的 `update`／`delete`。
-  `db:check` 抓得比較寬（所有的 `drop`、`truncate`、`update`、`delete`、改欄位型別），抓到就停、不能用 `db:push` 套用：
+  `db:check` 抓得比較寬（所有的 `drop`、`truncate`、`update`、`delete`、改欄位型別；只放行 `alter table … alter [column] … drop not null`，2026-12-26），抓到就停、不能用 `db:push` 套用：
   先照下面報告，我看過之後自己執行 `pnpm backup`、`pnpm exec supabase db push`，前後在 SQL Editor 各跑一次兩支權限盤點。
   報告要有三項，寫在請我執行的那則訊息裡，不要只寫在 migration 註解：
   1. **哪幾行是不可逆的**，逐條列出（例如「第 62 行 `alter table brew_steps drop column time_offset`」）
@@ -229,6 +229,8 @@ Playwright 是 devDependency（2026-11-17 加入），**只用來在瀏覽器裡
    最後一段不存（沒有下一注），一律 NULL；沒記錄也是 NULL。
    悶蒸例外（2026-12-25）：存悶蒸時間（含注水）、`pour_seconds` 是 NULL；舊的碼錶紀錄讀取時加起來，只加一次。
    關鍵斷言：`[45,30,30,40]` 存進去是 `hold_seconds [45,30,30,null]`，讀回來一致。
+   **沒填水量的段照樣存**，`cumulative_water` 是 NULL、不是 0（2026-12-26）：碼錶填入後只有時間的段不能丟掉，
+   哪些段會存、會列出來一律看 `savedStepIndexes`；用過碼錶之後手法模板只提供水量，段數不同也帶入（`stepsAfterTemplate`）。
 
    **不要把換算層加回來。** 舊版存累積時間點（`time_offset`），那一欄（當時叫「停留」）被定義成
    「這段開始注水到下一段開始注水」的全部時間——那要求使用者提供他不知道的

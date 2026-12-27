@@ -225,6 +225,17 @@ const methodTemplates = ref<Map<string, { template: MethodTemplate | null; ratio
 
 const methodNotice = ref('')
 
+/**
+ * 填入這一杯的那次碼錶（開始的時間戳記），跟著暫存。換手法要用碼錶的原始時間重填第一段時，
+ * 靠它確認碼錶上還是同一次——填入之後重新計時、還沒再填入的時間不能混進來（2026-12-26）
+ */
+const stopwatchRun = ref<number | null>(null)
+/** 那次碼錶的原始時間；碼錶已經不在、或換了一次就是 null */
+function filledLaps(): StopwatchLap[] | null {
+  const state = props.stopwatch?.state.value
+  return state && state.startedAt === stopwatchRun.value ? readStopwatch(state, Date.now()).laps : null
+}
+
 function templateResult() {
   const id = values.brew_method_id
   if (!id) return null
@@ -243,11 +254,18 @@ const awaitingDose = computed(() => {
 })
 
 // 換手法與改粉重都走 stepsAfterTemplate：沒用過碼錶時整組換成模板；
-// 用過碼錶（values.stopwatch_used）時只換累積水量，碼錶量的停水、注水秒數與段數不動（《02》§5「碼錶」）
+// 用過碼錶（values.stopwatch_used）時模板只提供水量，時間與備註留著（《02》§5「碼錶」9.）
 function regenerate(trigger: 'method' | 'dose') {
   const result = templateResult()
-  if (!result) return
-  const next = stepsAfterTemplate(steps.value, result.steps, { trigger, stopwatchUsed: values.stopwatch_used })
+  if (!result) {
+    // 粉重還沒填、算不出水量：第一段是不是悶蒸還是照手法（2026-12-26）
+    const first = trigger === 'method' && values.stopwatch_used
+      ? methodTemplates.value.get(values.brew_method_id ?? '')?.template?.steps?.[0]
+      : undefined
+    if (first) steps.value = withMethodFirstStep(steps.value, first.type, filledLaps())
+    return
+  }
+  const next = stepsAfterTemplate(steps.value, result.steps, { trigger, stopwatchUsed: values.stopwatch_used, laps: filledLaps() })
   if (!next) return
   steps.value = next
   methodNotice.value = result.notice ?? ''
@@ -262,7 +280,7 @@ function applyTemplate() {
 // 粉重變動時整組重算——總水量由粉重決定，不重算等於留著舊粉重的分段。
 // 這會蓋掉使用者手動改過的值，是刻意的取捨：規則要能被預測。
 // 理由與被撤掉的逐段機制寫在 shouldRegenerateSteps 的註解裡。
-// 例外：用過碼錶的這一杯只換累積水量（stepsAfterTemplate）。
+// 例外：用過碼錶的這一杯只換累積水量，使用者改過水量時不動（stepsAfterTemplate）。
 //
 // 兩者都只在「使用者改的」時候觸發；暫存還原與全部清除走 writeBack，不重算
 // （規則與原因見 utils/templateTrigger.ts）
@@ -326,6 +344,8 @@ interface BrewDraft {
    * 存的是秒數不是時間點：中斷期間的間隔本來就不該計入。
    */
   duration?: InteractionDuration
+  /** 填入這一杯的那次碼錶（stopwatchRun）。不是使用者填的內容，不算有沒有動過 */
+  stopwatchRun?: number | null
 }
 
 // 這些欄位存的是別筆資料的 id，還原前要確認對象還在
@@ -380,6 +400,7 @@ async function sanitizeDraft(incoming: BrewDraft): Promise<BrewDraft> {
     flavorTagIds: keptTags,
     // 耗時原樣帶過去：參照檢查管的是指向別筆資料的 id，與它無關
     duration: incoming.duration,
+    stopwatchRun: incoming.stopwatchRun,
   }
 }
 
@@ -403,12 +424,14 @@ const draft = draftStorageKey
         steps: steps.value,
         flavorTagIds: flavorTagIds.value,
         duration: interactionTime.snapshot(),
+        stopwatchRun: stopwatchRun.value,
       }),
       restore: (data) => {
         // 以暫存內容為準：器材清單晚到也不再帶入常用器材，暫存裡沒選的欄位維持沒選
         defaultEquipment.draftRestored()
         // 接著累積，不是從零開始。放在 writeBack 外面：它與表單狀態無關
         if (data.duration) interactionTime.carryOver(data.duration)
+        stopwatchRun.value = data.stopwatchRun ?? null
         writeBack(() => {
           Object.assign(values, data.values)
           // 碼錶之前（2026-12-14 以前）的暫存沒有 pourSeconds：補成 null。
@@ -428,6 +451,7 @@ const draft = draftStorageKey
       reset: () => writeBack(() => {
         Object.assign(values, initialValues())
         defaultEquipment.reset()
+        stopwatchRun.value = null
         steps.value = baseSteps()
         flavorTagIds.value = props.initialFlavorTagIds ?? []
         methodNotice.value = ''
@@ -447,7 +471,7 @@ const draft = draftStorageKey
 onMounted(() => emit('opened', draft?.resumed.value ?? null))
 
 // ── 碼錶的「填入紀錄」（2026-12-14，《02》§5「碼錶」）──────────────
-// 規則在 utils/stopwatch.ts 的 stepsFromStopwatch：段數以碼錶為準，同位置的累積水量與備註保留，
+// 規則在 utils/stopwatch.ts 的 stepsFromStopwatch：同位置的累積水量與備註保留，表單多出來的段有水量或備註就留著，
 // 停水時長、注水秒數用碼錶的（悶蒸是注水加停水的悶蒸時間），最後一段的停水時長照舊是 null。沖煮時間是按「結束沖煮」的時間。
 // 「記錄悶蒸與停水」關著就打開（偏好，寫進 profiles）：填進去的停水時長要看得到。
 // 不經過 writeBack：沖煮時間與分段都不是手法模板的觸發條件，填進去之後照常寫入暫存
@@ -461,6 +485,7 @@ function fillFromStopwatch({ total, laps }: { total: number, laps: StopwatchLap[
   steps.value = stepsFromStopwatch(steps.value, laps)
   values.total_time = total
   values.stopwatch_used = true
+  stopwatchRun.value = props.stopwatch?.state.value?.startedAt ?? null
   if (!recordStepTimes.value) void setRecordStepTimes(true)
   // 碼錶不清掉（2026-12-20）：收起、回到表單，維持結束的狀態，頁首是計時膠囊（總時間與最後一段）。
   // 點膠囊打開沖煮完成的畫面，可以再按一次「填入紀錄」，照同樣的規則覆蓋

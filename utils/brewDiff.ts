@@ -71,6 +71,11 @@ function bloomOf(steps: StepRow[]) {
   return steps[0]?.step_type === 'bloom' ? steps[0] : null
 }
 
+/** 各段累積水量的顯示字串。沒填的位置寫「—」，不能變成 0（Number(null) 是 0） */
+function waterText(steps: StepRow[]) {
+  return steps.map(step => (step.cumulative_water === null ? '—' : Number(step.cumulative_water))).join(VALUE_SLASH)
+}
+
 /**
  * 各段停水時長的顯示字串。資料庫存的就是這個數字，不必反推。
  * 最後一段永遠沒有停留（沒有下一注），尾端的空值不列出來。
@@ -120,9 +125,9 @@ export function computeBrewDiff(after: DiffSubject, before: DiffSubject): BrewDi
 
   push('step_count', '段數', `${beforeSteps.length} 段`, `${afterSteps.length} 段`)
 
-  const waterBefore = beforeSteps.map(step => Number(step.cumulative_water)).join(VALUE_SLASH)
-  const waterAfter = afterSteps.map(step => Number(step.cumulative_water)).join(VALUE_SLASH)
-  push('step_water', '各段累積水量', waterBefore, waterAfter)
+  // 水量可以沒填（2026-12-26）：空的位置寫「—」，有一邊全部空著就不列
+  const hasWater = (steps: StepRow[]) => steps.some(step => step.cumulative_water !== null)
+  if (hasWater(beforeSteps) && hasWater(afterSteps)) push('step_water', '各段累積水量', waterText(beforeSteps), waterText(afterSteps))
 
   // 分段時間是可選的進階參數（分段注水區的「記錄悶蒸與停水」預設關閉），
   // 沒記錄的 hold_seconds 全是 null。兩邊都有記錄才比對。

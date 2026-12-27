@@ -191,8 +191,13 @@ export default function run_() {
   r.check(equal(fewer.map(s => s.holdSeconds), [40, 18, null]) && equal(fewer.map(s => s.pourSeconds), [null, 10, 12]),
     '悶蒸是悶蒸時間（注水 8 ＋ 停水 32）、注水秒數 null；其他段停水時長、注水秒數用碼錶的；最後一段的停水時長是 null（滴漏不存）')
   const more = stepsFromStopwatch([step('bloom', 40), step('pour', 120), step('pour', 200), step('pour', 260), step('pour', 300)], laps)
-  r.check(more.length === 3 && equal(more.map(s => s.cumulativeWater), [40, 120, 200]), '表單的段比碼錶多：多出來的刪掉')
-  r.check(equal(more.map(s => s.stepType), ['bloom', 'pour', 'pour']), '第一段沿用表單的類型，其他是一般段')
+  r.check(equal(more.map(s => s.cumulativeWater), [40, 120, 200, 260, 300]), '表單的段比碼錶多：多出來的段有水量，留著（2026-12-26）')
+  r.check(equal(more.map(s => s.stepType), ['bloom', 'pour', 'pour', 'pour', 'pour']), '第一段沿用表單的類型，其他是一般段')
+  const extras = stepsFromStopwatch([step('bloom', 40), step('pour', 120), step('pour', 200),
+    { ...step('pour', null, '收尾'), holdSeconds: 9, pourSeconds: 9 }, { ...step('pour', null), holdSeconds: 9 }], laps)
+  r.check(extras.length === 4 && extras[3]!.note === '收尾' && extras[3]!.holdSeconds === null && extras[3]!.pourSeconds === null,
+    '多出來的段：只有備註也留著、時間清空；水量與備註都沒有的拿掉')
+  r.check(equal(stepsFromStopwatch(more, laps), more) && equal(stepsFromStopwatch(extras, laps), extras), '填入兩次結果一樣')
   r.check(stepsFromStopwatch([step('pour', 50), step('pour', 120)], laps)[0]!.stepType === 'pour', '四六法：第一段沿用表單的 pour')
   r.check(stepsFromStopwatch([], laps)[0]!.stepType === 'bloom', '表單沒有段：第一段是悶蒸')
   const again = stepsFromStopwatch(fewer, ep.laps)
@@ -202,7 +207,7 @@ export default function run_() {
   r.check(single.length === 1 && single[0]!.holdSeconds === null && single[0]!.pourSeconds === null, '只有悶蒸一段：沒有下一段，悶蒸時間是 null（注水秒數一律不存）')
   const fourSixFill = stepsFromStopwatch([step('pour', 50), step('pour', 120)], laps)
   r.check(equal(fourSixFill.map(s => [s.holdSeconds, s.pourSeconds]), [[32, 8], [18, 10], [null, 12]]), '四六法：停水與注水照舊分開存')
-  // 存進資料庫：水量沒填的段照舊不存（toStepRows）；最後一個存下來的段不存停水時長
+  // 存進資料庫：最後一個存下來的段不存停水時長
   const rows = toStepRows(stepsFromStopwatch([step('bloom', 40), step('pour', 160), step('pour', 260)], laps))
   r.check(equal(rows.map(x => [x.hold_seconds, x.pour_seconds]), [[40, null], [18, 10], [null, 12]]), '存進資料庫：hold_seconds [40, 18, null]、pour_seconds [null, 10, 12]')
 

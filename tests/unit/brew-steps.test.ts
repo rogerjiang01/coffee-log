@@ -14,7 +14,7 @@ import {
   stepLabel,
   toStepRows, toStepInputs, incrementalWater, totalWater, brewRatioLabel,
   secondsToClock, clockToSeconds, initialSteps, waterOrderHints, hasStepTiming, withoutStir,
-  isBloomStep, stepTimeLabel, toCopiedSteps, withBloomTime,
+  isBloomStep, stepTimeLabel, toCopiedSteps, withBloomTime, savedStepIndexes, totalWaterByBrew,
 } from '../../utils/brewSteps.ts'
 import { createReport, equal } from '../helpers/report.mjs'
 
@@ -85,10 +85,34 @@ export default function run() {
 
   r.section('未填完的列')
   const partial = toStepRows([step('bloom', 40, 45), step('pour', null, 30), step('pour', 200, 20)])
-  r.check(partial.length === 2, '沒填水量的列被丟掉（cumulative_water 是 NOT NULL）')
-  r.check(equal(partial.map(x => x.hold_seconds), [45, null]),
-    '剩下兩段：第一段的 45 留著，最後一段是 null')
-  r.check(equal(partial.map(x => x.step_index), [1, 2]), 'step_index 重新編號不跳號')
+  r.check(equal(partial.map(x => [x.cumulative_water, x.hold_seconds]), [[40, 45], [null, 30], [200, null]]), '沒填水量、有時間的段照樣存，水量是 null（2026-12-26）')
+  r.check(equal(toStepRows([step('bloom', 40, null), step('pour', null, null), step('pour', 200, null)]).map(x => [x.step_index, x.cumulative_water]), [[1, 40], [2, 200]]),
+    '四個都空的段不存，step_index 重新編號不跳號')
+  r.check(equal(savedStepIndexes([step('bloom', 40, null), step('pour', null, null, '  '), step('pour', null, null, '繞圈'), step('pour', null, null, '', 9), step('pour', null, 5), step('pour', 200, null)]), [0, 2, 3, 4, 5]),
+    '備註、注水秒數、時間有任何一個就存；備註只有空白不算')
+  const bloomOnlyTime = toStepRows([step('bloom', null, 40), step('pour', null, null)])
+  r.check(equal(bloomOnlyTime.map(x => [x.hold_seconds, x.cumulative_water]), [[40, null], [null, null]]), '只填悶蒸時間、其他都空著：悶蒸時間有存到（後面空的那一段留著）')
+  r.check(equal(toStepRows(toStepInputs(bloomOnlyTime)), bloomOnlyTime), '讀回來再存一次，結果一樣')
+  r.check(equal(savedStepIndexes([step('bloom', 40, 30), step('pour', null, null), step('pour', null, null)]), [0, 1]), '前一段有時間：後面空的段只留一段')
+  r.check(equal(savedStepIndexes([step('bloom', 40, null), step('pour', null, 30)]), [0]), '最後一段殘留的停水時長不算內容（畫面上沒有那一格）')
+  r.check(toStepRows(initialSteps()).length === 0, '什麼都沒填的預設兩段：不存')
+
+  r.section('只有時間沒有水量（碼錶填入、沒填水量，2026-12-26）')
+  const timeOnly = [step('bloom', null, 40), step('pour', null, 18, '', 10), step('pour', null, null, '', 12)]
+  const timeRows = toStepRows(timeOnly)
+  r.check(equal(timeRows.map(x => [x.cumulative_water, x.hold_seconds, x.pour_seconds]), [[null, 40, null], [null, 18, 10], [null, null, 12]]), '存：三段都在，水量是 null 不是 0')
+  r.check(equal(toStepInputs(timeRows), timeOnly) && equal(toStepRows(toStepInputs(timeRows)), timeRows), '讀回編輯表單、再存一次：一樣')
+  const copied = toCopiedSteps(timeRows)
+  r.check(equal(copied.map(x => [x.cumulativeWater, x.holdSeconds, x.pourSeconds]), [[null, 40, null], [null, 18, null], [null, null, null]]), '再沖一次：時間帶過去，注水秒數不帶')
+  r.check(equal(toStepRows(copied).map(x => x.hold_seconds), [40, 18, null]), '再沖一次直接存：第 1 段的 18 還在（最後空的那一段留著）')
+  r.check(totalWater(timeOnly) === null && brewRatioLabel(totalWater(timeOnly), 18) === null, '沒有總水量、沒有粉水比，不是 0')
+  r.check(equal(incrementalWater(timeOnly), [null, null, null]), '沒有增量')
+  r.check(equal(incrementalWater([step('bloom', null, 40), step('pour', 160, 20), step('pour', 240, null)]), [null, null, 80]), '前一段沒填水量：這一段算不出增量，再下一段照常')
+  r.check(totalWater([step('bloom', 40, null), step('pour', 270, null), step('pour', null, null)]) === 270, '總水量看最後一個有填的水量')
+  r.check(totalWater([step('bloom', 40, null), step('pour', 270, null), step('pour', 200, null)]) === 200, '最後一個有填的水量比較少：照最後一個，不取最大值')
+  const row = (brew_id: string, step_index: number, cumulative_water: number | null, step_type: Step['stepType'] = 'pour') => ({ brew_id, step_index, step_type, cumulative_water })
+  const byBrew = totalWaterByBrew([row('a', 3, null), row('a', 2, '270' as unknown as number), row('a', 1, 36), row('b', 1, null), row('b', 2, null), row('c', 1, 160), row('c', 2, 100, 'stir')])
+  r.check(equal([...byBrew], [['a', 270], ['c', 160]]), '列表與比較表：每一筆的總水量；全部空著的不在裡面（不是 0），舊的攪拌段不影響')
   r.check(toStepRows([]).length === 0, '完全沒有分段時回空陣列')
   r.check(equal(toStepRows([step('bloom', 40, null), step('pour', 160, null)]).map(x => x.hold_seconds), [null, null]),
     '沒填停留就是 null——不再當 0 累加，「沒記錄」與「停 0 秒」不共用同一個值')
