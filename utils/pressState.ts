@@ -13,8 +13,8 @@
 //
 // data-press 的三種：
 //   card  整張可以點的卡片（AppCard 是連結或按鈕時）：卡片自己變深
-//   row   可以點的列：下拉與器材欄位的觸發鈕（.sheet-trigger）、SelectField 的膠囊、分段摘要的「編輯分段」、
-//         列表裡的兩行列（TwoLineRow）。變深的是**整列**：最近的 .form-row 或 .two-line-row，沒有的話是它自己
+//   row   可以點的列：下拉與器材欄位的觸發鈕（.sheet-trigger）、SelectField 的膠囊、分段摘要的入口、
+//         列表裡的兩行列（TwoLineRow）。變深的是**整列**：最近的 .form-row、.two-line-row 或 .steps-summary（分段摘要，整張卡片），沒有的話是它自己
 //   chip  選項膠囊（ChoiceChip）：膠囊自己變深
 // 點的是列左邊的標籤（<label for>）時，照標籤指到的控制項找（label.control）：標籤也是那一列的一部分。
 
@@ -50,7 +50,7 @@ export interface PressNode {
   control?: PressNode | null
 }
 
-const ROW_SURFACE = '.form-row, .two-line-row'
+const ROW_SURFACE = '.form-row, .two-line-row, .steps-summary'
 
 /** 從手指碰到的元素找出要變深的元素；不是這三種（按鈕、輸入框、一般文字）回傳 null */
 export function pressSurface(target: PressNode | null): PressNode | null {

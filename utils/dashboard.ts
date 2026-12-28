@@ -16,7 +16,6 @@ export interface StatBean {
   roaster?: string | null
   photo_path: string | null
   roast_level: RoastLevel | null
-  is_finished: boolean
   /** 範例豆子：總覽的最近沖煮與最高分在豆名同一行加「範例」標籤（《03》§4.12） */
   is_sample?: boolean
 }
@@ -68,11 +67,14 @@ export interface LastBeanCard {
   count: number
 }
 
-/** 最近沖煮：未喝完的豆子裡，最近一筆紀錄所屬的那支豆子 */
+/**
+ * 最近沖煮：最近一筆紀錄所屬的那支豆子，**不管喝完沒有**（2026-12-28）。
+ * 原本跳過已喝完的豆子：最新一杯的豆子標成已喝完時，顯示的是前一支，和紀錄分頁的第一筆對不上。
+ */
 export function lastBeanCard(brews: readonly StatBrew[]): LastBeanCard | null {
   let latest: StatBrew | null = null
   for (const brew of real(brews)) {
-    if (!brew.bean_id || !brew.beans || brew.beans.is_finished) continue
+    if (!brew.bean_id || !brew.beans) continue
     if (!latest || newer(brew, latest)) latest = brew
   }
   if (!latest) return null

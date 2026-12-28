@@ -6,11 +6,15 @@ const user = useSupabaseUser()
 // 離開這一頁時 useHead 會自己把 class 拿掉。
 useHead({ htmlAttrs: { class: 'theme-green' } })
 
-// 去看隱私說明再回來時，已經填的電子郵件要留著（密碼不留）。只用一次，去別的頁面就清掉
+// 登入頁帶過來的，或去看隱私說明再回來的電子郵件。只用一次；去登入頁時帶過去，去別的頁面就清掉（密碼都不留）
+const loginEmail = useLoginEmail()
 const signupEmail = useSignupEmail()
 const email = ref(signupEmail.value)
 signupEmail.value = ''
-onBeforeRouteLeave((to) => { signupEmail.value = to.path === '/privacy' ? email.value : '' })
+onBeforeRouteLeave((to) => {
+  signupEmail.value = to.path === '/privacy' ? email.value : ''
+  loginEmail.value = to.path === '/login' ? email.value.trim() : ''
+})
 
 const password = ref('')
 const error = ref('')

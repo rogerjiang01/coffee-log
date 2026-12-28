@@ -90,7 +90,7 @@ export default function run() {
   r.check(cleared(cacheKeys.beanOptions(), finished), '豆子選單的分組（已喝完排後面）')
   r.check(!cleared(cacheKeys.brewPage(0), finished),
     '不動時間軸——is_finished 沒有被內嵌到時間軸的查詢裡')
-  r.check(cleared(cacheKeys.brewStats(), finished), '總覽的「上一杯」只算未喝完的豆子：統計要重算')
+  r.check(!cleared(cacheKeys.brewStats(), finished), '不動總覽的統計——「最近沖煮」不管豆子喝完沒有（2026-12-28）')
 
   r.section('修改每週目標')
   const goal = { kind: 'goal' } as const
