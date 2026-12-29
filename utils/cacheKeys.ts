@@ -24,8 +24,8 @@ export const cacheKeys = {
   /** 某支豆子的全部紀錄。豆子詳情的次數統計與比較表都靠它 */
   brewsByBean: (beanId: string) => `brews:bean:${beanId}`,
   /**
-   * 總覽卡片與結算頁的統計：所有非範例紀錄的沖煮日期、評分、粉重與豆子（含是否已喝完）。
-   * 放在 brews: 底下，新增、編輯、刪除紀錄與編輯豆子都會清掉；已喝完另外清（invalidationsFor）
+   * 總覽卡片與結算頁的統計：所有非範例紀錄的沖煮日期、評分、粉重與豆子。
+   * 放在 brews: 底下，新增、編輯、刪除紀錄與編輯豆子都會清掉
    */
   brewStats: () => 'brews:stats',
   /** 每週記錄目標的修改歷程（weekly_goals） */
@@ -90,10 +90,11 @@ export type Mutation =
  * 詳情頁會顯示錯的養豆天數。
  *
  * **但「已喝完」不必清 `brews:`**：is_finished 沒有被內嵌到任何沖煮查詢，
- * 它只影響豆子列表的分組與總覽「沖煮中的豆子」的收錄。
+ * 它只影響豆子列表的分組，與新增按鈕帶入哪一支豆子（beans:active）。
+ * 總覽的「最近沖煮」也不受影響（2026-12-28）：它跟著最近一筆紀錄，不管那支豆子喝完沒有。
+ * 原本排除已喝完的，會和紀錄分頁的第一筆對不上，那時標記已喝完要另外清 brewStats。
  *
- * **已喝完與編輯豆子清一樣的東西**：它同時影響列表的分組、總覽「沖煮中的豆子」
- * 的收錄與詳情頁自己的狀態，三個都在 `beans:` 底下。
+ * 詳情頁自己的狀態與沖煮表單的豆子選單也在 `beans:` 底下，一起清。
  */
 export function invalidationsFor(mutation: Mutation): string[] {
   switch (mutation.kind) {
@@ -106,8 +107,7 @@ export function invalidationsFor(mutation: Mutation): string[] {
       return ['beans:*', 'brews:*']
 
     case 'bean-finished':
-      // 總覽的「最近沖煮」只算未喝完的豆子：統計要跟著重算
-      return ['beans:*', cacheKeys.brewStats()]
+      return ['beans:*']
 
     case 'equipment':
       return ['equipment:*']

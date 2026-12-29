@@ -75,7 +75,7 @@ export default async function run() {
   const signup = read('pages/signup.vue')
   const note = signup.indexOf('註冊即表示已閱讀<NuxtLink to="/privacy"')
   r.check(note > signup.indexOf('<AppButton') && note < signup.indexOf('已經有帳號？', note) && note > 0, '註冊頁：在註冊按鈕與「已經有帳號？」之間')
-  r.check(/onBeforeRouteLeave\(\(to\) => \{ signupEmail\.value = to\.path === '\/privacy' \? email\.value : '' \}\)/.test(signup), '去隱私說明才留電子郵件，去別的頁面就清掉')
+  r.check(/signupEmail\.value = to\.path === '\/privacy' \? email\.value : ''/.test(signup), '去隱私說明才留電子郵件，去別的頁面就清掉')
   r.check(!/localStorage|sessionStorage|useCookie/.test(read('composables/useSignupEmail.ts')) && !/password/i.test(read('composables/useSignupEmail.ts')), '只放記憶體，不留密碼')
   r.check(/<FormCard pill>\s*<NuxtLink to="\/privacy" data-press="row"/.test(read('pages/settings.vue')), '設定頁：單列膠囊卡片，整列是連結')
   const privacy = read('pages/privacy.vue')

@@ -63,6 +63,8 @@ const SYSTEM = {
     { id: 'm1', name: '4:6 法', user_id: null, default_ratio: 15, step_template: { steps: [0.2, 0.2, 0.2, 0.2, 0.2].map((factor, i) => ({ type: 'pour', basis: 'total', factor, duration: i < 4 ? 30 : null })) } },
     // 三段式：碼錶四段填入之後換手法，段數不同（2026-12-26）。數值和 seed 一樣
     { id: 'm3', name: '三段式', user_id: null, default_ratio: 15, step_template: { steps: [{ type: 'bloom', basis: 'dose', factor: 2, duration: 30 }, { type: 'pour', basis: 'remaining', factor: 0.6, duration: 35 }, { type: 'pour', basis: 'remaining', factor: 0.4, duration: null }] } },
+    // 名稱很長的手法：分段卡片的標題換行、入口留在右邊（2026-12-28）
+    { id: 'm4', name: '淺焙專用三段式 慢速細水柱由內往外繞圈 第二版', user_id: null, default_ratio: 15, step_template: { steps: [{ type: 'bloom', basis: 'dose', factor: 2, duration: 30 }, { type: 'pour', basis: 'remaining', factor: 0.6, duration: 35 }, { type: 'pour', basis: 'remaining', factor: 0.4, duration: null }] } },
     { id: 'm2', name: '五段式 Rao Spin', user_id: null, default_ratio: 16, step_template: [] },
   ],
   flavor_tags: [{ id: 'f1', name: '柑橘', aliases: [], user_id: null, category: 'fruity' }, { id: 'f2', name: '莓果', aliases: [], user_id: null, category: 'fruity' }],

@@ -105,6 +105,8 @@ const suites = [
   ['unit/app-target.test.mjs', '網頁版與 App 版的設定'],
   ['unit/db-irreversible.test.mjs', '找 migration 裡不可逆的操作'],
   ['unit/db-push.test.mjs', 'pnpm db:check 與 db:push'],
+  ['unit/pour-steps-entry.test.mjs', '分段卡片的入口在標題列'],
+  ['unit/auth-email.test.mjs', '登入與註冊互相切換時保留電子郵件'],
   ['unit/privacy.test.mjs', '連結預覽、隱私說明的入口與第一次新增紀錄的提示'],
   ['unit/before-release.test.mjs', '上線前要拿掉的標記'],
   ['unit/ios-scroll-verdict.test.mjs', 'iOS 捲動測試的判讀'],
