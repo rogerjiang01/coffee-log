@@ -24,7 +24,7 @@ function brew(date: Date, over: Partial<StatBrew> = {}): StatBrew {
   n++
   return {
     id: `r${String(n).padStart(3, '0')}`, bean_id: 'b1', brewed_at: iso(date), rating: null, dose: 15, is_sample: false,
-    beans: { name: '耶加雪菲', photo_path: null, roast_level: 'light', is_finished: false },
+    beans: { name: '耶加雪菲', photo_path: null, roast_level: 'light' },
     ...over,
   }
 }
@@ -90,16 +90,20 @@ export default function run() {
   r.check(weekCard(week, [], WED) === null, '沒有目標：不顯示')
   r.check(weekCard([brew(WED, { is_sample: true })], [goal(3, MON)], WED)?.count === 0, '範例紀錄不算')
 
-  r.section('上一杯')
-  const finished = { name: '已喝完的豆子', photo_path: null, roast_level: null, is_finished: true }
-  const b2 = { name: '肯亞', photo_path: 'u/b2.jpg', roast_level: 'medium' as const, is_finished: false }
+  r.section('最近沖煮')
+  const b2 = { name: '肯亞', photo_path: 'u/b2.jpg', roast_level: 'medium' as const }
   const last = lastBeanCard([
-    brew(MON), brew(WED, { bean_id: 'b2', beans: b2 }), brew(SUN, { bean_id: 'b3', beans: finished }),
+    brew(MON), brew(WED, { bean_id: 'b2', beans: b2 }),
     brew(at(2026, 10, 8), { bean_id: 'b2', beans: b2 }), brew(SUN, { bean_id: 'b2', is_sample: true, beans: b2 }),
+    brew(SUN, { bean_id: null, beans: null }),
   ])
-  r.check(last?.beanId === 'b2' && last.bean.name === '肯亞', '未喝完的豆子裡最近一筆所屬的豆子（已喝完的、範例紀錄都跳過）')
+  r.check(last?.beanId === 'b2' && last.bean.name === '肯亞', '最近一筆所屬的豆子（範例紀錄、沒有指定豆子的都跳過）')
   r.check(last?.count === 2, `第 N 杯＝這支豆子的紀錄數，不含範例：${last?.count}`)
-  r.check(lastBeanCard([brew(WED, { bean_id: 'b3', beans: finished })]) === null, '只有已喝完的豆子：不顯示')
+  // 已喝完（2026-12-28 起不排除）。統計不再查 is_finished，這裡刻意帶著它：有人把條件加回來就會失敗
+  const finished = { name: '已喝完的豆子', photo_path: null, roast_level: null, is_finished: true }
+  r.check(lastBeanCard([brew(WED, { bean_id: 'b3', beans: finished })])?.beanId === 'b3', '只有已喝完的豆子：照樣顯示')
+  r.check(lastBeanCard([brew(WED, { bean_id: 'b2', beans: b2 }), brew(SUN, { bean_id: 'b3', beans: finished })])?.beanId === 'b3',
+    '最新一筆的豆子已喝完，仍然顯示它（和紀錄分頁的第一筆一致）')
   r.check(lastBeanCard([brew(WED, { is_sample: true })]) === null, '只有範例紀錄：不顯示')
 
   r.section('本週最高分：本週沒有就看上週')

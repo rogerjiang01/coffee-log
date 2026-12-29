@@ -9,7 +9,7 @@ import { createReport } from '../helpers/report.mjs'
 let n = 0
 const brew = (over: Partial<StatBrew> = {}): StatBrew => ({
   id: `r${++n}`, bean_id: 'b1', brewed_at: '2026-10-08T01:00:00Z', rating: null, dose: 15, is_sample: false,
-  beans: { name: '耶加雪菲', photo_path: null, roast_level: null, is_finished: false }, ...over,
+  beans: { name: '耶加雪菲', photo_path: null, roast_level: null }, ...over,
 })
 const step = (i: number, water: number) => ({ step_index: i, hold_seconds: null, cumulative_water: water, step_type: 'pour' as const, note: null })
 const bean = {

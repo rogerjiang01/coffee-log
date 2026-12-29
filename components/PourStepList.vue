@@ -71,8 +71,7 @@ const rows = computed(() => savedStepIndexes(props.steps).map((index, at, all) =
 </template>
 
 <style scoped>
-/* 段與段之間一條線，最後一段底下不畫（唯讀卡片裡它是卡片的最後一列）。
-   表單的摘要下面還有「編輯分段」那一列，那條線由 PourStepsSummary 畫在那一列的上面 */
+/* 段與段之間一條線，最後一段底下不畫：它是卡片的最後一列 */
 .step-row--below:not(:last-child) {
   border-bottom: 1px solid var(--border);
 }

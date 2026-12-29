@@ -13,6 +13,9 @@ dist
 .DS_Store
 ._*
 
+# Claude Code 自己產生的設定檔，會擋到 /launch 與 /db-push 的工作區檢查
+.claude/settings.local.json
+
 .vscode
 .idea
 

@@ -90,7 +90,7 @@ export default function run() {
   r.section('沒有膠囊的列是 56px')
   for (const [path, label] of [
     ['components/ToggleSwitch.vue', '開關'], ['components/StarRating.vue', '評分'], ['components/GrindSettingInput.vue', '研磨刻度'],
-    ['components/CollapsibleSection.vue', '收合區的標題列'], ['components/PourStepsSummary.vue', '分段摘要（標題列、編輯分段）'],
+    ['components/CollapsibleSection.vue', '收合區的標題列'], ['components/PourStepsSummary.vue', '分段摘要（標題列）'],
   ]) r.check(!/sheet-row--tall|--sheet-row-h-tall/.test(read(path)), label)
   r.check(/\.rating-row \{\s*min-height: var\(--sheet-row-h\);/.test(read('components/IntensityPicker.vue')), '強度的四列')
   r.check(/\.summary-title \{[^}]*min-height: var\(--sheet-row-h\);/.test(read('components/PourStepsSummary.vue')), '分段摘要的標題列')

@@ -198,7 +198,7 @@ async function toggleFinished(next: boolean) {
     return
   }
   bean.value.is_finished = next
-  // 影響列表的分組與總覽「沖煮中的豆子」的收錄。不清的話回上一頁還看得到它在「沖煮中」
+  // 影響列表的分組與新增按鈕帶入的豆子。不清的話回上一頁還看得到它在「沖煮中」
   cache.invalidateAfter({ kind: 'bean-finished' })
 }
 

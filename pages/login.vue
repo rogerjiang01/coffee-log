@@ -6,7 +6,14 @@ const user = useSupabaseUser()
 // 離開這一頁時 useHead 會自己把 class 拿掉。
 useHead({ htmlAttrs: { class: 'theme-green' } })
 
-const email = ref('')
+// 註冊頁帶過來的電子郵件只用一次。去註冊頁時把這裡填的帶過去，去別的頁面就清掉（密碼不帶）。
+// 每一頁讀自己的那一格（useLoginEmail、useSignupEmail、useForgotPasswordEmail），不會讀到帶給別頁的
+const loginEmail = useLoginEmail()
+const signupEmail = useSignupEmail()
+const email = ref(loginEmail.value)
+loginEmail.value = ''
+onBeforeRouteLeave((to) => { signupEmail.value = to.path === '/signup' ? email.value.trim() : '' })
+
 const password = ref('')
 const error = ref('')
 // 哪一格沒填好：訊息顯示在那一格的卡片下方，標籤右邊加 circle-alert（表單的列的做法）。其他錯誤（帳密不對、連線）顯示在按鈕上方

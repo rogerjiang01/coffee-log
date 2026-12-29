@@ -132,7 +132,7 @@ const PRESS_CASES = [
   ['編輯紀錄', '/brews/r2/edit', '豆子的列', '#brew-bean'],
   ['編輯紀錄', '/brews/r2/edit', '日期的列', '#brew-at'],
   ['編輯紀錄', '/brews/r2/edit', '器材的列', '.sheet-trigger:not(#brew-bean)'],
-  ['編輯紀錄', '/brews/r2/edit', '分段摘要', 'button:has-text("編輯分段")'],
+  ['編輯紀錄', '/brews/r2/edit', '分段摘要', 'button[aria-label="編輯分段"]'],
   ['編輯紀錄', '/brews/r2/edit', '風味標籤 未選', '.choice-chip[aria-pressed="false"]'],
   // r2 沒有選風味：先選第一個
   ['編輯紀錄', '/brews/r2/edit', '風味標籤 已選', '.choice-chip[aria-pressed="true"]', async (p) => { await click(p, '.choice-chip[aria-pressed="false"]'); await p.waitForTimeout(400) }],
@@ -145,19 +145,19 @@ async function scrollMid(p) {
 }
 
 // 新增紀錄：打開分段子頁、選 4:6 法、按「完成」回到表單，捲到分段卡片
-async function pickMethod(p) {
-  await click(p, 'button:has-text("新增分段")')
+async function pickMethod(p, method = 'm1') {
+  await click(p, 'button[aria-label="新增分段"]')
   await p.locator('dialog[open] #brew-method').waitFor()
   await p.waitForTimeout(400)
-  await p.locator('dialog[open] #brew-method').selectOption('m1')
+  await p.locator('dialog[open] #brew-method').selectOption(method)
   await click(p, 'dialog[open] button[aria-label="完成"]')
   await p.waitForTimeout(600)
-  await p.locator('text=填入粉重後帶入分段').or(p.locator('button:has-text("編輯分段")')).first().scrollIntoViewIfNeeded()
+  await p.locator('text=填入粉重後帶入分段').or(p.locator('button[aria-label="編輯分段"]')).first().scrollIntoViewIfNeeded()
 }
 
 // 新增紀錄：打開分段子頁、選 4:6 法，停在子頁（2026-12-14）
 async function pickMethodInSheet(p) {
-  await click(p, 'button:has-text("新增分段")')
+  await click(p, 'button[aria-label="新增分段"]')
   await p.locator('dialog[open] #brew-method').waitFor()
   await p.waitForTimeout(400)
   await p.locator('dialog[open] #brew-method').selectOption('m1')
@@ -301,10 +301,12 @@ export const STATES = [
     await p.waitForTimeout(1200)
   } },
   // 子頁
-  { page: '編輯紀錄', state: '分段子頁', url: '/brews/r2/edit', act: p => click(p, 'button:has-text("編輯分段")') },
+  { page: '編輯紀錄', state: '分段子頁', url: '/brews/r2/edit', act: p => click(p, 'button[aria-label="編輯分段"]') },
   // 選了沖煮手法、粉重還沒填：分段卡片說明「填入粉重後帶入分段」；填了粉重就帶入、說明消失（2026-12-12）
   { page: '新增紀錄', state: '選了手法 粉重空白', url: '/brews/new', act: pickMethod },
   { page: '新增紀錄', state: '選了手法 填了粉重', url: '/brews/new', act: async (p) => { await pickMethod(p); await p.locator('#brew-dose').fill('15'); await p.locator('#brew-dose').blur(); await p.waitForTimeout(400) } },
+  // 手法名稱很長：換行的是名稱，右邊的入口不縮、不換行（2026-12-28）
+  { page: '新增紀錄', state: '選了手法 名稱很長', url: '/brews/new', act: async (p) => { await p.locator('#brew-dose').fill('15'); await p.locator('#brew-dose').blur(); await pickMethod(p, 'm4') } },
   // 分段子頁的手法卡片下方：粉重空著時說明「填入粉重後帶入分段」，填了粉重就沒有說明（2026-12-14）
   { page: '新增紀錄', state: '分段子頁 選了手法 粉重空白', url: '/brews/new', act: pickMethodInSheet },
   { page: '新增紀錄', state: '分段子頁 選了手法 填了粉重', url: '/brews/new', act: async (p) => { await p.locator('#brew-dose').fill('15'); await p.locator('#brew-dose').blur(); await p.waitForTimeout(300); await pickMethodInSheet(p) } },
@@ -488,7 +490,7 @@ export const STATES = [
     await endStopwatch(p)
     await click(p, 'dialog[open] button:has-text("填入紀錄")')
     await p.waitForTimeout(800)
-    await p.locator('button:has-text("新增分段"), button:has-text("編輯分段")').first().click()
+    await p.locator('button[aria-label="新增分段"], button[aria-label="編輯分段"]').first().click()
     await p.locator('dialog[open] #brew-method').waitFor()
     await p.waitForTimeout(600)
   } },
@@ -501,12 +503,13 @@ export const STATES = [
     await p.waitForTimeout(800)
     await p.locator('#brew-dose').fill('18')
     await p.locator('#brew-dose').blur()
-    await click(p, 'button:has-text("編輯分段")')
+    await click(p, 'button[aria-label="編輯分段"]')
     await p.locator('dialog[open] #brew-method').selectOption('m3')
     await p.waitForTimeout(400)
     await click(p, 'dialog[open] button[aria-label="完成"]')
     await p.waitForTimeout(500)
-    await p.locator('button:has-text("編輯分段")').evaluate(el => el.scrollIntoView({ block: 'end' }))
+    // 入口在標題列（2026-12-28），要看的是整張卡片的四段：把卡片的底對到畫面底
+    await p.locator('.steps-summary').evaluate(el => el.scrollIntoView({ block: 'end' }))
     await p.evaluate(() => scrollBy(0, 120))
     await p.waitForTimeout(400)
   } },

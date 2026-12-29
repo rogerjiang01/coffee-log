@@ -189,9 +189,13 @@ export default function run() {
     const disabled = row.add(new Node('button', { 'data-press': 'row', disabled: '' }))
     r.check(pressSurface(disabled) === null, '停用的觸發鈕（豆子清單讀取中）：不變深')
 
-    // 分段摘要的「編輯分段」：不在 .form-row 裡，變深的是它自己
+    // 分段摘要（2026-12-28）：入口在標題列右邊，整張卡片都是它的範圍，變深的是整張
+    const summary = card.add(new Node('div', {}, ['steps-summary']))
+    const open = summary.add(new Node('div', {}, ['summary-title'])).add(new Node('button', { 'data-press': 'row' }, ['summary-open']))
+    r.check(pressSurface(open) === summary, '分段摘要的「新增／編輯」：變深的是整張卡片，不是那兩個字')
+    // 不在任何一種整列裡的：變深的是它自己
     const action = card.add(new Node('button', { 'data-press': 'row' }, ['sheet-row']))
-    r.check(pressSurface(action.add(new Node('span'))) === action, '分段摘要的「編輯分段」：它自己就是那一列')
+    r.check(pressSurface(action.add(new Node('span'))) === action, '不在整列裡的動作列：它自己就是那一列')
 
     // 列表的兩行列：li.two-line-row > a[data-press=row]
     const li = new Node('li', {}, ['two-line-row'])

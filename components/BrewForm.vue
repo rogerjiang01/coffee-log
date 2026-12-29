@@ -253,6 +253,8 @@ const awaitingDose = computed(() => {
   return Boolean(method?.template?.steps?.length && method.ratio)
 })
 
+const hasSteps = computed(() => savedStepIndexes(steps.value).length > 0)
+
 // 換手法與改粉重都走 stepsAfterTemplate：沒用過碼錶時整組換成模板；
 // 用過碼錶（values.stopwatch_used）時模板只提供水量，時間與備註留著（《02》§5「碼錶」9.）
 function regenerate(trigger: 'method' | 'dose') {
@@ -680,8 +682,9 @@ defineExpose({ firstStepType, clearDraft: () => {
         </FormRow>
       </FormCard>
 
-      <!-- 分段：這裡只有摘要，編輯在子頁（PourStepsSheet）。沖煮手法的下拉也在子頁最上面 -->
-      <FormCard>
+      <!-- 分段：這裡只有摘要，編輯在子頁（PourStepsSheet）。沖煮手法的下拉也在子頁最上面。
+           還沒有分段、也沒有說明列時卡片只有標題一列，是膠囊形；多一列就換成一般的圓角 -->
+      <FormCard :pill="!hasSteps && !awaitingDose">
         <PourStepsSummary
           :steps="steps"
           :method-name="methodName"
