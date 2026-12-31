@@ -6,6 +6,7 @@
     "dev": "nuxt dev",
     "build": "nuxt build",
     "build:app": "LAETA_TARGET=app nuxt generate",
+    "ios:sync": "pnpm build:app && cap sync ios",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
@@ -28,6 +29,9 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.19.0",
+    "@aparajita/capacitor-secure-storage": "8.0.1",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/ios": "8.7.2",
     "@nuxtjs/supabase": "^2.0.10",
     "cropperjs": "2.2.0",
     "nuxt": "^3.21.11",
@@ -35,6 +39,7 @@
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.7.2",
     "@electric-sql/pglite": "^0.5.8",
     "@tailwindcss/vite": "^4.3.3",
     "playwright": "^1.65.1",

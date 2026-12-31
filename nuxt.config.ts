@@ -21,6 +21,8 @@ export default defineNuxtConfig({
     nitro: { output: { dir: '.output-app' } },
     // 程式載入之前的畫面：只有開場的深綠底色，不會白閃
     spaLoadingTemplate: 'assets/app/loading.html',
+    // 外殼的程式放在 native/，不放 plugins/（那裡網頁版也會載入）。排在 supabase 模組之前（它是 -20）
+    plugins: [{ src: '~/native/plugins/auth-storage.client.ts', mode: 'client' as const, order: -30 }],
   }),
   appConfig: {
     // 分享連結的網域。空的就用目前的網域（網頁版：正式站、預覽網址、本機都對）；
@@ -194,6 +196,8 @@ export default defineNuxtConfig({
       compilerOptions: {
         allowImportingTsExtensions: true,
       },
+      // pnpm ios:sync 會把打包好的網頁放進 ios/：那是壓縮過的程式，不是原始碼，掃進去會蓋掉 $fetch 的型別
+      exclude: ['../ios'],
     },
   },
 })

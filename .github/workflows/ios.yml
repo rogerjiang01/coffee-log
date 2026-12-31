@@ -1,0 +1,148 @@
+# iOS App（2026-12-24）：建置、在模擬器上走一遍，截圖與錄影放在這一次執行的 artifacts。
+#
+# - 只在 app-shell 分支觸發。機器都是標準的（公開的版本庫免費），不要換成 large、xlarge：那些要付費
+# - 只用 macos-26（Apple 晶片）。排隊 15 分鐘排不到時會被 GitHub 取消（not acquired by Runner），重跑就好；
+#   不要換成 macos-26-intel：排得到，但模擬器太慢，登入到一半就逾時（2026-12-24 跑過）
+# - 一律用假後端（scripts/flow/fake-server.mjs），不連正式的 Supabase；沒有任何金鑰，也不需要 Apple 的憑證（模擬器用 ad hoc 簽署）
+# - 產出的 App 連的是假後端，不能拿去上架
+name: iOS
+
+on:
+  push:
+    branches: [app-shell]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      DEVICE: iPhone 17
+      NUXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54332
+      NUXT_PUBLIC_SUPABASE_KEY: fake
+      NUXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: 安裝套件
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: 打包網頁、同步進 iOS 專案
+        run: pnpm ios:sync
+
+      # iOS 預設不准連沒有加密的網址；假後端在本機，只有這裡需要放行，所以不寫進版本庫裡的 Info.plist
+      - name: 放行連到本機
+        run: plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' ios/App/App/Info.plist
+
+      - name: 建置
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project ios/App/App.xcodeproj -scheme App \
+            -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | grep -E "error|warning: (App|unable)|BUILD|TEST BUILD" || { echo "::error::建置失敗"; exit 1; }
+          mkdir -p out && du -sh build/Build/Products/Debug-iphonesimulator/App.app | tee out/App大小.txt
+
+      - name: 開模擬器
+        run: |
+          # 不接實體鍵盤，畫面上才會出現軟體鍵盤
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          # 正常 4 分鐘內開好，偶爾會卡在 Waiting on System App 一直不結束：10 分鐘沒開好就清掉重來，最多三次
+          for attempt in 1 2 3; do
+            xcrun simctl boot "$DEVICE"
+            perl -e 'alarm shift; exec @ARGV' 600 xcrun simctl bootstatus "$DEVICE" -b > boot.log && break
+            tail -3 boot.log; echo "第 $attempt 次沒開好"
+            xcrun simctl shutdown "$DEVICE"; xcrun simctl erase "$DEVICE"
+            [ "$attempt" -lt 3 ] || exit 1
+          done
+          # 剛開機時還在背景整理，這時跑測試會逾時（Timed out waiting for AX loaded）：先打開設定，等背景的工作少一點，最多 5 分鐘
+          xcrun simctl launch "$DEVICE" com.apple.Preferences
+          for _ in $(seq 20); do
+            LOAD=$(sysctl -n vm.loadavg | awk '{ print int($2) }'); echo "負載 $LOAD"
+            [ "$LOAD" -lt 40 ] && break; sleep 15
+          done
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100
+
+      - name: 走一遍
+        run: |
+          node scripts/flow/fake-server.mjs & SERVER=$!
+          run_tests() { # 結果的名稱、-only-testing 或 -skip-testing
+            xcodebuild test-without-building -project ios/App/App.xcodeproj -scheme App \
+              -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build \
+              -parallel-testing-enabled NO -resultBundlePath "out/$1.xcresult" "$2" > "out/$1.log" 2>&1
+            local code=$?
+            cat "out/$1.log" >> out/test.log
+            return $code
+          }
+          run_twice_if_not_ready() { # 測試一步都還沒開始就失敗（模擬器沒準備好）才重來一次；測試沒過不重來
+            run_tests "$@" && return 0
+            local code=$?
+            grep -q "failed to initialize for UI testing" "out/$1.log" || return $code
+            rm -rf "out/$1.xcresult"
+            run_tests "$@"
+          }
+          set +e
+          run_twice_if_not_ready result -skip-testing:AppUITests/AppUITests/testAfterReinstall & TESTS=$!
+          # 第一次裝測試要好幾分鐘，畫面上什麼都沒有：測試開始了才錄
+          until grep -qs "^Test Case.*started" out/result.log || ! kill -0 $TESTS 2> /dev/null; do sleep 0.5; done
+          xcrun simctl io "$DEVICE" recordVideo --codec=h264 --force out/錄影.mp4 2> out/record.log & VIDEO=$!
+          until grep -q "Recording started" out/record.log; do sleep 0.2; done
+          START=$(node -p 'Date.now() / 1000')
+          wait $TESTS; RESULT=$?
+          # 刪掉 App 再重裝（前面的測試結束時是登入的）。Keychain 裡還剩幾筆：不是 0 就證明 iOS 沒有跟著刪
+          xcrun simctl uninstall "$DEVICE" tw.laeta.app
+          UDID=$(xcrun simctl list devices booted -j | node -p 'Object.values(JSON.parse(require("fs").readFileSync(0, "utf8")).devices).flat()[0].udid')
+          KEYCHAIN="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Keychains/keychain-2-debug.db"
+          LEFT=$(sqlite3 "$KEYCHAIN" "select count(*) from genp where agrp like '%tw.laeta.app'")
+          echo "NOTE 刪掉 App 之後，Keychain 裡還留著 ${LEFT:-讀不到} 筆" >> out/test.log
+          run_twice_if_not_ready reinstall -only-testing:AppUITests/AppUITests/testAfterReinstall || RESULT=1
+          kill -INT $VIDEO; wait $VIDEO; kill $SERVER
+          # 每一步在錄影裡的第幾秒
+          grep -E "^(MARK|NOTE)|Test Case.*(started|passed|failed)|error:" out/test.log | node -e '
+            const start = Number(process.argv[1])
+            for (const line of require("fs").readFileSync(0, "utf8").split("\n")) {
+              const mark = line.match(/^MARK ([\d.]+) (.*)/)
+              if (!mark) { console.log(line); continue }
+              const t = Number(mark[1]) - start
+              console.log(`${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}  ${mark[2]}`)
+            }' "$START" | tee out/時間點.txt
+          exit $RESULT
+
+      - name: 取出截圖
+        if: always()
+        run: |
+          for run in result reinstall; do
+            xcrun xcresulttool export attachments --path out/$run.xcresult --output-path $run-shots
+          done
+          mkdir out/截圖
+          node -e '
+            const fs = require("fs")
+            let n = 0
+            for (const dir of ["result-shots/", "reinstall-shots/"])
+              for (const test of JSON.parse(fs.readFileSync(dir + "manifest.json")))
+                // 測試失敗時 Xcode 會自己附上元素清單與錄影，檔名有引號，整包會上傳失敗：只留截圖與當機紀錄
+                for (const a of test.attachments.filter(a => /\.(png|ips)$/.test(a.exportedFileName))) {
+                  const name = a.suggestedHumanReadableName.replace(/_\d+_[0-9A-F-]{36}/, "")
+                  fs.copyFileSync(dir + a.exportedFileName, `out/截圖/${String(++n).padStart(2, "0")}_${name}`)
+                }'
+          rm -rf out/*.xcresult out/record.log out/result.log out/reinstall.log
+          ls out/截圖
+          # 當機的是哪一個程式、為什麼（沒有就什麼都不印）
+          for f in out/截圖/*.ips; do [ -f "$f" ] && head -c 6000 "$f" | grep -E '"(app_name|bundleID|procName|type|signal|indicator)"|"exception"|"termination"'; done; true
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: iOS模擬器-截圖與錄影
+          path: out
+          retention-days: 90

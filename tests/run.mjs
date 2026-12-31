@@ -103,6 +103,7 @@ const suites = [
   ['unit/security-headers.test.mjs', 'vercel.json 的標頭'],
   ['unit/backup.test.mjs', 'pnpm backup'],
   ['unit/app-target.test.mjs', '網頁版與 App 版的設定'],
+  ['unit/app-shell.test.mjs', 'iOS App 的外殼'],
   ['unit/db-irreversible.test.mjs', '找 migration 裡不可逆的操作'],
   ['unit/db-push.test.mjs', 'pnpm db:check 與 db:push'],
   ['unit/pour-steps-entry.test.mjs', '分段卡片的入口在標題列'],
