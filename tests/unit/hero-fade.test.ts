@@ -27,14 +27,14 @@ export default function run() {
   r.section('合成器路徑的關鍵影格：0 到 10000px 的時間軸，終點之後維持終點的值')
   const sample = (frames: ReturnType<typeof heroKeyframes>, offset: number, key: 'clear' | 'blurred') => {
     const i = frames.findIndex(f => f.offset >= offset)
-    if (frames[i].offset === offset) return frames[i][key]
-    const a = frames[i - 1], b = frames[i]
+    if (frames[i]!.offset === offset) return frames[i]![key]
+    const a = frames[i - 1]!, b = frames[i]!
     return a[key] + ((b[key] - a[key]) * (offset - a.offset)) / (b.offset - a.offset)
   }
   for (const [fadeEnd, end] of [[259.6, 0], [122, 0], [282, 0.3]] as const) {
     const frames = heroKeyframes(fadeEnd, end)
-    r.check(HERO_TIMELINE_RANGE === 10000 && frames.length >= 12 && frames.length <= 20 && frames[0].offset === 0 && frames.at(-1)!.offset === 1
-      && frames.every((f, i) => i === 0 || f.offset > frames[i - 1].offset),
+    r.check(HERO_TIMELINE_RANGE === 10000 && frames.length >= 12 && frames.length <= 20 && frames[0]!.offset === 0 && frames.at(-1)!.offset === 1
+      && frames.every((f, i) => i === 0 || f.offset > frames[i - 1]!.offset),
       `終點 ${fadeEnd}px：${frames.length} 個點，offset 從 0 遞增到 1`)
     r.check(near(frames.at(-2)!.offset, fadeEnd / 10000) && frames.at(-2)!.clear === frames.at(-1)!.clear && frames.at(-2)!.blurred === frames.at(-1)!.blurred,
       `終點 ${fadeEnd}px：終點落在 ${fadeEnd} ÷ 10000，之後到 1 都是終點的值`)

@@ -18,6 +18,7 @@ import path from 'node:path'
 import { chromium } from 'playwright'
 import { ALLOWED_HOSTS, APP, APP_PORT, ROOT, SB, SB_PORT, startEnv } from '../verify/env.mjs'
 import { FLOW_PASSWORD, startFakeSupabase } from '../verify/fake-supabase.mjs'
+import { SHARE_STEP, isExpectedError } from './expected-errors.mjs'
 
 const isApp = process.argv.includes('--app')
 const APP_PUBLIC = path.join(ROOT, '.output-app/public')
@@ -49,7 +50,10 @@ const check = (ok, label) => { console.log(`  ${ok ? '✔' : '✘'} ${label}`); 
 const env = isApp ? await startApp() : await startEnv({ stateful: true })
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'laeta-flow-'))
 fs.mkdirSync(OUT, { recursive: true })
+/** 走到哪一步：主控台的錯誤連同那一步一起記，放行的只有特定的一步（expected-errors.mjs） */
+let step = ''
 const errors = []
+const note = text => errors.push({ step, text })
 
 /** 同一個使用者資料夾：關掉再開就是「關掉 App 再打開」 */
 async function open() {
@@ -64,9 +68,9 @@ async function open() {
     navigator.share = data => { window.__shared.push(data.url); return Promise.resolve() }
   })
   const page = ctx.pages()[0] ?? await ctx.newPage()
-  page.on('pageerror', e => errors.push(e.message))
+  page.on('pageerror', e => note(e.message))
   // 本機沒有網路時 Google Fonts 載不到，不算
-  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g/.test(m.location().url)) errors.push(`${m.text()}（${m.location().url.replace(APP, '')}）`) })
+  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g/.test(m.location().url)) note(`${m.text()}（${m.location().url.replace(APP, '')}）`) })
   await page.goto(`${APP}/`, { waitUntil: 'load' })
   return { ctx, page }
 }
@@ -140,8 +144,10 @@ try {
 
   // 分享頁的縮圖網址要伺服器的 secret key 簽，preview 沒有放：這裡回「沒有照片」（shots 也是攔下來）
   await page.route('**/api/shared-photo/**', r => r.fulfill({ json: { thumb: null, full: null } }))
+  step = SHARE_STEP
   await page.goto(`${APP}/s/aaaaaaaaaaaaaaaaaaaaaa`, { waitUntil: 'networkidle' })
   const missing = await page.getByText('找不到這個頁面').isVisible()
+  step = ''
   check(missing === isApp, isApp ? 'App 沒有分享頁' : '網頁版有分享頁')
 
   if (isApp) {
@@ -151,8 +157,7 @@ try {
     check(new URL(page.url()).pathname === '/goal', '還沒有目標：打開 App 先到目標設定頁')
   }
 
-  // 分享頁在 App 版是刻意的 404：那一則不算
-  const real = errors.filter(e => !(isApp && /Page not found/.test(e)))
+  const real = errors.filter(e => !isExpectedError({ isApp, ...e })).map(e => e.text)
   check(real.length === 0, `沒有 console 錯誤${real.length ? `：${[...new Set(real)].join('；')}` : ''}`)
   await ctx.close()
 }
