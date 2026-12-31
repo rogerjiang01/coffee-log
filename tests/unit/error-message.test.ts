@@ -82,9 +82,9 @@ export default function run() {
   r.section('錯誤回報的 mailto 連結')
   const mail = supportMailto('E500-1A2B3C')
   r.check(mail.startsWith(`mailto:${SUPPORT_EMAIL}?subject=`), '寄到聯絡信箱')
-  r.check(decodeURIComponent(mail.split('subject=')[1]).includes('E500-1A2B3C'), '主旨帶有錯誤代碼')
+  r.check(decodeURIComponent(mail.split('subject=')[1]!).includes('E500-1A2B3C'), '主旨帶有錯誤代碼')
   r.check(!/[\s　]/.test(mail), '主旨有編碼，連結裡沒有未編碼的空白')
-  r.check(!decodeURIComponent(supportMailto(null).split('subject=')[1]).includes('null'), '沒有代碼時主旨不會出現 null')
+  r.check(!decodeURIComponent(supportMailto(null).split('subject=')[1]!).includes('null'), '沒有代碼時主旨不會出現 null')
 
   r.section('可回報的錯誤代碼')
   // error.vue 用它取代 stack trace。關鍵是「同一個錯誤永遠同一組」——

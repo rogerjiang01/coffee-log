@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { createReport } from '../helpers/report.mjs'
 import { shareUrl } from '../../utils/share.ts'
+import { SHARE_STEP, isExpectedError } from '../../scripts/flow/expected-errors.mjs'
 
 const root = new URL('../../', import.meta.url)
 const read = path => readFileSync(new URL(path, root), 'utf8')
@@ -72,6 +73,14 @@ export default async function run() {
   r.check(/shareUrl\(shareOrigin \|\| window\.location\.origin, code\)/.test(share), 'BrewShare：有設定網域就用它，沒有就用目前的網域')
   r.check(shareUrl(app.appConfig.shareOrigin || 'capacitor://localhost', 'abc') === 'https://laeta.tw/s/abc', 'App 裡是 https://laeta.tw/s/…，不是 capacitor://localhost')
   r.check(shareUrl(web.appConfig.shareOrigin || 'https://preview.example', 'abc') === 'https://preview.example/s/abc', '網頁版照目前的網域（預覽網址也對）')
+
+  r.section('pnpm flow 放行的主控台錯誤：App 版打開 /s/ 時的 NUXT_E1005')
+  const e1005 = { isApp: true, step: SHARE_STEP, text: '[NUXT_E1005]（/_nuxt/a.js）' }
+  r.check(isExpectedError(e1005), 'App 版、/s/ 這一步、這個代碼：放行')
+  r.check(!isExpectedError({ ...e1005, isApp: false }), '反例：網頁版')
+  r.check(!isExpectedError({ ...e1005, step: '' }), '反例：App 版的其他步驟')
+  r.check(!isExpectedError({ ...e1005, text: '[NUXT_E1006]（/_nuxt/a.js）' }), '反例：同一步的其他代碼')
+  r.check(!isExpectedError({ ...e1005, text: 'TypeError: x is undefined（/_nuxt/a.js）' }), '反例：同一步的其他錯誤')
 
   return r.finish()
 }

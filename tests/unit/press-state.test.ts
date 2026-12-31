@@ -53,17 +53,19 @@ class Node implements PressNode {
     this.classes = classes
   }
   add(child: Node) { child.parentElement = this; return child }
-  getAttribute(name: string) { return name in this.attrs ? this.attrs[name] : null }
+  getAttribute(name: string) { return this.attrs[name] ?? null }
   matches(selector: string): boolean {
     return selector.split(',').map(s => s.trim()).some((part) => {
       const re = /^([a-z]+)?((?:\.[\w-]+|\[[\w-]+(?:="[^"]*")?\]|:disabled)*)$/
       const m = re.exec(part)
       if (!m) throw new Error(`假的 DOM 不認得 ${part}`)
       if (m[1] && m[1] !== this.tag) return false
-      for (const token of m[2].match(/\.[\w-]+|\[[\w-]+(?:="[^"]*")?\]|:disabled/g) ?? []) {
+      for (const token of m[2]!.match(/\.[\w-]+|\[[\w-]+(?:="[^"]*")?\]|:disabled/g) ?? []) {
         if (token === ':disabled') { if (!('disabled' in this.attrs)) return false; continue }
         if (token.startsWith('.')) { if (!this.classes.includes(token.slice(1))) return false; continue }
-        const [, name, value] = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(token)!
+        const attr = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(token)!
+        const name = attr[1]!
+        const value = attr[2]
         if (!(name in this.attrs)) return false
         if (value !== undefined && this.attrs[name] !== value) return false
       }

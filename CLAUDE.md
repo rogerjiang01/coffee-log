@@ -13,7 +13,7 @@
 
 ## 技術棧
 
-Nuxt 3 + Vue 3 + TypeScript + Tailwind CSS
+Nuxt 4 + Vue 3 + TypeScript + Tailwind CSS
 Supabase（Auth / Postgres / Storage）
 部署於 Vercel
 
